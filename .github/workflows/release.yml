@@ -1,0 +1,103 @@
+name: Release
+
+# Tags use the project's date-based scheme: yyyymmdd-iii (Asia/Shanghai),
+# e.g. 20261209-001. Every matching tag builds the Android runtimes and the
+# bundled OkHttp jar, then publishes a GitHub release with the artifacts.
+on:
+  push:
+    tags:
+      - '[0-9]*-[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_NDK_VERSION: 29.0.14206865
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME}" >> "$GITHUB_ENV"
+
+      - name: Build host toolchain and run tests
+        run: |
+          tools/build.sh host
+          ctest --preset host --output-on-failure
+
+      - name: Build Android runtimes
+        run: |
+          tools/build.sh android arm64-v8a
+          tools/build.sh android x86_64
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME}"
+          else
+            version="manual-${GITHUB_SHA::8}"
+          fi
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && ! "${version}" =~ ^[0-9]{8}-[0-9]{3}$ ]]; then
+            echo "Tag '${version}' does not match yyyymmdd-iii" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Package artifacts
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          root="dist/jsruntime-${version}"
+          mkdir -p "${root}/android/arm64-v8a/lib" "${root}/android/x86_64/lib" \
+                   "${root}/okhttp" "${root}/java" "${root}/include"
+          cp build/runtime/arm64-v8a/lib/libjsruntime.so "${root}/android/arm64-v8a/lib/"
+          cp build/runtime/x86_64/lib/libjsruntime.so "${root}/android/x86_64/lib/"
+          cp build/okhttp/lib/jsruntime-okhttp.jar "${root}/okhttp/"
+          cp build/javaruntime/lib/jsruntime.jar "${root}/java/"
+          cp -r build/runtime/include/. "${root}/include/"
+          cp README.md "${root}/"
+          tar -C dist -czf "dist/jsruntime-${version}-android.tar.gz" "jsruntime-${version}"
+          cp build/okhttp/lib/jsruntime-okhttp.jar "dist/jsruntime-${version}-okhttp.jar"
+          (cd dist && sha256sum "jsruntime-${version}-android.tar.gz" "jsruntime-${version}-okhttp.jar" > "jsruntime-${version}.sha256")
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jsruntime-${{ steps.version.outputs.version }}
+          path: dist/*
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          gh release create "${version}" \
+            "dist/jsruntime-${version}-android.tar.gz" \
+            "dist/jsruntime-${version}-okhttp.jar" \
+            "dist/jsruntime-${version}.sha256" \
+            --title "${version}" \
+            --notes "Automated release for tag ${version}. Artifacts: Android arm64-v8a/x86_64 libjsruntime.so (qbc bundled, JNI surface), bundled OkHttp single jar, JSRuntime Java bridge jar and SDK headers."

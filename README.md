@@ -16,6 +16,14 @@ library on top of it.
    `http`/`https`/`http2` client subprojects (a single jar including all of its
    dependencies).
 
+## Releases
+
+Release tags use the date-based format `yyyymmdd-iii` (Asia/Shanghai), for
+example `20261209-001` (the third release of 2026-12-09). Pushing such a tag
+runs the GitHub Actions release workflow, which builds the Android arm64-v8a
+and x86_64 runtimes plus the bundled OkHttp jar and publishes them as release
+artifacts. See [docs/release.md](docs/release.md).
+
 ## Repository layout
 
 ```
