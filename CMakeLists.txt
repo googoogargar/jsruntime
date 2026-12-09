@@ -59,6 +59,7 @@ jsrt_add_component(ada)
 
 if(NOT JSRT_BUILD_HOST_TOOLS)
   jsrt_add_component(threadpool)
+  jsrt_add_component(module)
   jsrt_add_component(runtime)
   jsrt_add_component(javaruntime)
 endif()

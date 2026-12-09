@@ -22,6 +22,17 @@ jsrt_c_options(jsrt_test_shadowrealm)
 add_test(NAME runtime.shadowrealm COMMAND jsrt_test_shadowrealm)
 set_tests_properties(runtime.shadowrealm PROPERTIES TIMEOUT 60)
 
+add_executable(jsrt_test_module module/test_module.c)
+target_include_directories(jsrt_test_module PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_module PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_module)
+
+add_test(NAME module.loader COMMAND jsrt_test_module)
+set_tests_properties(module.loader PROPERTIES TIMEOUT 60)
+
 add_executable(jsrt_test_threadpool threadpool/test_threadpool.c)
 target_include_directories(jsrt_test_threadpool PRIVATE
   "${RUNTIME_ROOT_DIR}/src/runtime"

@@ -65,6 +65,49 @@ function(jsrt_add_component name)
   add_subdirectory("${_src}" "${RUNTIME_OBJ_DIR}/${name}")
 endfunction()
 
+# --- JavaScript bytecode precompilation -------------------------------------
+#
+# qjsc runs on the build host. Host builds create it as part of the build;
+# Android builds consume the host-tools preset through QJSC_EXECUTABLE.
+set(QJSC_EXECUTABLE "" CACHE FILEPATH
+    "Host qjsc used to precompile JavaScript sources (cross builds)")
+
+# jsrt_precompile_js(<out_var> <c_name> <js_file>)
+#
+# Compile a JavaScript file to QuickJS bytecode embedded in a generated C file.
+# Sets <out_var> to that C file. The caller must add the file to a target that
+# also depends on the qjsc target (see jsrt_precompile_depends).
+function(jsrt_precompile_js out_var c_name js_file)
+  if(TARGET jsrt::qjsc)
+    set(_qjsc "$<TARGET_FILE:jsrt::qjsc>")
+    set(_dep jsrt_qjsc)
+  elseif(QJSC_EXECUTABLE)
+    set(_qjsc "${QJSC_EXECUTABLE}")
+    set(_dep "${QJSC_EXECUTABLE}")
+  else()
+    message(FATAL_ERROR
+      "No JavaScript bytecode compiler available. Build the host-tools preset "
+      "or pass -DQJSC_EXECUTABLE=<repo>/build/quickjs/bin/qjsc")
+  endif()
+  set(_generated "${CMAKE_CURRENT_BINARY_DIR}/gen/${c_name}.c")
+  add_custom_command(
+    OUTPUT "${_generated}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gen"
+    COMMAND ${_qjsc} -c -N ${c_name} -o "${_generated}" "${js_file}"
+    DEPENDS ${_dep} "${js_file}"
+    COMMENT "Precompiling ${js_file} to QuickJS bytecode"
+    VERBATIM)
+  set(${out_var} "${_generated}" PARENT_SCOPE)
+endfunction()
+
+# jsrt_precompile_depends(<target>)
+# Ensure the target is built after qjsc when qjsc is part of this build.
+function(jsrt_precompile_depends target)
+  if(TARGET jsrt_qjsc)
+    add_dependencies(${target} jsrt_qjsc)
+  endif()
+endfunction()
+
 # jsrt_stage_headers(<target> [DEST <subdir>] HEADERS <header>...)
 #
 # Copy public headers of a component into build/<name>/include after the target

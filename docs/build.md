@@ -63,6 +63,7 @@ build/
 │   ├── include/jni.h, jni_md.h  # platform JNI headers (NDK / JDK)
 │   ├── include/node_api*.h      # Node-API headers
 │   └── lib/libjsruntime.so      # host
+├── module/lib/libjsrt_module.a    # CommonJS loader (bytecode + native primitives)
 ├── javaruntime/lib/jsruntime.jar  # Java bridge used by embedders and tests
 └── runtime/arm64-v8a/lib/libjsruntime.so   # Android
 ```

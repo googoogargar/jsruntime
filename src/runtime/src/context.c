@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "internal/module_system.h"
 #include "internal/shadowrealm.h"
 #include "internal/threadpool.h"
 
@@ -325,6 +326,9 @@ jsrt_context_t *jsrt_context_new(void) {
   }
   install_version(context);
   jsrt_shadowrealm_install(context, context->ctx);
+  if (jsrt_module_install(context) != 0) {
+    goto fail;
+  }
   return context;
 
 fail:

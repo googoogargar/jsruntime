@@ -40,7 +40,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | JNI runtime bootstrap (`JNI_OnLoad`, Java API) | ✅ | `dev.jsruntime.JsRuntime`: create/eval/run/destroy, exceptions as Java exceptions |
 | JNI/Node-API SDK headers | ✅ | `jni.h` + `jni_md.h` and node-api headers staged in `build/runtime/include` |
 | ShadowRealm | 🚧 | own realm context + intrinsics, `evaluate()` primitives, error propagation, safe realm-context reclamation; `importValue()` + wrapped callables pending module system |
-| Module system (CJS/ESM, TS strip, wasm imports) | ⬜ | |
+| Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
 | `assert` | ⬜ | |
 | async context / async hooks | ⬜ | |
 | `buffer` | ⬜ | |
@@ -86,3 +86,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 2 | General thread pool (2 workers, self-pipe, JNIEnv, shutdown), sqlite + ada local amalgamation with smoke tests, output variants for dev presets. |
 | 3 | JNI runtime bridge + Java jar, JNI/N-API SDK headers, loop keep-alive/fd ref semantics (fixes loop hanging on internal pipes), exception/rejection message formatting, host JVM test. |
 | 4 | ShadowRealm: isolated realm contexts on the shared runtime, primitive evaluation, cross-realm error propagation, safe reclamation of realm contexts, 20-realm stress test. |
+| 5 | Module system v1: bytecode CommonJS loader, resolution (relative/node_modules/package.json/index/extension), cache, circular deps, JSON modules, builtin registry, main-module API, 25-assertion test suite; shared qbc precompile CMake helper. |

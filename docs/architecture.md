@@ -175,12 +175,25 @@ inspector, performance hooks, `v8`.
 
 ## 7. Module system
 
-Node.js-compatible resolution (CommonJS + ESM interop), plus:
+Implemented as its own subproject (`src/modules/module`, `lib/module`):
 
-- TypeScript type stripping (no type checking) driven by the same resolver.
-- WebAssembly module imports (`import ... from "./x.wasm"`).
-- JSON modules and import attributes.
-- Built-in modules resolved from embedded bytecode, not from the filesystem.
+- The loader is JavaScript (`js/loader.js`) precompiled to bytecode; the C side
+  supplies filesystem/compiler primitives, the builtin registry and the
+  main-module entry point.
+- CommonJS semantics: relative/absolute requests, `node_modules` lookup walking
+  upwards, `.js`/`.json` extension probing, directory `index`, `package.json`
+  `main`, module cache, circular dependencies (partial exports), `module`
+  object with `exports`/`filename`/`children`/`loaded`, `require.resolve`,
+  `require.cache`, `require.main`, `__filename`/`__dirname`, shebang stripping.
+- Builtin modules are registered by their own subprojects
+  (`jsrt_module_register_builtin`) and resolved as `node:<name>` or bare
+  `<name>`, from embedded bytecode rather than the filesystem.
+- `jsrt_module_load_main()` is the embedding entry point (and the future JNI
+  `loadMain`).
+
+Still to come: ESM (syntax detection, import maps/attributes, CJS interop),
+TypeScript type stripping, wasm module imports, symlink realpath, package
+`exports`/`imports` maps, and module-based stack traces for all loaders.
 
 ## 8. JNI boundary
 

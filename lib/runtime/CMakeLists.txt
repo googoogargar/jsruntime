@@ -13,43 +13,8 @@ set(RUNTIME_GEN "${CMAKE_CURRENT_BINARY_DIR}/gen")
 jsrt_fail_if_missing("${RUNTIME_SRC}/src/loop.c" "Runtime core sources are missing")
 
 # --- Bytecode compilation ---------------------------------------------------
-# qjsc must run on the build host. Host builds create it as part of this build;
-# Android builds consume build/quickjs/bin/qjsc from the host-tools preset.
-set(QJSC_EXECUTABLE "" CACHE FILEPATH
-    "Host qjsc used to precompile JavaScript sources (cross builds)")
-
-if(TARGET jsrt::qjsc)
-  set(_qjsc "$<TARGET_FILE:jsrt::qjsc>")
-  set(_qjsc_target jsrt_qjsc)
-elseif(QJSC_EXECUTABLE)
-  set(_qjsc "${QJSC_EXECUTABLE}")
-  set(_qjsc_target "")
-  if(NOT EXISTS "${QJSC_EXECUTABLE}")
-    message(FATAL_ERROR "QJSC_EXECUTABLE does not exist: ${QJSC_EXECUTABLE}")
-  endif()
-else()
-  message(FATAL_ERROR
-    "No JavaScript bytecode compiler available. For cross builds, first run "
-    "`tools/build.sh host-tools` and pass -DQJSC_EXECUTABLE=<repo>/build/quickjs/bin/qjsc")
-endif()
-
 set(BOOTSTRAP_JS "${RUNTIME_SRC}/js/bootstrap.js")
-set(BOOTSTRAP_QBC_C "${RUNTIME_GEN}/bootstrap_qbc.c")
-
-set(_qbc_deps "${BOOTSTRAP_JS}")
-if(_qjsc_target)
-  list(APPEND _qbc_deps "${_qjsc_target}")
-else()
-  list(APPEND _qbc_deps "${_qjsc}")
-endif()
-
-add_custom_command(
-  OUTPUT "${BOOTSTRAP_QBC_C}"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUNTIME_GEN}"
-  COMMAND ${_qjsc} -c -N jsrt_bootstrap -o "${BOOTSTRAP_QBC_C}" "${BOOTSTRAP_JS}"
-  DEPENDS ${_qbc_deps}
-  COMMENT "Precompiling bootstrap.js to QuickJS bytecode"
-  VERBATIM)
+jsrt_precompile_js(BOOTSTRAP_QBC_C jsrt_bootstrap "${BOOTSTRAP_JS}")
 
 # --- Library ----------------------------------------------------------------
 add_library(jsrt_runtime SHARED
@@ -66,7 +31,8 @@ target_include_directories(jsrt_runtime
   PRIVATE
     "${RUNTIME_SRC}"
     "${RUNTIME_SRC}/internal")
-target_link_libraries(jsrt_runtime PRIVATE jsrt::quickjs jsrt::threadpool)
+target_link_libraries(jsrt_runtime PRIVATE jsrt::quickjs jsrt::threadpool
+  jsrt::module)
 target_compile_definitions(jsrt_runtime PRIVATE
   "JSRT_RUNTIME_VERSION=\"${PROJECT_VERSION}\"")
 jsrt_link_system_libs(jsrt_runtime)
@@ -84,9 +50,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_link_options(jsrt_runtime PRIVATE -Wl,--no-undefined)
 endif()
 
-if(_qjsc_target)
-  add_dependencies(jsrt_runtime ${_qjsc_target})
-endif()
+jsrt_precompile_depends(jsrt_runtime)
 
 add_library(jsrt::runtime ALIAS jsrt_runtime)
 jsrt_stage_headers(jsrt_runtime DEST jsrt HEADERS "${RUNTIME_SRC}/include/jsrt/loop.h")
