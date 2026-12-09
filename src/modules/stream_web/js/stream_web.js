@@ -113,6 +113,68 @@ class ReadableStreamDefaultReader {
   }
 }
 
+class ReadableStreamBYOBReader {
+  constructor(stream) {
+    this._stream = stream;
+    this._reader = new ReadableStreamDefaultReader(stream);
+    this._leftover = null;
+    this._released = false;
+    stream._reader = this;
+  }
+
+  get closed() {
+    return this._reader.closed;
+  }
+
+  async read(view) {
+    if (this._released) {
+      throw new TypeError("This reader has been released");
+    }
+    if (!(view instanceof Uint8Array) || view.byteLength === 0) {
+      throw new TypeError("BYOB reads require a non-empty Uint8Array");
+    }
+    let bytes;
+    if (this._leftover !== null && this._leftover.length > 0) {
+      bytes = this._leftover;
+    } else {
+      const result = await this._reader.read();
+      if (result.done) {
+        return {
+          value: new Uint8Array(view.buffer, view.byteOffset, 0),
+          done: true,
+        };
+      }
+      const chunk = result.value;
+      if (chunk instanceof Uint8Array) {
+        bytes = chunk;
+      } else if (typeof chunk === "string") {
+        bytes = Buffer.from(chunk, "utf8");
+      } else {
+        bytes = Buffer.from(chunk);
+      }
+    }
+    const count = Math.min(bytes.length, view.byteLength);
+    view.set(bytes.subarray(0, count));
+    this._leftover = count < bytes.length ? bytes.subarray(count) : null;
+    return {
+      value: new Uint8Array(view.buffer, view.byteOffset, count),
+      done: false,
+    };
+  }
+
+  releaseLock() {
+    if (this._released) {
+      return;
+    }
+    this._released = true;
+    this._reader.releaseLock();
+  }
+
+  cancel(reason) {
+    return this._stream.cancel(reason);
+  }
+}
+
 class ReadableStream {
   constructor(source, strategy) {
     source = source || {};
@@ -149,9 +211,12 @@ class ReadableStream {
     return this._reader !== null;
   }
 
-  getReader() {
+  getReader(options) {
     if (this._reader !== null) {
       throw new TypeError("ReadableStream is already locked");
+    }
+    if (options !== null && typeof options === "object" && options.mode === "byob") {
+      return new ReadableStreamBYOBReader(this);
     }
     this._reader = new ReadableStreamDefaultReader(this);
     return this._reader;
@@ -765,5 +830,7 @@ const exported = {
 for (const name of Object.keys(exported)) {
   exposeGlobal(name, exported[name]);
 }
+
+exported.ReadableStreamBYOBReader = ReadableStreamBYOBReader;
 
 module.exports = exported;
