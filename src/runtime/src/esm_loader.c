@@ -155,6 +155,8 @@ static int builtin_module_init(JSContext *ctx, JSModuleDef *module) {
   return 0;
 }
 
+static JSModuleDef *create_builtin_module(JSContext *ctx, const char *name);
+
 static JSValue preloaded_exports(const char *name) {
   for (size_t i = 0; i < preloaded_count; i++) {
     if (strcmp(preloaded[i].name, name) == 0) {
@@ -188,7 +190,7 @@ static int preload_builtin(JSContext *ctx, const char *name) {
   preloaded[preloaded_count].exports = exports;
   preloaded[preloaded_count].context = (uint64_t)(uintptr_t)jsrt_context_owner(ctx);
   preloaded_count++;
-  return 0;
+  return create_builtin_module(ctx, name) != NULL ? 0 : -1;
 }
 
 static JSModuleDef *create_builtin_module(JSContext *ctx, const char *name) {
@@ -248,7 +250,8 @@ static bool already_scanned(const char *filename) {
 /* Pre-scan the module graph before evaluation: QuickJS resolves imports
  * synchronously, and evaluating CJS builtins from inside that resolution is not
  * safe, so builtin exports are loaded up-front here. */
-static void scan_module_graph(JSContext *ctx, const char *filename, int depth) {
+static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
+                              const char *filename, int depth) {
   if (depth > 32 || already_scanned(filename)) {
     return;
   }
@@ -262,9 +265,10 @@ static void scan_module_graph(JSContext *ctx, const char *filename, int depth) {
     return;
   }
   regex_t spec_regex;
-  if (regcomp(&spec_regex,
-              "(from|import|import[[:space:]]*\()[[:space:]]*['\"]([^'\"]+)['\"]",
-              REG_EXTENDED) == 0) {
+  int rc_dummy = regcomp(&spec_regex,
+              "(from|import)[^'\"]*['\"]([^'\"]+)['\"]",
+              REG_EXTENDED);
+  if (rc_dummy == 0) {
     regmatch_t matches[3];
     const char *cursor = source;
     while (regexec(&spec_regex, cursor, 3, matches, 0) == 0) {
@@ -278,7 +282,8 @@ static void scan_module_graph(JSContext *ctx, const char *filename, int depth) {
         } else if (spec[0] == '.' || spec[0] == '/') {
           char *resolved = normalize_path(filename, spec);
           if (resolved != NULL) {
-            scan_module_graph(ctx, resolved, depth + 1);
+            JSValue r = jsrt_esm_load(context, resolved);
+            JS_FreeValue(ctx, r);
             free(resolved);
           }
         }
@@ -325,60 +330,14 @@ static JSValue get_namespace_for(JSContext *ctx, const char *name,
   return JS_GetModuleNamespace(ctx, module);
 }
 
+/* The QuickJS module resolver is deliberately empty: all modules are
+ * pre-evaluated/pre-registered by the runtime before evaluation, so resolution
+ * is decoupled from QuickJS' compiler. */
 static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
                                   void *opaque) {
   (void)opaque;
-  if (strncmp(module_name, "node:", 5) == 0) {
-    return create_builtin_module(ctx, module_name);
-  }
-  size_t length = 0;
-  char *source = read_file_text(module_name, &length);
-  if (source == NULL) {
-    JS_ThrowReferenceError(ctx, "could not load module '%s'", module_name);
-    return NULL;
-  }
-  const char *suffix = strrchr(module_name, '.');
-  if (suffix != NULL && strcmp(suffix, ".ts") == 0) {
-    JSValue source_value = JS_NewStringLen(ctx, source, length);
-    JSValue name_value = JS_NewString(ctx, module_name);
-    JSValue transformed = call_hidden(ctx, "__jsrt_esm_transform", 2,
-                                      (JSValueConst[]){ source_value, name_value });
-    JS_FreeValue(ctx, source_value);
-    JS_FreeValue(ctx, name_value);
-    free(source);
-    if (JS_IsException(transformed) || !JS_IsString(transformed)) {
-      JS_FreeValue(ctx, transformed);
-      return NULL;
-    }
-    const char *text = JS_ToCStringLen(ctx, &length, transformed);
-    source = text != NULL ? strdup(text) : NULL;
-    if (text != NULL) {
-      JS_FreeCString(ctx, text);
-    }
-    JS_FreeValue(ctx, transformed);
-    if (source == NULL) {
-      return NULL;
-    }
-  }
-  JSValue compiled = JS_Eval(ctx, source, length, module_name,
-                             JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
-  free(source);
-  if (JS_IsException(compiled)) {
-    return NULL;
-  }
-  JSModuleDef *module = JS_VALUE_GET_PTR(compiled);
-  JSValue meta = JS_GetImportMeta(ctx, module);
-  if (!JS_IsException(meta) && JS_IsObject(meta)) {
-    char url[PATH_MAX + 8];
-    snprintf(url, sizeof(url), "file://%s", module_name);
-    JS_SetPropertyStr(ctx, meta, "url", JS_NewString(ctx, url));
-    JS_SetPropertyStr(ctx, meta, "filename", JS_NewString(ctx, module_name));
-    JS_FreeValue(ctx, meta);
-  } else {
-    JS_FreeValue(ctx, meta);
-  }
-  JS_FreeValue(ctx, compiled);
-  return module;
+  JS_ThrowReferenceError(ctx, "module '%s' was not preloaded", module_name);
+  return NULL;
 }
 
 static void esm_cleanup(void *arg) {
@@ -471,7 +430,7 @@ JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {
       return JS_EXCEPTION;
     }
   }
-  scan_module_graph(ctx, filename, 0);
+  scan_module_graph(context, ctx, filename, 0);
   JSValue compiled = JS_Eval(ctx, source, length, filename,
                              JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
   free(source);
