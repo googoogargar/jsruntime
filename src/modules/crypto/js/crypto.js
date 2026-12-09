@@ -348,6 +348,13 @@ function createDecipheriv(algorithm, key, iv, options) {
 }
 
 function generateKeyPairSync(type, options) {
+  if (String(type).toLowerCase() === "ec") {
+    const curve =
+      options !== null && options !== undefined && options.namedCurve
+        ? String(options.namedCurve)
+        : "P-256";
+    return native.generateEcKeyPair(curve);
+  }
   if (String(type).toLowerCase() !== "rsa") {
     const error = new Error("Only RSA key generation is supported");
     error.code = "ERR_CRYPTO_UNSUPPORTED_OPERATION";

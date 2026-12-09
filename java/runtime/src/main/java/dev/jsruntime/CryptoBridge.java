@@ -6,6 +6,7 @@ import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
+import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
@@ -73,6 +74,26 @@ public final class CryptoBridge {
         return cipher.doFinal(combined);
     }
 
+    public static String[] generateEcKeyPair(String namedCurve) throws Exception {
+        String curve;
+        if ("P-256".equalsIgnoreCase(namedCurve) || "prime256v1".equalsIgnoreCase(namedCurve)) {
+            curve = "secp256r1";
+        } else if ("P-384".equalsIgnoreCase(namedCurve)) {
+            curve = "secp384r1";
+        } else if ("P-521".equalsIgnoreCase(namedCurve)) {
+            curve = "secp521r1";
+        } else {
+            curve = namedCurve;
+        }
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec(curve));
+        KeyPair pair = generator.generateKeyPair();
+        return new String[] {
+                pem("PRIVATE KEY", pair.getPrivate().getEncoded()),
+                pem("PUBLIC KEY", pair.getPublic().getEncoded())
+        };
+    }
+
     public static String[] generateRsaKeyPair(int bits) throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(bits);
@@ -124,11 +145,19 @@ public final class CryptoBridge {
 
     private static PrivateKey readPrivateKey(String pem) throws Exception {
         byte[] der = pemBody(pem);
-        return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+        try {
+            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+        } catch (Exception rsaError) {
+            return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(der));
+        }
     }
 
     private static PublicKey readPublicKey(String pem) throws Exception {
         byte[] der = pemBody(pem);
-        return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
+        try {
+            return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
+        } catch (Exception rsaError) {
+            return KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(der));
+        }
     }
 }

@@ -144,6 +144,19 @@ const subtle = {
                      { name: normalized.name, hash: normalized.hash || { name: "SHA-256" } },
                      usages, { raw: raw });
     }
+    if (name === "ECDSA") {
+      const pair = crypto.generateKeyPairSync("ec", {
+        namedCurve: normalized.namedCurve !== undefined
+          ? String(normalized.namedCurve)
+          : "P-256",
+      });
+      return {
+        publicKey: makeKey("public", extractable, normalized, usages,
+                           { publicPem: pair.publicKey }),
+        privateKey: makeKey("private", extractable, normalized, usages,
+                            { privatePem: pair.privateKey }),
+      };
+    }
     if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS" || name === "RSA-OAEP") {
       const pair = crypto.generateKeyPairSync("rsa", {
         modulusLength: normalized.modulusLength !== undefined
@@ -251,7 +264,7 @@ const subtle = {
           .update(bufferFrom(data))
           .digest());
     }
-    if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+    if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
       return arrayBuffer(crypto.sign(hashName(normalized.hash),
                                      bufferFrom(data),
                                      ensurePrivateKey(key)));
@@ -271,7 +284,7 @@ const subtle = {
       return expected.length === provided.length &&
         crypto.timingSafeEqual(expected, provided);
     }
-    if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+    if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
       return crypto.verify(hashName(normalized.hash),
                            bufferFrom(data),
                            ensurePublicKey(key),

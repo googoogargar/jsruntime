@@ -176,6 +176,12 @@ public final class JniSmoke {
                     "  assert.strictEqual(await webcrypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5' }, rsaPair.publicKey, rsaSignature, Buffer.from('signed')), true);",
                     "  const spki = await webcrypto.subtle.exportKey('spki', rsaPair.publicKey);",
                     "  assert.ok(spki.byteLength > 100);",
+                    "  const ecPair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });",
+                    "  const ecSignature = crypto.sign('sha256', Buffer.from('ec data'), ecPair.privateKey);",
+                    "  assert.strictEqual(crypto.verify('sha256', Buffer.from('ec data'), ecPair.publicKey, ecSignature), true);",
+                    "  const ecWeb = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);",
+                    "  const ecWebSignature = await webcrypto.subtle.sign({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.privateKey, Buffer.from('ec web'));",
+                    "  assert.strictEqual(await webcrypto.subtle.verify({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.publicKey, ecWebSignature, Buffer.from('ec web')), true);",
                     "  globalThis.__cryptoDone = true;",
                     "})().catch((error) => { globalThis.__cryptoError = String(error && error.message); });");
             Files.write(cryptoMain, script.getBytes(StandardCharsets.UTF_8));

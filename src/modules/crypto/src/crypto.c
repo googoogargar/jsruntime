@@ -1007,6 +1007,52 @@ static JSValue native_generate_key_pair(JSContext *ctx, JSValueConst this_val,
   return object;
 }
 
+static JSValue native_generate_ec_key_pair(JSContext *ctx, JSValueConst this_val,
+                                           int argc, JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const char *curve = argc >= 1 ? JS_ToCString(ctx, argv[0]) : NULL;
+  if (curve == NULL) {
+    curve = "P-256";
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    if (argc >= 1) JS_FreeCString(ctx, curve);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "generateEcKeyPair", "(Ljava/lang/String;)[Ljava/lang/String;");
+  jstring jcurve = (*env)->NewStringUTF(env, curve);
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jcurve);
+  (*env)->DeleteLocalRef(env, jcurve);
+  if (argc >= 1) JS_FreeCString(ctx, curve);
+  if (result == NULL) {
+    (*env)->DeleteLocalRef(env, bridge);
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue object = JS_NewObject(ctx);
+  const char *names[2] = {"privateKey", "publicKey"};
+  for (int i = 0; i < 2; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, names[i], JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      (*env)->ReleaseStringUTFChars(env, value, text);
+    }
+    if (value != NULL) {
+      (*env)->DeleteLocalRef(env, value);
+    }
+  }
+  (*env)->DeleteLocalRef(env, result);
+  (*env)->DeleteLocalRef(env, bridge);
+  return object;
+}
+
 static JSValue native_sign(JSContext *ctx, JSValueConst this_val, int argc,
                            JSValueConst *argv) {
   (void)this_val;
@@ -1127,6 +1173,7 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("gcmEncrypt", native_gcm_encrypt, 4);
   DEFINE("gcmDecrypt", native_gcm_decrypt, 5);
   DEFINE("generateKeyPair", native_generate_key_pair, 1);
+  DEFINE("generateEcKeyPair", native_generate_ec_key_pair, 1);
   DEFINE("sign", native_sign, 3);
   DEFINE("verify", native_verify, 4);
 #undef DEFINE
