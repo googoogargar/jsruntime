@@ -1,0 +1,917 @@
+// node:stream — Node.js-style streams (core subset).
+//
+// Implemented: Stream base, Readable (flowing/paused, push/read, encoding,
+// async iterator, pipe), Writable (backpressure, cork/uncork, final, drain),
+// Duplex, Transform, PassThrough, pipeline() and finished().
+"use strict";
+
+const EventEmitter = require("node:events");
+const process = require("node:process");
+
+const kDefaultHighWaterMark = 16384;
+const kDefaultObjectModeHighWaterMark = 16;
+
+function nextTick(fn) {
+  process.nextTick(fn);
+}
+
+function isReadable(stream) {
+  return stream !== null && typeof stream === "object" && typeof stream.read === "function";
+}
+
+function isWritable(stream) {
+  return stream !== null && typeof stream === "object" && typeof stream.write === "function";
+}
+
+function makeError(code, message, ErrorType) {
+  const error = new (ErrorType || Error)(message);
+  error.code = code;
+  return error;
+}
+
+function bufferSize(chunk, state) {
+  if (state.objectMode) {
+    return 1;
+  }
+  return typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
+}
+
+class Stream extends EventEmitter {
+  pipe(destination, options) {
+    const source = this;
+    const onData = function (chunk) {
+      if (destination.writableNeedDrain === true) {
+        source.pause();
+      }
+      if (destination.write(chunk) === false) {
+        source.pause();
+      }
+    };
+    const onDrain = function () {
+      source.resume();
+    };
+    const onEnd = function () {
+      destination.end();
+    };
+    const onClose = function () {
+      destination.destroy();
+    };
+    source.on("data", onData);
+    destination.on("drain", onDrain);
+    source.once("end", onEnd);
+    source.once("close", onClose);
+    destination.emit("pipe", source);
+    return destination;
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Readable                                                                   */
+/* ------------------------------------------------------------------------- */
+
+class Readable extends Stream {
+  constructor(options) {
+    super();
+    options = options || {};
+    this._readableState = {
+      objectMode: options.objectMode === true,
+      highWaterMark:
+        options.highWaterMark !== undefined
+          ? options.highWaterMark
+          : options.objectMode === true
+          ? kDefaultObjectModeHighWaterMark
+          : kDefaultHighWaterMark,
+      buffer: [],
+      length: 0,
+      flowing: null,
+      reading: false,
+      ended: false,
+      endEmitted: false,
+      needReadable: false,
+      decoder: null,
+      pipes: [],
+      destroyed: false,
+    };
+    this.readable = true;
+    if (typeof options.read === "function") {
+      this._read = options.read;
+    }
+    if (options.encoding !== undefined) {
+      this.setEncoding(options.encoding);
+    }
+  }
+
+  get readableLength() {
+    return this._readableState.length;
+  }
+  get readableHighWaterMark() {
+    return this._readableState.highWaterMark;
+  }
+  get readableFlowing() {
+    return this._readableState.flowing;
+  }
+  get readableEnded() {
+    return this._readableState.endEmitted;
+  }
+  get destroyed() {
+    return this._readableState.destroyed;
+  }
+
+  _read(size) {
+    /* subclasses push data from here */
+  }
+
+  setEncoding(encoding) {
+    const { StringDecoder } = require("node:string_decoder");
+    this._readableState.decoder = new StringDecoder(encoding);
+    this._readableState.encoding = encoding;
+    return this;
+  }
+
+  push(chunk, encoding) {
+    const state = this._readableState;
+    if (state.destroyed) {
+      return false;
+    }
+    if (chunk === null) {
+      state.ended = true;
+      if (state.length === 0 && !state.endEmitted) {
+        scheduleEnd(this);
+      }
+      return false;
+    }
+    if (state.decoder !== null) {
+      const bytes =
+        typeof chunk === "string"
+          ? Buffer.from(chunk, encoding || "utf8")
+          : Buffer.from(chunk);
+      chunk = state.decoder.write(bytes);
+      if (chunk === "") {
+        return state.length < state.highWaterMark;
+      }
+    } else if (typeof chunk === "string") {
+      chunk = state.objectMode ? chunk : Buffer.from(chunk, encoding || "utf8");
+    } else if (!state.objectMode && !(chunk instanceof Uint8Array)) {
+      chunk = Buffer.from(chunk);
+    }
+
+    state.buffer.push(chunk);
+    state.length += bufferSize(chunk, state);
+
+    if (state.flowing === true) {
+      scheduleFlow(this);
+    } else if (state.needReadable) {
+      state.needReadable = false;
+      this.emit("readable");
+    }
+    return state.length < state.highWaterMark;
+  }
+
+  unshift(chunk, encoding) {
+    if (chunk === null) {
+      return;
+    }
+    if (typeof chunk === "string") {
+      chunk = this._readableState.objectMode ? chunk : Buffer.from(chunk, encoding || "utf8");
+    }
+    this._readableState.buffer.unshift(chunk);
+    this._readableState.length += bufferSize(chunk, this._readableState);
+    if (this._readableState.needReadable) {
+      this._readableState.needReadable = false;
+      this.emit("readable");
+    }
+  }
+
+  _consume(n) {
+    const state = this._readableState;
+    if (state.length === 0) {
+      return null;
+    }
+    if (state.objectMode) {
+      const value = state.buffer.shift();
+      state.length -= 1;
+      return value;
+    }
+    let total;
+    if (n === undefined || n > state.length) {
+      total = state.length;
+    } else {
+      total = n;
+    }
+    if (total === 0) {
+      return null;
+    }
+    let result;
+    if (state.buffer.length === 1 && total === state.buffer[0].length && total === state.length) {
+      result = state.buffer.shift();
+    } else {
+      const chunks = [];
+      let collected = 0;
+      while (collected < total) {
+        const head = state.buffer[0];
+        const need = total - collected;
+        if (head.length <= need) {
+          chunks.push(head);
+          state.buffer.shift();
+          collected += head.length;
+        } else {
+          chunks.push(head.subarray(0, need));
+          state.buffer[0] = head.subarray(need);
+          collected += need;
+        }
+      }
+      result = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+    }
+    state.length -= total;
+    return result;
+  }
+
+  read(n) {
+    const state = this._readableState;
+    if (state.destroyed) {
+      return null;
+    }
+    if (state.length === 0) {
+      if (state.ended) {
+        scheduleEnd(this);
+        return null;
+      }
+      state.needReadable = true;
+      if (!state.reading) {
+        state.reading = true;
+        const self = this;
+        state.sync = true;
+        this._read(state.highWaterMark);
+        state.sync = false;
+      }
+      return null;
+    }
+    const chunk = this._consume(n);
+    if (state.length === 0 && state.ended) {
+      scheduleEnd(this);
+    }
+    if (this.listenerCount("data") > 0 && state.flowing === true) {
+      scheduleFlow(this);
+    }
+    return chunk;
+  }
+
+  resume() {
+    const state = this._readableState;
+    if (state.flowing === true) {
+      return this;
+    }
+    state.flowing = true;
+    this.emit("resume");
+    scheduleFlow(this);
+    return this;
+  }
+
+  pause() {
+    if (this._readableState.flowing !== false) {
+      this._readableState.flowing = false;
+      this.emit("pause");
+    }
+    return this;
+  }
+
+  isPaused() {
+    return this._readableState.flowing === false;
+  }
+
+  on(event, listener) {
+    super.on(event, listener);
+    if (event === "data") {
+      this.resume();
+    }
+    return this;
+  }
+
+  addListener(event, listener) {
+    return this.on(event, listener);
+  }
+
+  once(event, listener) {
+    super.once(event, listener);
+    if (event === "data") {
+      this.resume();
+    }
+    return this;
+  }
+
+  pipe(destination, options) {
+    const state = this._readableState;
+    const self = this;
+    state.pipes.push(destination);
+    this.on("data", function (chunk) {
+      if (destination.write(chunk) === false) {
+        self.pause();
+        destination.once("drain", function () {
+          self.resume();
+        });
+      }
+    });
+    this.once("end", function () {
+      destination.end();
+    });
+    destination.emit("pipe", this);
+    this.resume();
+    return destination;
+  }
+
+  unpipe(destination) {
+    const pipes = this._readableState.pipes;
+    if (destination === undefined) {
+      pipes.length = 0;
+    } else {
+      const index = pipes.indexOf(destination);
+      if (index !== -1) {
+        pipes.splice(index, 1);
+      }
+    }
+    return this;
+  }
+
+  destroy(error) {
+    const state = this._readableState;
+    if (state.destroyed) {
+      return this;
+    }
+    state.destroyed = true;
+    state.flowing = false;
+    const self = this;
+    nextTick(function () {
+      if (error) {
+        self.emit("error", error);
+      }
+      self.emit("close");
+    });
+    return this;
+  }
+
+  async *[Symbol.asyncIterator]() {
+    for (;;) {
+      const chunk = this.read();
+      if (chunk !== null) {
+        yield chunk;
+        continue;
+      }
+      /* A synchronous _read() may have buffered data after read() returned. */
+      if (this._readableState.length > 0) {
+        continue;
+      }
+      if (this._readableState.ended) {
+        return;
+      }
+      await new Promise((resolve, reject) => {
+        const cleanup = (self) => {
+          self.removeListener("readable", onReadable);
+          self.removeListener("end", onEnd);
+          self.removeListener("error", onError);
+        };
+        const self = this;
+        function onReadable() {
+          cleanup(self);
+          resolve();
+        }
+        function onEnd() {
+          cleanup(self);
+          resolve();
+        }
+        function onError(error) {
+          cleanup(self);
+          reject(error);
+        }
+        this.once("readable", onReadable);
+        this.once("end", onEnd);
+        this.once("error", onError);
+        if (!this._readableState.reading) {
+          this._readableState.needReadable = true;
+          this._readableState.reading = true;
+          this._read(this._readableState.highWaterMark);
+          this._readableState.reading = false;
+        }
+      });
+    }
+  }
+}
+
+function consumeOneChunk(stream) {
+  const state = stream._readableState;
+  if (state.buffer.length === 0) {
+    return null;
+  }
+  const chunk = state.buffer.shift();
+  state.length -= bufferSize(chunk, state);
+  return chunk;
+}
+
+function scheduleFlow(stream) {
+  const state = stream._readableState;
+  if (state._flowScheduled) {
+    return;
+  }
+  state._flowScheduled = true;
+  nextTick(function () {
+    state._flowScheduled = false;
+    if (state.flowing !== true) {
+      return;
+    }
+    if (state.length === 0 && !state.ended) {
+      if (!state.reading) {
+        state.reading = true;
+        stream._read(state.highWaterMark);
+        state.reading = false;
+      }
+      return;
+    }
+    while (state.flowing === true && state.buffer.length > 0) {
+      const value = consumeOneChunk(stream);
+      if (value === null) {
+        break;
+      }
+      stream.emit("data", value);
+    }
+    if (state.length === 0 && state.ended) {
+      scheduleEnd(stream);
+    }
+  });
+}
+
+function scheduleEnd(stream) {
+  const state = stream._readableState;
+  if (state.endEmitted || state._endScheduled) {
+    return;
+  }
+  state._endScheduled = true;
+  nextTick(function () {
+    state._endScheduled = false;
+    if (state.endEmitted) {
+      return;
+    }
+    if (state.length > 0 && state.flowing === true) {
+      return; // data still being delivered
+    }
+    state.endEmitted = true;
+    stream.readable = false;
+    stream.emit("end");
+  });
+}
+
+/* ------------------------------------------------------------------------- */
+/* Writable                                                                   */
+/* ------------------------------------------------------------------------- */
+
+function initWritable(stream, options) {
+  options = options || {};
+  stream._writableState = {
+    objectMode: options.objectMode === true,
+    highWaterMark:
+      options.highWaterMark !== undefined
+        ? options.highWaterMark
+        : options.objectMode === true
+        ? kDefaultObjectModeHighWaterMark
+        : kDefaultHighWaterMark,
+    decodeStrings: options.decodeStrings !== false,
+    buffer: [],
+    length: 0,
+    writing: false,
+    corked: 0,
+    ended: false,
+    finished: false,
+    needDrain: false,
+    destroyed: false,
+  };
+  stream.writable = true;
+  if (typeof options.write === "function") {
+    stream._write = options.write;
+  }
+  if (typeof options.writev === "function") {
+    stream._writev = options.writev;
+  }
+  if (typeof options.final === "function") {
+    stream._final = options.final;
+  }
+}
+
+function writableWrite(stream, chunk, encoding, callback) {
+  const state = stream._writableState;
+  if (typeof encoding === "function") {
+    callback = encoding;
+    encoding = undefined;
+  }
+  if (state.ended) {
+    const error = makeError("ERR_STREAM_WRITE_AFTER_END", "write after end");
+    nextTick(function () {
+      if (typeof callback === "function") {
+        callback(error);
+      }
+      stream.emit("error", error);
+    });
+    return false;
+  }
+  if (typeof chunk === "string") {
+    if (state.decodeStrings) {
+      chunk = Buffer.from(chunk, encoding || "utf8");
+    }
+  } else if (!state.objectMode && !(chunk instanceof Uint8Array)) {
+    chunk = Buffer.from(chunk);
+  }
+  const size = state.objectMode ? 1 : chunk.length;
+  state.buffer.push({ chunk: chunk, encoding: encoding, callback: callback, size: size });
+  state.length += size;
+  const ready = state.length < state.highWaterMark;
+  if (!ready) {
+    state.needDrain = true;
+  }
+  if (state.corked === 0) {
+    nextTick(function () {
+      flushWritable(stream);
+    });
+  }
+  return ready;
+}
+
+function flushWritable(stream) {
+  const state = stream._writableState;
+  if (state.destroyed || state.writing) {
+    return;
+  }
+  if (state.buffer.length === 0) {
+    if (state.ended && !state.finished) {
+      state.finished = true;
+      const finish = function (error) {
+        if (error) {
+          stream.emit("error", error);
+          return;
+        }
+        stream.writable = false;
+        stream.emit("prefinish");
+        stream.emit("finish");
+        if (state.destroyed) {
+          stream.emit("close");
+        }
+      };
+      if (typeof stream._final === "function") {
+        stream._final(finish);
+      } else {
+        nextTick(function () {
+          finish();
+        });
+      }
+    }
+    return;
+  }
+  state.writing = true;
+  const entry = state.buffer.shift();
+  state.length -= entry.size;
+  const done = function (error) {
+    state.writing = false;
+    if (typeof entry.callback === "function") {
+      entry.callback(error || null);
+    }
+    if (error) {
+      stream.emit("error", error);
+      stream.destroy();
+      return;
+    }
+    if (state.needDrain && state.length < state.highWaterMark) {
+      state.needDrain = false;
+      stream.emit("drain");
+    }
+    flushWritable(stream);
+  };
+  stream._write(entry.chunk, entry.encoding || "buffer", done);
+}
+
+function writableEnd(stream, chunk, encoding, callback) {
+  const state = stream._writableState;
+  if (typeof chunk === "function") {
+    callback = chunk;
+    chunk = undefined;
+  }
+  if (typeof encoding === "function") {
+    callback = encoding;
+    encoding = undefined;
+  }
+  if (chunk !== undefined) {
+    writableWrite(stream, chunk, encoding);
+  }
+  if (state.ended) {
+    return stream;
+  }
+  state.ended = true;
+  if (typeof callback === "function") {
+    stream.once("finish", callback);
+  }
+  if (state.corked === 0) {
+    nextTick(function () {
+      flushWritable(stream);
+    });
+  }
+  return stream;
+}
+
+function writableCork(stream) {
+  stream._writableState.corked++;
+}
+
+function writableUncork(stream) {
+  const state = stream._writableState;
+  if (state.corked > 0) {
+    state.corked--;
+  }
+  if (state.corked === 0) {
+    nextTick(function () {
+      flushWritable(stream);
+    });
+  }
+}
+
+function writableDestroy(stream, error) {
+  const state = stream._writableState;
+  if (state.destroyed) {
+    return stream;
+  }
+  state.destroyed = true;
+  nextTick(function () {
+    if (error) {
+      stream.emit("error", error);
+    }
+    stream.emit("close");
+  });
+  return stream;
+}
+
+class Writable extends Stream {
+  constructor(options) {
+    super();
+    initWritable(this, options);
+  }
+
+  get writableLength() {
+    return this._writableState.length;
+  }
+  get writableHighWaterMark() {
+    return this._writableState.highWaterMark;
+  }
+  get writableEnded() {
+    return this._writableState.ended;
+  }
+  get writableFinished() {
+    return this._writableState.finished;
+  }
+  get writableNeedDrain() {
+    return this._writableState.needDrain;
+  }
+  get destroyed() {
+    return this._writableState.destroyed;
+  }
+
+  _write(chunk, encoding, callback) {
+    callback(makeError("ERR_METHOD_NOT_IMPLEMENTED", "The _write() method is not implemented"));
+  }
+
+  write(chunk, encoding, callback) {
+    return writableWrite(this, chunk, encoding, callback);
+  }
+
+  end(chunk, encoding, callback) {
+    return writableEnd(this, chunk, encoding, callback);
+  }
+
+  cork() {
+    writableCork(this);
+  }
+
+  uncork() {
+    writableUncork(this);
+  }
+
+  destroy(error) {
+    return writableDestroy(this, error);
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Duplex, Transform, PassThrough                                            */
+/* ------------------------------------------------------------------------- */
+
+class Duplex extends Readable {
+  constructor(options) {
+    super(options);
+    initWritable(this, options);
+  }
+
+  get writableLength() {
+    return this._writableState.length;
+  }
+  get writableHighWaterMark() {
+    return this._writableState.highWaterMark;
+  }
+  get writableEnded() {
+    return this._writableState.ended;
+  }
+  get writableNeedDrain() {
+    return this._writableState.needDrain;
+  }
+  get writableFinished() {
+    return this._writableState.finished;
+  }
+  write(chunk, encoding, callback) {
+    return writableWrite(this, chunk, encoding, callback);
+  }
+  end(chunk, encoding, callback) {
+    return writableEnd(this, chunk, encoding, callback);
+  }
+  cork() {
+    writableCork(this);
+  }
+  uncork() {
+    writableUncork(this);
+  }
+  destroy(error) {
+    if (this._writableState.destroyed || this._readableState.destroyed) {
+      return this;
+    }
+    this._writableState.destroyed = true;
+    this._readableState.destroyed = true;
+    this._readableState.flowing = false;
+    const self = this;
+    nextTick(function () {
+      if (error) {
+        self.emit("error", error);
+      }
+      self.emit("close");
+    });
+    return this;
+  }
+}
+
+class Transform extends Duplex {
+  constructor(options) {
+    super(options);
+    options = options || {};
+    if (typeof options.transform === "function") {
+      this._transform = options.transform;
+    }
+    if (typeof options.flush === "function") {
+      this._flushImpl = options.flush;
+    }
+  }
+
+  _transform(chunk, encoding, callback) {
+    callback(null, chunk);
+  }
+
+  _write(chunk, encoding, callback) {
+    const self = this;
+    this._transform(chunk, encoding, function (error, data) {
+      if (data !== undefined && data !== null) {
+        self.push(data);
+      }
+      callback(error || null);
+    });
+  }
+
+  _final(callback) {
+    const self = this;
+    if (typeof this._flushImpl === "function") {
+      this._flushImpl(function (error, data) {
+        if (data !== undefined && data !== null) {
+          self.push(data);
+        }
+        if (error) {
+          callback(error);
+          return;
+        }
+        self.push(null);
+        callback();
+      });
+    } else {
+      this.push(null);
+      callback();
+    }
+  }
+}
+
+class PassThrough extends Transform {}
+
+/* ------------------------------------------------------------------------- */
+/* pipeline / finished                                                        */
+/* ------------------------------------------------------------------------- */
+
+function pipeline() {
+  const streams = Array.prototype.slice.call(arguments);
+  const callback = typeof streams[streams.length - 1] === "function" ? streams.pop() : null;
+  if (streams.length < 2) {
+    throw new TypeError("pipeline requires at least one stream and a destination");
+  }
+  let completed = false;
+  let error = null;
+  const destroyAll = function (cause) {
+    for (let i = 0; i < streams.length; i++) {
+      if (streams[i] && typeof streams[i].destroy === "function" && !streams[i].destroyed) {
+        /* Destruction re-emits the cause; consume it so a stream whose error
+         * listener already ran does not raise an unhandled 'error' event. */
+        streams[i].once("error", function () {});
+        streams[i].destroy(cause || undefined);
+      }
+    }
+  };
+  const finish = function (cause) {
+    if (completed) {
+      return;
+    }
+    completed = true;
+    error = cause || null;
+    if (error) {
+      destroyAll(error);
+    }
+    if (callback) {
+      callback(error);
+    }
+  };
+  for (let i = 0; i < streams.length; i++) {
+    const stream = streams[i];
+    if (!stream) {
+      finish(new TypeError("pipeline received an invalid stream"));
+      return streams[0];
+    }
+    stream.once("error", function (cause) {
+      finish(cause);
+    });
+  }
+  for (let i = 0; i < streams.length - 1; i++) {
+    streams[i].pipe(streams[i + 1]);
+  }
+  const last = streams[streams.length - 1];
+  if (isReadable(last) && !isWritable(last)) {
+    last.once("end", function () {
+      finish(null);
+    });
+  } else {
+    last.once("finish", function () {
+      finish(null);
+    });
+  }
+  return last;
+}
+
+function finished(stream, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  const cleanup = function () {
+    stream.removeListener("end", onEnd);
+    stream.removeListener("finish", onFinish);
+    stream.removeListener("error", onError);
+    stream.removeListener("close", onClose);
+  };
+  let done = false;
+  const complete = function (error) {
+    if (done) {
+      return;
+    }
+    done = true;
+    cleanup();
+    if (callback) {
+      callback(error || null);
+    }
+  };
+  function onEnd() {
+    complete(null);
+  }
+  function onFinish() {
+    complete(null);
+  }
+  function onError(error) {
+    complete(error);
+  }
+  function onClose() {
+    complete(null);
+  }
+  stream.once("end", onEnd);
+  stream.once("finish", onFinish);
+  stream.once("error", onError);
+  stream.once("close", onClose);
+  return function cleanupFinished() {
+    done = true;
+    cleanup();
+  };
+}
+
+/* Node.js exposes the stream constructors as properties of the module. */
+Stream.Stream = Stream;
+Stream.Readable = Readable;
+Stream.Writable = Writable;
+Stream.Duplex = Duplex;
+Stream.Transform = Transform;
+Stream.PassThrough = PassThrough;
+Stream.pipeline = pipeline;
+Stream.finished = finished;
+Stream.isReadable = isReadable;
+Stream.isWritable = isWritable;
+
+module.exports = Stream;

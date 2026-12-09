@@ -50,7 +50,8 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `buffer` | ✅ | Uint8Array-based Buffer: from/alloc/concat/compare/copy/fill/slice views/indexOf/toJSON, utf8/ascii/latin1/utf16le/hex/base64/base64url, integer/float read-write, iterators; BigInt accessors and transcode (intl) pending |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
-| `stream`, `stream/iter` | ⬜ | |
+| `stream` | 🚧 | core: Stream/Readable (flowing+paused, read/push/unshift, setEncoding, async iterator, pipe/unpipe)/Writable (backpressure, drain, cork/uncork, final)/Duplex/Transform/PassThrough, pipeline(), finished(); pending: full Node edge semantics, readline integration, `stream/promises`, consumers, addAbortSignal |
+| `stream/iter` | ⬜ | iterator helpers on top of stream core |
 | `path` | ⬜ | |
 | `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
 | `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
@@ -99,3 +100,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 10 | Text modules: string_decoder, querystring, punycode and util; UTF-8 replacement handling aligned with Node (maximal subparts); text module test suite; all four verified against Node behavior. |
 | 11 | `url` on ada (C++ bridge, WHATWG URL/URLSearchParams, helpers) and `console` (internal behaviour, lazy global); URL/console test suites; ada now exercised on both host and Android. |
 | 12 | `os` (POSIX/Android primitives) and `domain` (legacy error domains); both lazy builtins with test suites. |
+| 13 | `stream` core (Readable/Writable/Duplex/Transform/PassThrough, backpressure, encoding, async iterator, pipeline/finished); stream test suite. |
