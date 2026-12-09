@@ -845,9 +845,10 @@ static JSValue native_peer_certificate(JSContext *ctx, JSValueConst this_val,
     }
     return JS_NULL;
   }
-  const char *fields[6] = {"subject", "issuer", "fingerprint", "validFrom", "validTo", "protocol"};
+  const char *fields[8] = {"subject", "issuer", "fingerprint", "validFrom",
+                           "validTo", "protocol", "serialNumber", "fingerprint256"};
   JSValue object = JS_NewObject(ctx);
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 8; i++) {
     jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
     const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
     JS_SetPropertyStr(ctx, object, fields[i], JS_NewString(ctx, text != NULL ? text : ""));

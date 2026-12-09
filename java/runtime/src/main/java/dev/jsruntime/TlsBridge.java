@@ -129,11 +129,13 @@ public final class TlsBridge {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         byte[] fingerprint = digest.digest(certificate.getEncoded());
         StringBuilder hex = new StringBuilder();
+        StringBuilder compact = new StringBuilder();
         for (int i = 0; i < fingerprint.length; i++) {
             if (i > 0) {
                 hex.append(':');
             }
             hex.append(String.format("%02X", fingerprint[i] & 0xff));
+            compact.append(String.format("%02x", fingerprint[i] & 0xff));
         }
         return new String[] {
                 certificate.getSubjectX500Principal().getName(),
@@ -141,7 +143,9 @@ public final class TlsBridge {
                 hex.toString(),
                 Long.toString(certificate.getNotBefore().getTime()),
                 Long.toString(certificate.getNotAfter().getTime()),
-                session.getProtocol()
+                session.getProtocol(),
+                certificate.getSerialNumber().toString(16).toUpperCase(),
+                compact.toString()
         };
     }
 }
