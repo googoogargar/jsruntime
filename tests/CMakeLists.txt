@@ -453,3 +453,14 @@ jsrt_c_options(jsrt_test_module_ts)
 
 add_test(NAME modules.ts_wasm COMMAND jsrt_test_module_ts)
 set_tests_properties(modules.ts_wasm PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_http2 http2/test_http2.c)
+target_include_directories(jsrt_test_http2 PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_http2 PRIVATE jsrt::runtime jsrt::quickjs Threads::Threads)
+jsrt_c_options(jsrt_test_http2)
+
+add_test(NAME modules.http2 COMMAND jsrt_test_http2)
+set_tests_properties(modules.http2 PROPERTIES TIMEOUT 60)

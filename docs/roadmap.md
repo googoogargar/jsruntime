@@ -139,3 +139,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 40 | fs streams (createReadStream/createWriteStream) and fs.watch via inotify + the event loop, with async-iteration and change-event tests. |
 | 41 | Module system: TypeScript type stripping via bundled acorn-typescript (AST range blanking) and `.wasm` imports through the WebAssembly API; tests for typed modules and wasm exports/memory. |
 | 42 | Module system ESM support: `.mjs` (and typed ESM) parsed with acorn and rewritten to CommonJS imports/exports, dynamic import, import.meta; tests for default/named/re-export/export-star/dynamic imports. |
+| 43 | Vendored nghttp2 build and `node:http2` h2c server (session per socket, epoll-driven), request/response and stream APIs; end-to-end test through curl --http2-prior-knowledge. |

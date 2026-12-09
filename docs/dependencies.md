@@ -73,3 +73,5 @@ precompiles the result with `qjsc`. `node_modules/` is never committed.
 | wasm3 | ✅ built | vendored `source/m3_*.c` (WASI/uvwasi excluded), float enabled, interpreter only (no JIT) → `libjsrt_wasm3.a`, linked into `node:wasm` |
 
 | node-api-headers | ✅ used | public headers for building N-API addons; the runtime implements the N-API subset and exports it for `.node` modules |
+
+| nghttp2 | ✅ built | vendored `lib/*.c` with a generated nghttp2ver.h (1.64.0) → `libjsrt_nghttp2.a`, linked into `node:http2` |

@@ -1,0 +1,338 @@
+// node:http2 — HTTP/2 server (h2c) on nghttp2.
+//
+// Each TCP socket owns an nghttp2 server session; bytes from net sockets are
+// fed into the session and semantic events drive Http2Stream /
+// IncomingMessage / ServerResponse objects. Responses are buffered and sent as
+// a single DATA frame; the client (OkHttp) and TLS servers are pending.
+"use strict";
+
+const net = require("node:net");
+const { EventEmitter } = require("node:events");
+const { Readable, Writable, Duplex } = require("node:stream");
+const { Buffer } = require("node:buffer");
+const native = globalThis.__jsrt_http2;
+
+function headersObject(pairs) {
+  const headers = Object.create(null);
+  const rawHeaders = [];
+  for (let i = 0; i < pairs.length; i++) {
+    const name = pairs[i][0];
+    const value = pairs[i][1];
+    rawHeaders.push(name, value);
+    const key = String(name).toLowerCase();
+    if (key === "set-cookie") {
+      if (headers[key] === undefined) {
+        headers[key] = [];
+      }
+      headers[key].push(value);
+    } else if (headers[key] === undefined) {
+      headers[key] = value;
+    } else {
+      headers[key] = headers[key] + ", " + value;
+    }
+  }
+  return { headers: headers, rawHeaders: rawHeaders };
+}
+
+function headerPairs(headers) {
+  const pairs = [];
+  for (const name of Object.keys(headers)) {
+    const value = headers[name];
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        pairs.push([name, String(value[i])]);
+      }
+    } else if (value !== undefined) {
+      pairs.push([name, String(value)]);
+    }
+  }
+  return pairs;
+}
+
+class Http2Stream extends Duplex {
+  constructor(options) {
+    super();
+    this._sessionId = options.sessionId;
+    this._streamId = options.streamId;
+    this._socket = options.socket;
+    this.id = options.streamId;
+    this.headers = options.headers;
+    this.rawHeaders = options.rawHeaders;
+    this._responseHeaders = null;
+    this._chunks = [];
+    this._sent = false;
+    this._incomingEnded = false;
+  }
+
+  respond(headers, options) {
+    if (this._sent) {
+      return;
+    }
+    this._responseHeaders = Object.assign({}, headers || {});
+    if (options !== undefined && options.endStream === true) {
+      this._send();
+    }
+  }
+
+  _write(chunk, encoding, callback) {
+    this._chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    callback();
+  }
+
+  _final(callback) {
+    this._send();
+    callback();
+  }
+
+  _send() {
+    if (this._sent) {
+      return;
+    }
+    this._sent = true;
+    const headers = Object.assign({}, this._responseHeaders || {});
+    if (headers[":status"] === undefined) {
+      headers[":status"] = 200;
+    }
+    const body = Buffer.concat(this._chunks);
+    const output = native.submitResponse(
+      this._sessionId,
+      this._streamId,
+      headerPairs(headers),
+      body.length > 0 ? body : null,
+      true
+    );
+    if (output !== null && output.byteLength > 0) {
+      this._socket.write(Buffer.from(output));
+    }
+  }
+
+  _incomingData(data) {
+    this.push(Buffer.from(data));
+  }
+
+  _incomingEnd() {
+    if (this._incomingEnded) {
+      return;
+    }
+    this._incomingEnded = true;
+    this.push(null);
+  }
+
+  _close() {
+    this._incomingEnd();
+    this.destroy();
+  }
+}
+
+class Http2ServerRequest extends Readable {
+  constructor(stream) {
+    super();
+    this.stream = stream;
+    this.headers = stream.headers;
+    this.rawHeaders = stream.rawHeaders;
+    this.method = stream.headers[":method"];
+    this.url = stream.headers[":path"];
+    this.authority = stream.headers[":authority"];
+    this.httpVersion = "2.0";
+    this.httpVersionMajor = 2;
+    this.httpVersionMinor = 0;
+  }
+}
+
+class Http2ServerResponse extends Writable {
+  constructor(stream) {
+    super();
+    this.stream = stream;
+    this.statusCode = 200;
+    this.statusMessage = undefined;
+    this.headersSent = false;
+    this.finished = false;
+    this._headers = Object.create(null);
+  }
+
+  setHeader(name, value) {
+    this._headers[String(name).toLowerCase()] = value;
+    return this;
+  }
+
+  getHeader(name) {
+    return this._headers[String(name).toLowerCase()];
+  }
+
+  getHeaders() {
+    return Object.assign({}, this._headers);
+  }
+
+  hasHeader(name) {
+    return this._headers[String(name).toLowerCase()] !== undefined;
+  }
+
+  removeHeader(name) {
+    delete this._headers[String(name).toLowerCase()];
+  }
+
+  writeHead(statusCode, statusMessage, headers) {
+    this.statusCode = statusCode;
+    if (typeof statusMessage === "string") {
+      this.statusMessage = statusMessage;
+    } else if (statusMessage !== null && typeof statusMessage === "object") {
+      headers = statusMessage;
+    }
+    if (headers !== null && typeof headers === "object") {
+      for (const name of Object.keys(headers)) {
+        this.setHeader(name, headers[name]);
+      }
+    }
+    return this;
+  }
+
+  _write(chunk, encoding, callback) {
+    this.stream.write(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    callback();
+  }
+
+  _final(callback) {
+    this.finished = true;
+    const headers = Object.assign({ ":status": this.statusCode }, this._headers);
+    this.stream.respond(headers);
+    this.stream.end();
+    this.headersSent = true;
+    callback();
+  }
+}
+
+class Http2Server extends EventEmitter {
+  constructor(options, handler) {
+    super();
+    if (typeof options === "function") {
+      handler = options;
+      options = {};
+    }
+    this._handler = typeof handler === "function" ? handler : null;
+    this._server = net.createServer((socket) => this._connection(socket));
+    this._server.on("error", (error) => this.emit("error", error));
+    this._server.on("listening", () => this.emit("listening"));
+    this._server.on("close", () => this.emit("close"));
+  }
+
+  listen(...args) {
+    this._server.listen(...args);
+    return this;
+  }
+
+  address() {
+    return this._server.address();
+  }
+
+  close(callback) {
+    this._server.close(callback);
+    return this;
+  }
+
+  _connection(socket) {
+    const created = native.sessionCreate();
+    const sessionId = created.id;
+    if (created.output !== null && created.output.byteLength > 0) {
+      socket.write(Buffer.from(created.output));
+    }
+    const streams = new Map();
+    socket.on("data", (data) => {
+      let result;
+      try {
+        result = native.sessionFeed(sessionId, data);
+      } catch (error) {
+        socket.destroy();
+        return;
+      }
+      if (result.output !== null && result.output.byteLength > 0) {
+        socket.write(Buffer.from(result.output));
+      }
+      for (const event of result.events) {
+        if (event.type === "headers") {
+          const parsed = headersObject(event.headers);
+          const stream = new Http2Stream({
+            sessionId: sessionId,
+            streamId: event.streamId,
+            socket: socket,
+            headers: parsed.headers,
+            rawHeaders: parsed.rawHeaders,
+          });
+          const request = new Http2ServerRequest(stream);
+          const response = new Http2ServerResponse(stream);
+          streams.set(event.streamId, { stream, request, response });
+          this.emit("stream", stream, parsed.headers);
+          if (event.endStream === true) {
+            stream._incomingEnd();
+            request.push(null);
+          }
+          if (this._handler !== null) {
+            this._handler(request, response);
+          }
+        } else if (event.type === "data") {
+          const entry = streams.get(event.streamId);
+          if (entry !== undefined) {
+            entry.stream._incomingData(event.data);
+            entry.request.push(Buffer.from(event.data));
+          }
+        } else if (event.type === "endStream") {
+          const entry = streams.get(event.streamId);
+          if (entry !== undefined) {
+            entry.stream._incomingEnd();
+            entry.request.push(null);
+          }
+        } else if (event.type === "close") {
+          const entry = streams.get(event.streamId);
+          if (entry !== undefined) {
+            entry.stream._close();
+            entry.request.push(null);
+            streams.delete(event.streamId);
+          }
+        }
+      }
+    });
+    socket.on("error", () => socket.destroy());
+    socket.on("close", () => {
+      try {
+        native.sessionClose(sessionId);
+      } catch (ignored) {
+        /* session already gone */
+      }
+      for (const entry of streams.values()) {
+        entry.stream.destroy();
+      }
+      streams.clear();
+    });
+  }
+}
+
+function createServer(options, handler) {
+  return new Http2Server(options, handler);
+}
+
+function createSecureServer() {
+  const error = new Error("HTTP/2 TLS servers are not implemented yet");
+  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
+  throw error;
+}
+
+function connect() {
+  const error = new Error("HTTP/2 clients are not implemented yet (use https)");
+  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
+  throw error;
+}
+
+module.exports = {
+  createServer: createServer,
+  createSecureServer: createSecureServer,
+  connect: connect,
+  Http2Server: Http2Server,
+  Http2Stream: Http2Stream,
+  Http2ServerRequest: Http2ServerRequest,
+  Http2ServerResponse: Http2ServerResponse,
+  constants: {
+    NGHTTP2_NO_ERROR: 0,
+    NGHTTP2_PROTOCOL_ERROR: 1,
+    NGHTTP2_INTERNAL_ERROR: 2,
+    NGHTTP2_CANCEL: 8,
+  },
+};

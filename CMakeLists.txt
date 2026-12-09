@@ -110,7 +110,8 @@ set(JSRT_BUILTIN_MODULES
     async_context|async_context
     tls|tls
     acorn_typescript|acorn_typescript
-    module_transform|module_transform)
+    module_transform|module_transform
+    http2|http2)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)
@@ -118,6 +119,7 @@ jsrt_add_component(npm)
 jsrt_add_component(zstd)
 jsrt_add_component(brotli)
 jsrt_add_component(wasm3)
+jsrt_add_component(nghttp2)
 jsrt_add_component(okhttp)
 jsrt_add_component(sqlite)
 jsrt_add_component(ada)
