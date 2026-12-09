@@ -167,3 +167,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 68 | Buffer completeness: UIntLE/BE and IntLE/BE variable-width accessors, BigInt64/BigUInt64 read/write and swap16/32/64; tests cover endianness, BigInt round trips and in-place swaps. |
 | 69 | crypto/webcrypto ECDSA: EC key generation for P-256/384/521 (crypto.generateKeyPairSync('ec') and subtle.generateKey), EC key import and sign/verify through Java signatures; JVM tests cover both APIs. |
 | 70 | RSA-OAEP: crypto.publicEncrypt/privateDecrypt and WebCrypto RSA-OAEP generateKey/encrypt/decrypt through java.security Cipher (OAEP SHA-256); JVM tests cover both APIs. |
+| 71 | crypto KeyObject: createSecretKey/createPrivateKey/createPublicKey with export/equals, accepted by HMAC, ciphers, sign/verify and RSA-OAEP; fixed a duplicate toBuffer definition that bypassed KeyObject handling; JVM tests cover object-based signing and AES. |

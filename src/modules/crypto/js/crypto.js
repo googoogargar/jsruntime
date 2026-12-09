@@ -34,6 +34,10 @@ function normalizeHmac(algorithm) {
 }
 
 function toBuffer(value, encoding) {
+  if (value !== null && typeof value === "object" &&
+      value._material && Buffer.isBuffer(value._material.raw)) {
+    return value._material.raw;
+  }
   if (typeof value === "string") {
     return Buffer.from(value, encoding || "utf8");
   }
@@ -48,6 +52,77 @@ function toBuffer(value, encoding) {
   );
   error.code = "ERR_INVALID_ARG_TYPE";
   throw error;
+}
+
+class KeyObject {
+  constructor(type, material) {
+    this.type = type;
+    this._material = material;
+  }
+
+  export(options) {
+    if (this.type === "secret") {
+      return Buffer.from(this._material.raw);
+    }
+    if (options && options.type === "pkcs1") {
+      return this._material.pem;
+    }
+    return this._material.pem;
+  }
+
+  equals(other) {
+    if (!(other instanceof KeyObject) || other.type !== this.type) {
+      return false;
+    }
+    if (this.type === "secret") {
+      return this._material.raw.equals(other._material.raw);
+    }
+    return this._material.pem === other._material.pem;
+  }
+}
+
+function keyPem(key) {
+  if (key instanceof KeyObject) {
+    if (key.type === "secret" || key._material.pem === undefined) {
+      const error = new TypeError("A private or public key is required");
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
+    return key._material.pem;
+  }
+  if (typeof key === "string") {
+    return key;
+  }
+  if (key !== null && typeof key === "object" && typeof key.key === "string") {
+    return key.key;
+  }
+  if (key !== null && typeof key === "object" &&
+      key._material && typeof key._material.pem === "string") {
+    return key._material.pem;
+  }
+  const error = new TypeError(
+    'The "key" argument must be a string, KeyObject or object with a key property'
+  );
+  error.code = "ERR_INVALID_ARG_TYPE";
+  throw error;
+}
+
+function createSecretKey(key, encoding) {
+  return new KeyObject("secret", { raw: toBuffer(key, encoding) });
+}
+
+function createPrivateKey(key) {
+  if (key instanceof KeyObject) {
+    return key;
+  }
+  return new KeyObject("private", { pem: keyPem(key) });
+}
+
+function createPublicKey(key) {
+  if (key instanceof KeyObject) {
+    return key;
+  }
+  return new KeyObject("public", { pem: keyPem(key) });
 }
 
 class Hash {
@@ -207,6 +282,10 @@ function getHashes() {
 /* ------------------------------------------------------------------------- */
 
 function toBuffer(data, encoding) {
+  if (data !== null && typeof data === "object" &&
+      data._material && Buffer.isBuffer(data._material.raw)) {
+    return data._material.raw;
+  }
   if (Buffer.isBuffer(data)) {
     return data;
   }
@@ -367,24 +446,24 @@ function generateKeyPairSync(type, options) {
 }
 
 function sign(algorithm, data, key) {
-  return Buffer.from(native.sign(String(algorithm), toBuffer(data), String(key)));
+  return Buffer.from(native.sign(String(algorithm), toBuffer(data), keyPem(key)));
 }
 
 function verify(algorithm, data, key, signature) {
   return native.verify(
     String(algorithm),
     toBuffer(data),
-    String(key),
+    keyPem(key),
     toBuffer(signature)
   );
 }
 
 function publicEncrypt(key, data) {
-  return Buffer.from(native.rsaEncrypt(toBuffer(data), String(key)));
+  return Buffer.from(native.rsaEncrypt(toBuffer(data), keyPem(key)));
 }
 
 function privateDecrypt(key, data) {
-  return Buffer.from(native.rsaDecrypt(toBuffer(data), String(key)));
+  return Buffer.from(native.rsaDecrypt(toBuffer(data), keyPem(key)));
 }
 
 function getCiphers() {
@@ -408,6 +487,10 @@ module.exports = {
   timingSafeEqual: timingSafeEqual,
   getHashes: getHashes,
   getCiphers: getCiphers,
+  KeyObject: KeyObject,
+  createSecretKey: createSecretKey,
+  createPrivateKey: createPrivateKey,
+  createPublicKey: createPublicKey,
   createCipheriv: createCipheriv,
   createDecipheriv: createDecipheriv,
   generateKeyPairSync: generateKeyPairSync,
