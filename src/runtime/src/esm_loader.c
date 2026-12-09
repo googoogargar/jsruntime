@@ -166,6 +166,20 @@ static JSValue preloaded_exports(const char *name) {
   return JS_UNDEFINED;
 }
 
+static int preload_external(JSContext *ctx, const char *name, JSValue exports) {
+  preloaded = realloc(preloaded, (preloaded_count + 1) * sizeof(*preloaded));
+  if (preloaded == NULL) {
+    JS_FreeValue(ctx, exports);
+    return -1;
+  }
+  preloaded[preloaded_count].name = strdup(name);
+  preloaded[preloaded_count].exports = exports;
+  preloaded[preloaded_count].context = (uint64_t)(uintptr_t)jsrt_context_owner(ctx);
+  preloaded_count++;
+  JSModuleDef *created = create_builtin_module(ctx, name);
+  return created != NULL ? 0 : -1;
+}
+
 static int preload_builtin(JSContext *ctx, const char *name) {
   if (!JS_IsUndefined(preloaded_exports(name))) {
     return 0;
@@ -181,16 +195,7 @@ static int preload_builtin(JSContext *ctx, const char *name) {
     JS_FreeValue(ctx, exports);
     return -1;
   }
-  preloaded = realloc(preloaded, (preloaded_count + 1) * sizeof(*preloaded));
-  if (preloaded == NULL) {
-    JS_FreeValue(ctx, exports);
-    return -1;
-  }
-  preloaded[preloaded_count].name = strdup(name);
-  preloaded[preloaded_count].exports = exports;
-  preloaded[preloaded_count].context = (uint64_t)(uintptr_t)jsrt_context_owner(ctx);
-  preloaded_count++;
-  return create_builtin_module(ctx, name) != NULL ? 0 : -1;
+  return preload_external(ctx, name, exports);
 }
 
 static JSModuleDef *create_builtin_module(JSContext *ctx, const char *name) {
@@ -282,8 +287,24 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
         } else if (spec[0] == '.' || spec[0] == '/') {
           char *resolved = normalize_path(filename, spec);
           if (resolved != NULL) {
-            JSValue r = jsrt_esm_load(context, resolved);
-            JS_FreeValue(ctx, r);
+            JSValue name_value = JS_NewString(ctx, resolved);
+            JSValue is_module = call_hidden(ctx, "__jsrt_esm_is_module", 1, &name_value);
+            JS_FreeValue(ctx, name_value);
+            bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
+            JS_FreeValue(ctx, is_module);
+            if (module_file) {
+              JSValue r = jsrt_esm_load(context, resolved);
+              JS_FreeValue(ctx, r);
+            } else {
+              JSValue path_value = JS_NewString(ctx, resolved);
+              JSValue exports = call_hidden(ctx, "__jsrt_esm_require", 1, &path_value);
+              JS_FreeValue(ctx, path_value);
+              if (!JS_IsException(exports) && !JS_IsUndefined(exports)) {
+                preload_external(ctx, resolved, exports);
+              } else {
+                JS_FreeValue(ctx, exports);
+              }
+            }
             free(resolved);
           }
         }

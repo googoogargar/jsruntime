@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "context.h"
@@ -84,6 +85,20 @@ static const char *const esm_source =
     "}\n"
     "export const meta = typeof import.meta.url;\n";
 
+static const char *const package_json_source = "{ \"type\": \"module\" }\n";
+
+static const char *const pkg_module_source =
+    "export const fromPackage = 'module';\n"
+    "export default 9;\n";
+
+static const char *const cjs_module_source =
+    "module.exports = { cjsValue: 7, label: 'cjs' };\n";
+
+static const char *const interop_source =
+    "import cjs, { cjsValue } from './cjs_mod.cjs';\n"
+    "export const total = cjsValue + 1;\n"
+    "export const same = cjs.cjsValue + ':' + cjs.label;\n";
+
 static const char *const main_source =
     "const results = [];\n"
     "globalThis.__moduleResults = results;\n"
@@ -100,6 +115,10 @@ static const char *const main_source =
     "check('esm default export', esm.default.name === 'main' && esm.default.joined === 'a/b' && esm.default.dep === 'dep-default' && esm.default.renamed === 'helper');\n"
     "check('esm re-exports', esm.value === 40 && esm.helper() === 'helper');\n"
     "check('esm import.meta', esm.meta === 'string');\n"
+    "const pkg = require('./esm_pkg/pkg.js');\n"
+    "check('package type=module', pkg.fromPackage === 'module' && pkg.default === 9);\n"
+    "const interop = require('./interop.mjs');\n"
+    "check('cjs to esm named interop', interop.total === 8 && interop.same === '7:cjs');\n"
     "(async () => {\n"
     "  try {\n"
     "    check('esm dynamic import', (await esm.dynamic()) === 40);\n"
@@ -130,6 +149,21 @@ int main(void) {
   snprintf(esm_dep_path, sizeof(esm_dep_path), "%s/esm_dep.mjs", directory);
   write_text(esm_path, esm_source);
   write_text(esm_dep_path, esm_dep_source);
+  char pkg_dir[4096];
+  snprintf(pkg_dir, sizeof(pkg_dir), "%s/esm_pkg", directory);
+  mkdir(pkg_dir, 0755);
+  char pkg_json_path[4096];
+  char pkg_module_path[4096];
+  snprintf(pkg_json_path, sizeof(pkg_json_path), "%s/package.json", pkg_dir);
+  snprintf(pkg_module_path, sizeof(pkg_module_path), "%s/pkg.js", pkg_dir);
+  write_text(pkg_json_path, package_json_source);
+  write_text(pkg_module_path, pkg_module_source);
+  char cjs_path[4096];
+  char interop_path[4096];
+  snprintf(cjs_path, sizeof(cjs_path), "%s/cjs_mod.cjs", directory);
+  snprintf(interop_path, sizeof(interop_path), "%s/interop.mjs", directory);
+  write_text(cjs_path, cjs_module_source);
+  write_text(interop_path, interop_source);
   write_wasm(wasm_path);
 
   char original_cwd[4096];

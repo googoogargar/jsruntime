@@ -81,6 +81,61 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return normalize(parts.join("/"));
   }
 
+  function packageType(filename) {
+    let directory = dirname(filename);
+    for (;;) {
+      const text = native.readFile(join(directory, "package.json"));
+      if (text !== null) {
+        try {
+          const manifest = JSON.parse(text);
+          return manifest && manifest.type === "module" ? "module" : "commonjs";
+        } catch (ignored) {
+          return "commonjs";
+        }
+      }
+      const parent = dirname(directory);
+      if (parent === directory) {
+        return "commonjs";
+      }
+      directory = parent;
+    }
+  }
+
+  function isEsmFile(filename) {
+    const suffix4 = filename.slice(-4);
+    if (suffix4 === ".mjs") {
+      return true;
+    }
+    if (suffix4 === ".cjs") {
+      return false;
+    }
+    if (filename.slice(-3) === ".ts") {
+      const source = native.readFile(filename);
+      return source !== null && /(^|\n)\s*(import|export)\b/.test(source);
+    }
+    if (filename.slice(-3) === ".js") {
+      return packageType(filename) === "module";
+    }
+    return false;
+  }
+
+  Object.defineProperty(globalThis, "__jsrt_esm_is_module", {
+    value: function (filename) {
+      return isEsmFile(filename);
+    },
+    writable: false,
+    configurable: true,
+    enumerable: false,
+  });
+  Object.defineProperty(globalThis, "__jsrt_esm_require", {
+    value: function (filename) {
+      return loadModule(filename, null);
+    },
+    writable: false,
+    configurable: true,
+    enumerable: false,
+  });
+
   function dirname(path) {
     const normalized = normalize(path);
     const index = normalized.lastIndexOf("/");
@@ -235,7 +290,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       module.loaded = true;
       return;
     }
-    if (filename.slice(-4) === ".mjs") {
+    if (isEsmFile(filename)) {
       module.exports = native.loadEsm(filename);
       module.loaded = true;
       return;

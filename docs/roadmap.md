@@ -142,3 +142,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 43 | Vendored nghttp2 build and `node:http2` h2c server (session per socket, epoll-driven), request/response and stream APIs; end-to-end test through curl --http2-prior-knowledge. |
 | 44 | ES modules execute through QuickJS' native module compiler/linker with a runtime-provided loader (builtin exports preloaded outside resolution, import.meta, dynamic import); the acorn-to-CJS transform is no longer used for .mjs. |
 | 45 | QuickJS' module resolver is replaced with an always-empty implementation: the runtime pre-evaluates the static dependency graph and pre-registers builtin C modules before evaluation, decoupling import resolution from QuickJS. |
+| 46 | ESM interop: package.json `"type":"module"` detection for `.js`, CJS modules exposed to ESM as C modules with named/default exports, and hidden helpers for module classification/loading; tests for both paths. |
