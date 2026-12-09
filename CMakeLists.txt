@@ -81,7 +81,8 @@ set(JSRT_BUILTIN_MODULES
     fs_promises|fs/promises
     dns|dns
     net|net
-    dgram|dgram)
+    dgram|dgram
+    http|http)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

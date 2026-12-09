@@ -1,0 +1,406 @@
+// node:http — HTTP/1.1 server on llhttp + net sockets.
+//
+// Implemented: Server, IncomingMessage, ServerResponse, createServer,
+// STATUS_CODES, METHODS, keep-alive and pipelined request handling, chunked
+// responses, request body delivery and 400 handling for malformed requests.
+"use strict";
+
+const net = require("node:net");
+const { Readable, Writable } = require("node:stream");
+const { EventEmitter } = require("node:events");
+const process = require("node:process");
+const native = globalThis.__jsrt_http;
+
+const STATUS_CODES = {
+  100: "Continue",
+  101: "Switching Protocols",
+  200: "OK",
+  201: "Created",
+  202: "Accepted",
+  204: "No Content",
+  206: "Partial Content",
+  301: "Moved Permanently",
+  302: "Found",
+  303: "See Other",
+  304: "Not Modified",
+  307: "Temporary Redirect",
+  308: "Permanent Redirect",
+  400: "Bad Request",
+  401: "Unauthorized",
+  403: "Forbidden",
+  404: "Not Found",
+  405: "Method Not Allowed",
+  408: "Request Timeout",
+  409: "Conflict",
+  411: "Length Required",
+  413: "Payload Too Large",
+  415: "Unsupported Media Type",
+  422: "Unprocessable Entity",
+  429: "Too Many Requests",
+  500: "Internal Server Error",
+  501: "Not Implemented",
+  502: "Bad Gateway",
+  503: "Service Unavailable",
+  504: "Gateway Timeout",
+};
+
+const METHODS = [
+  "ACL", "BIND", "CHECKOUT", "CONNECT", "COPY", "DELETE", "GET", "HEAD",
+  "LINK", "LOCK", "M-SEARCH", "MERGE", "MKACTIVITY", "MKCALENDAR", "MKCOL",
+  "MOVE", "NOTIFY", "OPTIONS", "PATCH", "POST", "PROPFIND", "PROPPATCH",
+  "PURGE", "PUT", "REBIND", "REPORT", "SEARCH", "SOURCE", "SUBSCRIBE", "TRACE",
+  "UNBIND", "UNLINK", "UNLOCK", "UNSUBSCRIBE",
+];
+
+function headerValueText(value) {
+  if (Array.isArray(value)) {
+    return value.map((entry) => String(entry));
+  }
+  return String(value);
+}
+
+class IncomingMessage extends Readable {
+  constructor(socket, request) {
+    super();
+    this.socket = socket;
+    this.connection = socket;
+    this.method = request.method;
+    this.url = request.url;
+    this.httpVersion = request.httpVersion;
+    const parts = request.httpVersion.split(".");
+    this.httpVersionMajor = Number(parts[0]);
+    this.httpVersionMinor = Number(parts[1] || 0);
+    this.complete = true;
+    this.aborted = false;
+    this.headers = {};
+    this.rawHeaders = [];
+    const pairs = request.headers || [];
+    for (let i = 0; i < pairs.length; i++) {
+      const name = pairs[i][0];
+      const value = pairs[i][1];
+      this.rawHeaders.push(name, value);
+      const key = name.toLowerCase();
+      if (key === "set-cookie") {
+        if (this.headers[key] === undefined) {
+          this.headers[key] = [];
+        }
+        this.headers[key].push(value);
+      } else if (this.headers[key] === undefined) {
+        this.headers[key] = value;
+      } else {
+        this.headers[key] = this.headers[key] + ", " + value;
+      }
+    }
+    this.keepAlive = request.keepAlive === true;
+    this.body = request.body;
+  }
+
+  setTimeout(milliseconds, callback) {
+    if (this.socket && typeof this.socket.setTimeout === "function") {
+      this.socket.setTimeout(milliseconds, callback);
+    }
+    return this;
+  }
+}
+
+class ServerResponse extends Writable {
+  constructor(request, socket) {
+    super();
+    this.req = request;
+    this.socket = socket;
+    this.statusCode = 200;
+    this.statusMessage = undefined;
+    this.sendDate = true;
+    this._headers = Object.create(null);
+    this._headerNames = Object.create(null);
+    this._headerSent = false;
+    this._chunked = false;
+    this._explicitWrites = false;
+    this._keepAlive = request !== null && request.keepAlive === true;
+    this.finished = false;
+    this.headersSent = false;
+  }
+
+  setHeader(name, value) {
+    const key = String(name).toLowerCase();
+    this._headers[key] = value;
+    this._headerNames[key] = String(name);
+    return this;
+  }
+
+  getHeader(name) {
+    return this._headers[String(name).toLowerCase()];
+  }
+
+  getHeaders() {
+    const result = {};
+    for (const key of Object.keys(this._headers)) {
+      result[key] = this._headers[key];
+    }
+    return result;
+  }
+
+  getHeaderNames() {
+    return Object.keys(this._headers);
+  }
+
+  hasHeader(name) {
+    return this._headers[String(name).toLowerCase()] !== undefined;
+  }
+
+  removeHeader(name) {
+    const key = String(name).toLowerCase();
+    delete this._headers[key];
+    delete this._headerNames[key];
+  }
+
+  writeHead(statusCode, statusMessage, headers) {
+    this.statusCode = statusCode;
+    if (typeof statusMessage === "string") {
+      this.statusMessage = statusMessage;
+    } else if (statusMessage !== null && typeof statusMessage === "object") {
+      headers = statusMessage;
+    }
+    if (headers !== null && typeof headers === "object") {
+      for (const key of Object.keys(headers)) {
+        this.setHeader(key, headers[key]);
+      }
+    }
+    return this;
+  }
+
+  _buildHeader() {
+    const statusText =
+      this.statusMessage !== undefined
+        ? this.statusMessage
+        : STATUS_CODES[this.statusCode] || "";
+    let head = "HTTP/1.1 " + this.statusCode + " " + statusText + "\r\n";
+    const keys = Object.keys(this._headers);
+    if (this.sendDate && !this.hasHeader("date")) {
+      head += "Date: " + new Date().toUTCString() + "\r\n";
+    }
+    const hasLength = keys.indexOf("content-length") !== -1;
+    if (!hasLength && keys.indexOf("transfer-encoding") === -1) {
+      this._chunked = true;
+      this.setHeader("Transfer-Encoding", "chunked");
+    } else if (keys.indexOf("transfer-encoding") !== -1) {
+      this._chunked =
+        String(this.getHeader("transfer-encoding")).toLowerCase() === "chunked";
+    }
+    if (!this.hasHeader("connection")) {
+      this.setHeader("Connection", this._keepAlive ? "keep-alive" : "close");
+    }
+    for (const key of Object.keys(this._headers)) {
+      const name = this._headerNames[key] || key;
+      const values = headerValueText(this._headers[key]);
+      if (Array.isArray(values)) {
+        for (const value of values) {
+          head += name + ": " + value + "\r\n";
+        }
+      } else {
+        head += name + ": " + values + "\r\n";
+      }
+    }
+    head += "\r\n";
+    return head;
+  }
+
+  _sendHeader() {
+    if (this._headerSent) {
+      return;
+    }
+    this._headerSent = true;
+    this.headersSent = true;
+    this.socket.write(this._buildHeader());
+  }
+
+  flushHeaders() {
+    this._sendHeader();
+  }
+
+  _write(chunk, encoding, callback) {
+    this._sendHeader();
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    if (this._chunked) {
+      const size = buffer.length.toString(16);
+      this.socket.write(Buffer.concat([Buffer.from(size + "\r\n"), buffer, Buffer.from("\r\n")]), callback);
+    } else {
+      this.socket.write(buffer, callback);
+    }
+  }
+
+  write(chunk, encoding, callback) {
+    this._explicitWrites = true;
+    return super.write(chunk, encoding, callback);
+  }
+
+  end(chunk, encoding, callback) {
+    if (
+      chunk !== undefined &&
+      chunk !== null &&
+      !this._headerSent &&
+      !this._explicitWrites &&
+      !this.hasHeader("content-length") &&
+      !this.hasHeader("transfer-encoding")
+    ) {
+      const buffer =
+        typeof chunk === "string"
+          ? Buffer.from(chunk, typeof encoding === "string" ? encoding : "utf8")
+          : chunk;
+      this.setHeader("Content-Length", buffer.length);
+    }
+    return super.end(chunk, encoding, callback);
+  }
+
+  _final(callback) {
+    this._sendHeader();
+    this.finished = true;
+    if (this._chunked) {
+      this.socket.write("0\r\n\r\n", callback);
+    } else {
+      callback();
+    }
+  }
+}
+
+class Server extends EventEmitter {
+  constructor(options, requestListener) {
+    super();
+    if (typeof options === "function") {
+      requestListener = options;
+      options = {};
+    }
+    this._options = options || {};
+    this._connections = new Set();
+    this._server = net.createServer();
+    this._server.on("listening", () => this.emit("listening"));
+    this._server.on("close", () => this.emit("close"));
+    this._server.on("error", (error) => this.emit("error", error));
+    this._server.on("connection", (socket) => this._onConnection(socket));
+    if (typeof requestListener === "function") {
+      this.on("request", requestListener);
+    }
+  }
+
+  listen() {
+    this._server.listen.apply(this._server, arguments);
+    return this;
+  }
+
+  address() {
+    return this._server.address();
+  }
+
+  close(callback) {
+    this._server.close(callback);
+    return this;
+  }
+
+  get listening() {
+    return this._server.listening;
+  }
+
+  setTimeout(milliseconds, callback) {
+    if (typeof callback === "function") {
+      this.once("timeout", callback);
+    }
+    return this;
+  }
+
+  _onConnection(socket) {
+    this.emit("connection", socket);
+    const state = {
+      socket: socket,
+      parser: native.createParser(),
+      buffer: Buffer.alloc(0),
+      processing: false,
+      closed: false,
+    };
+    this._connections.add(state);
+    socket.on("data", (chunk) => {
+      state.buffer = Buffer.concat([state.buffer, chunk]);
+      this._process(state);
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      state.closed = true;
+      native.destroyParser(state.parser);
+      this._connections.delete(state);
+    });
+    this._process(state);
+  }
+
+  _badRequest(state, message) {
+    if (state.closed) {
+      return;
+    }
+    state.closed = true;
+    const body = "Bad Request";
+    state.socket.end(
+      "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: " +
+        body.length +
+        "\r\n\r\n" +
+        body
+    );
+    native.destroyParser(state.parser);
+  }
+
+  _process(state) {
+    if (state.processing || state.closed || state.socket.destroyed) {
+      return;
+    }
+    while (state.buffer.length > 0) {
+      const result = native.feed(state.parser, state.buffer);
+      if (result.error) {
+        this._badRequest(state, result.message);
+        return;
+      }
+      if (!result.done) {
+        state.buffer = state.buffer.subarray(result.consumed || 0);
+        return;
+      }
+      state.buffer = state.buffer.subarray(result.consumed || 0);
+      state.processing = true;
+      this._handleRequest(state, result);
+      return;
+    }
+  }
+
+  _handleRequest(state, parsed) {
+    const request = new IncomingMessage(state.socket, parsed);
+    const response = new ServerResponse(request, state.socket);
+    request.res = response;
+    this.emit("request", request, response);
+
+    const body = parsed.body;
+    if (body && body.byteLength > 0) {
+      request.push(Buffer.from(body));
+    }
+    request.push(null);
+
+    const keepAlive = parsed.keepAlive === true;
+    response.once("finish", () => {
+      state.processing = false;
+      if (!keepAlive) {
+        state.closed = true;
+        state.socket.end();
+        return;
+      }
+      process.nextTick(() => this._process(state));
+    });
+  }
+}
+
+function createServer(options, requestListener) {
+  return new Server(options, requestListener);
+}
+
+module.exports = {
+  Server: Server,
+  IncomingMessage: IncomingMessage,
+  ServerResponse: ServerResponse,
+  createServer: createServer,
+  STATUS_CODES: STATUS_CODES,
+  METHODS: METHODS,
+  globalAgent: undefined,
+};

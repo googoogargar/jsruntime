@@ -1,0 +1,264 @@
+/*
+ * node:http server tests: raw HTTP/1.1 requests over net sockets, request
+ * parsing, bodies, chunked responses, keep-alive and malformed input.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "context.h"
+#include "internal/module_system.h"
+#include "jsrt/loop.h"
+#include "quickjs.h"
+
+static int failures;
+
+static void check(bool condition, const char *what) {
+  if (condition) {
+    printf("ok - %s\n", what);
+  } else {
+    printf("not ok - %s\n", what);
+    failures++;
+  }
+}
+
+static void write_file(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    fprintf(stderr, "cannot create %s: %s\n", path, strerror(errno));
+    exit(2);
+  }
+  fputs(content, file);
+  fclose(file);
+}
+
+static const char *const main_source =
+    "const results = [];\n"
+    "globalThis.__httpResults = results;\n"
+    "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "const http = require('node:http');\n"
+    "const net = require('node:net');\n"
+    "check('exports', typeof http.createServer === 'function' && http.STATUS_CODES[200] === 'OK' && http.METHODS.indexOf('GET') !== -1);\n"
+    "function parseResponses(buffer) {\n"
+    "  const responses = [];\n"
+    "  let offset = 0;\n"
+    "  for (;;) {\n"
+    "    const headerEnd = buffer.indexOf('\\r\\n\\r\\n', offset);\n"
+    "    if (headerEnd === -1) { break; }\n"
+    "    const headerText = buffer.subarray(offset, headerEnd).toString('latin1');\n"
+    "    const lines = headerText.split('\\r\\n');\n"
+    "    const statusMatch = /^HTTP\\/1\\.1 (\\d{3}) ?(.*)$/.exec(lines.shift());\n"
+    "    if (statusMatch === null) { break; }\n"
+    "    const headers = {};\n"
+    "    for (const line of lines) {\n"
+    "      const index = line.indexOf(':');\n"
+    "      if (index <= 0) { continue; }\n"
+    "      const name = line.slice(0, index).toLowerCase();\n"
+    "      const value = line.slice(index + 1).trim();\n"
+    "      if (headers[name] === undefined) { headers[name] = value; } else { headers[name] += ', ' + value; }\n"
+    "    }\n"
+    "    let position = headerEnd + 4;\n"
+    "    let body = Buffer.alloc(0);\n"
+    "    let complete = false;\n"
+    "    if (headers['transfer-encoding'] === 'chunked') {\n"
+    "      const chunks = [];\n"
+    "      for (;;) {\n"
+    "        const lineEnd = buffer.indexOf('\\r\\n', position);\n"
+    "        if (lineEnd === -1) { break; }\n"
+    "        const size = parseInt(buffer.subarray(position, lineEnd).toString(), 16);\n"
+    "        position = lineEnd + 2;\n"
+    "        if (size === 0) {\n"
+    "          if (buffer.length < position + 2) { break; }\n"
+    "          position += 2;\n"
+    "          complete = true;\n"
+    "          break;\n"
+    "        }\n"
+    "        if (buffer.length < position + size + 2) { break; }\n"
+    "        chunks.push(buffer.subarray(position, position + size));\n"
+    "        position += size + 2;\n"
+    "      }\n"
+    "      if (!complete) { break; }\n"
+    "      body = Buffer.concat(chunks);\n"
+    "    } else if (headers['content-length'] !== undefined) {\n"
+    "      const length = Number(headers['content-length']);\n"
+    "      if (buffer.length < position + length) { break; }\n"
+    "      body = buffer.subarray(position, position + length);\n"
+    "      position += length;\n"
+    "    }\n"
+    "    responses.push({ statusCode: Number(statusMatch[1]), statusMessage: statusMatch[2], headers, body });\n"
+    "    offset = position;\n"
+    "  }\n"
+    "  return { responses, offset };\n"
+    "}\n"
+    "function rawRequest(port, payload, expected, options) {\n"
+    "  options = options || {};\n"
+    "  return new Promise((resolve, reject) => {\n"
+    "    const socket = net.connect(port, '127.0.0.1');\n"
+    "    let buffer = Buffer.alloc(0);\n"
+    "    socket.on('connect', () => socket.write(payload));\n"
+    "    socket.on('data', (chunk) => {\n"
+    "      buffer = Buffer.concat([buffer, chunk]);\n"
+    "      const parsed = parseResponses(buffer);\n"
+    "      if (parsed.responses.length >= expected) {\n"
+    "        if (options.keepOpen) { resolve({ socket, buffer, responses: parsed.responses }); }\n"
+    "        else { socket.end(); resolve({ responses: parsed.responses }); }\n"
+    "      }\n"
+    "    });\n"
+    "    socket.on('error', reject);\n"
+    "    socket.setTimeout(3000, () => { socket.destroy(); reject(new Error('timeout')); });\n"
+    "  });\n"
+    "}\n"
+    "const watchdog = setTimeout(() => { globalThis.__httpTimedOut = true; }, 5000);\n"
+    "(async () => {\n"
+    "  try {\n"
+    "    const server = http.createServer((request, response) => {\n"
+    "      if (request.url === '/echo') {\n"
+    "        const chunks = [];\n"
+    "        request.on('data', (chunk) => chunks.push(chunk));\n"
+    "        request.on('end', () => {\n"
+    "          response.setHeader('X-Method', request.method);\n"
+    "          response.end(Buffer.concat(chunks));\n"
+    "        });\n"
+    "        return;\n"
+    "      }\n"
+    "      if (request.url === '/chunked') {\n"
+    "        response.writeHead(200, { 'Content-Type': 'text/plain' });\n"
+    "        response.write('a');\n"
+    "        response.end('b');\n"
+    "        return;\n"
+    "      }\n"
+    "      response.setHeader('Content-Type', 'text/plain');\n"
+    "      response.end('hello');\n"
+    "    });\n"
+    "    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });\n"
+    "    const address = server.address();\n"
+    "    check('server listening', address !== null && address.port > 0);\n"
+    "\n"
+    "    const getResponse = await rawRequest(address.port, 'GET / HTTP/1.1\\r\\nHost: test\\r\\nConnection: keep-alive\\r\\n\\r\\n', 1);\n"
+    "    const first = getResponse.responses[0];\n"
+    "    check('GET status line', first.statusCode === 200 && first.statusMessage === 'OK');\n"
+    "    check('GET headers', first.headers['content-type'] === 'text/plain' && first.headers.date !== undefined && first.headers.connection === 'keep-alive');\n"
+    "    check('GET body', first.body.toString() === 'hello');\n"
+    "\n"
+    "    const postResponse = await rawRequest(address.port, 'POST /echo HTTP/1.1\\r\\nHost: test\\r\\nContent-Length: 7\\r\\nConnection: close\\r\\n\\r\\npayload', 1);\n"
+    "    const posted = postResponse.responses[0];\n"
+    "    check('POST body echoed', posted.body.toString() === 'payload' && posted.headers['x-method'] === 'POST');\n"
+    "\n"
+    "    const chunkedResponse = await rawRequest(address.port, 'GET /chunked HTTP/1.1\\r\\nHost: test\\r\\nConnection: close\\r\\n\\r\\n', 1);\n"
+    "    const chunked = chunkedResponse.responses[0];\n"
+    "    check('chunked response', chunked.headers['transfer-encoding'] === 'chunked' && chunked.body.toString() === 'ab');\n"
+    "\n"
+    "    const firstKeepAlive = await rawRequest(address.port, 'GET / HTTP/1.1\\r\\nHost: test\\r\\nConnection: keep-alive\\r\\n\\r\\n', 1, { keepOpen: true });\n"
+    "    const second = await new Promise((resolve, reject) => {\n"
+    "      let buffer = firstKeepAlive.buffer;\n"
+    "      const socket = firstKeepAlive.socket;\n"
+    "      socket.on('data', (chunk) => {\n"
+    "        buffer = Buffer.concat([buffer, chunk]);\n"
+    "        const parsed = parseResponses(buffer);\n"
+    "        if (parsed.responses.length >= 2) { resolve(parsed.responses[1]); }\n"
+    "      });\n"
+    "      socket.on('error', reject);\n"
+    "      socket.write('GET /chunked HTTP/1.1\\r\\nHost: test\\r\\nConnection: close\\r\\n\\r\\n');\n"
+    "    });\n"
+    "    check('keep-alive pipelined request', second.body.toString() === 'ab' && second.headers['transfer-encoding'] === 'chunked');\n"
+    "    firstKeepAlive.socket.end();\n"
+    "\n"
+    "    const badResponse = await rawRequest(address.port, 'BOGUS / HTTP/1.1\\r\\n\\r\\n', 1);\n"
+    "    check('malformed request gets 400', badResponse.responses[0].statusCode === 400);\n"
+    "\n"
+    "    await new Promise((resolve) => server.close(resolve));\n"
+    "    check('server closed', server.listening === false);\n"
+    "    check('no watchdog timeout', globalThis.__httpTimedOut !== true);\n"
+    "  } catch (error) {\n"
+    "    results.push('not ok - http crashed: ' + error.message);\n"
+    "  } finally {\n"
+    "    clearTimeout(watchdog);\n"
+    "    globalThis.__httpDone = true;\n"
+    "  }\n"
+    "})();\n";
+
+int main(void) {
+  char directory[] = "/tmp/jsrt-http-XXXXXX";
+  if (mkdtemp(directory) == NULL) {
+    fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+    return 2;
+  }
+  char main_path[4096];
+  snprintf(main_path, sizeof(main_path), "%s/main.js", directory);
+  write_file(main_path, main_source);
+
+  char original_cwd[4096];
+  if (getcwd(original_cwd, sizeof(original_cwd)) == NULL) {
+    return 2;
+  }
+  if (chdir(directory) != 0) {
+    fprintf(stderr, "chdir failed: %s\n", strerror(errno));
+    return 2;
+  }
+
+  jsrt_context_t *context = jsrt_context_new();
+  check(context != NULL, "context created");
+  if (context == NULL) {
+    return 1;
+  }
+  check(!jsrt_module_is_builtin_loaded(context, "node:http"),
+        "http starts unloaded");
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_main(context, "main.js");
+  check(!JS_IsException(exports), "http test main loaded");
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+  } else {
+    JS_FreeValue(ctx, exports);
+  }
+  check(jsrt_module_is_builtin_loaded(context, "node:http"),
+        "http loaded on demand");
+
+  check(jsrt_context_run(context) == 0, "http test loop ran");
+  JSValue done = jsrt_context_eval_value(context, "done.js", "__httpDone");
+  check(JS_ToBool(ctx, done) == 1, "async http work completed");
+  JS_FreeValue(ctx, done);
+
+  JSValue results = jsrt_context_eval_value(context, "results.js", "__httpResults");
+  check(JS_IsArray(ctx, results), "http results collected");
+  if (JS_IsArray(ctx, results)) {
+    uint32_t length = 0;
+    JSValue length_value = JS_GetPropertyStr(ctx, results, "length");
+    JS_ToUint32(ctx, &length, length_value);
+    JS_FreeValue(ctx, length_value);
+    for (uint32_t i = 0; i < length; i++) {
+      JSValue item = JS_GetPropertyUint32(ctx, results, i);
+      const char *text = JS_ToCString(ctx, item);
+      if (text != NULL) {
+        printf("%s\n", text);
+        if (strncmp(text, "not ok", 6) == 0) {
+          failures++;
+        }
+        JS_FreeCString(ctx, text);
+      }
+      JS_FreeValue(ctx, item);
+    }
+  }
+  JS_FreeValue(ctx, results);
+  jsrt_context_free(context);
+
+  if (chdir(original_cwd) != 0) {
+    fprintf(stderr, "cannot restore cwd\n");
+  }
+  char command[4200];
+  snprintf(command, sizeof(command), "rm -rf '%s'", directory);
+  if (system(command) != 0) {
+    fprintf(stderr, "warning: could not remove %s\n", directory);
+  }
+
+  if (failures != 0) {
+    fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
+  printf("all http tests passed\n");
+  return 0;
+}

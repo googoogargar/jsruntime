@@ -73,7 +73,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `net` | 🚧 | TCP: Socket (Duplex over epoll, connect/read/write concurrent, half-close, setNoDelay/setKeepAlive/setTimeout), Server (listen/accept/address/close, connection events), createServer/connect/createConnection, isIP helpers; TLS wrapping pending |
 | `dgram` | ✅ | UDP sockets on POSIX+epoll: createSocket/bind/send/recv, implicit bind on first send, rinfo (address/family/port/size), close; multicast membership pending |
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
-| `http`, `https`, `http2` | ⬜ | |
+| `http` | 🚧 | server side on llhttp + net: http.Server, IncomingMessage, ServerResponse, header APIs, request bodies, chunked responses and Content-Length, keep-alive/pipelined requests, malformed-request 400; client side (http.request/get + Agent) must use OkHttp via JNI; https/http2 pending |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
 | `sqlite` JS module | ⬜ | general pool |
@@ -113,3 +113,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 19 | `dns` (POSIX lookup/reverse/lookupService) on the general thread pool, promises API and error mapping; concurrent lookup tests. |
 | 20 | `net` (TCP client/server) on POSIX sockets + epoll with independent read/write pending state, half-close semantics and echo/concurrency/refused-error tests. |
 | 21 | `dgram` (UDP bind/send/recv, implicit bind, rinfo) and the llhttp static library build staged for the HTTP server side. |
+| 22 | `http` server: llhttp parser bridge (incremental feed, pipelined consumption), http.Server/IncomingMessage/ServerResponse, chunked + content-length responses, keep-alive/pipelining and malformed-request handling; raw-socket server test suite. |

@@ -152,8 +152,8 @@ streams, `console`, `readline`, `tty` (observable behaviour only for the last
 three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
 `punycode`, `querystring`, `string_decoder`, `url` (ada-backed WHATWG URL),
 `console`, `os`, `domain`, `fs` (dedicated 8-thread I/O pool), `dns` (POSIX
-resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over
-epoll), the `stream`
+resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
+`http` (server side on llhttp), the `stream`
 core classes, the Web Streams API, `vm` (realm-backed contexts) and the core
 `util` helpers. `process.stdout`/`stderr` are written
 synchronously; `console` formats through `util.format`/`util.inspect`.
