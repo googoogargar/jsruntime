@@ -79,6 +79,7 @@ static const char *const main_source =
     "    const compressedSource = (async function* () { yield iterCompressed; })();\n"
     "    for await (const chunk of iter.gunzip(compressedSource)) { decoded.push(chunk); }\n"
     "    check('zlib/iter round trip', Buffer.concat(decoded).equals(input));\n"
+    "    check('crc32', zlib.crc32('hello') === 0x3610a686 && zlib.crc32(Buffer.from('hello')) === 0x3610a686);\n"
     "    check('no watchdog timeout', globalThis.__zlibTimedOut !== true);\n"
     "  } catch (error) {\n"
     "    results.push('not ok - zlib async crashed: ' + error.message);\n"

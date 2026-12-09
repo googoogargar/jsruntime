@@ -82,7 +82,12 @@ function asyncOperation(name, data, options) {
   return native[operations[name].native](toBuffer(data), options || {});
 }
 
-const exported = { constants: constants };
+function crc32(data, value) {
+  const bytes = typeof data === "string" ? Buffer.from(data) : toBuffer(data);
+  return native.crc32(bytes, value === undefined ? 0 : Number(value)) >>> 0;
+}
+
+const exported = { constants: constants, crc32: crc32 };
 
 for (const name of Object.keys(operations)) {
   const syncName = operations[name].sync;

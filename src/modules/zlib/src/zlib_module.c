@@ -497,6 +497,35 @@ DEFINE_OP(gunzip, kGunzip)
 DEFINE_OP(deflate_raw, kDeflateRaw)
 DEFINE_OP(inflate_raw, kInflateRaw)
 DEFINE_OP(brotli_compress, kBrotliCompress)
+static JSValue native_crc32(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "crc32 requires data");
+  }
+  size_t total = 0;
+  uint8_t *base = JS_GetArrayBuffer(ctx, &total, argv[0]);
+  uLong crc = crc32(0L, Z_NULL, 0);
+  if (argc >= 2) {
+    int64_t previous = 0;
+    JS_ToInt64(ctx, &previous, argv[1]);
+    crc = (uLong)previous;
+  }
+  if (base != NULL) {
+    crc = crc32(crc, base, (uInt)total);
+  } else {
+    JS_FreeValue(ctx, JS_GetException(ctx));
+    size_t length = 0;
+    const char *text = JS_ToCStringLen(ctx, &length, argv[0]);
+    if (text == NULL) {
+      return JS_EXCEPTION;
+    }
+    crc = crc32(crc, (const Bytef *)text, (uInt)length);
+    JS_FreeCString(ctx, text);
+  }
+  return JS_NewInt64(ctx, (int64_t)(uint32_t)crc);
+}
+
 DEFINE_OP(brotli_decompress, kBrotliDecompress)
 DEFINE_OP(zstd_compress, kZstdCompress)
 DEFINE_OP(zstd_decompress, kZstdDecompress)
@@ -533,6 +562,7 @@ int jsrt_zlib_install(jsrt_context_t *context) {
   REGISTER("zstdCompress", native_zstd_compress, 2);
   REGISTER("zstdDecompressSync", native_zstd_decompress_sync, 2);
   REGISTER("zstdDecompress", native_zstd_decompress, 2);
+  REGISTER("crc32", native_crc32, 2);
 #undef REGISTER
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_zlib", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
