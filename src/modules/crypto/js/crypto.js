@@ -258,6 +258,116 @@ function pbkdf2(password, salt, iterations, keylen, digest, callback) {
     );
 }
 
+function randomFill(buffer, offset, size, callback) {
+  if (typeof offset === "function") {
+    callback = offset;
+    offset = 0;
+    size = buffer.length - offset;
+  } else if (typeof size === "function") {
+    callback = size;
+    size = buffer.length - (offset || 0);
+  }
+  const target = randomFillSync(buffer, offset, size);
+  if (typeof callback === "function") {
+    process.nextTick(function () {
+      callback(null, target);
+    });
+  }
+  return target;
+}
+
+function randomInt(min, max, callback) {
+  if (typeof min === "function") {
+    callback = min;
+    min = 0;
+    max = 281474976710655;
+  } else if (typeof max === "function") {
+    callback = max;
+    max = min;
+    min = 0;
+  }
+  if (max === undefined) {
+    max = min;
+    min = 0;
+  }
+  const low = Math.ceil(Number(min));
+  const high = Math.floor(Number(max));
+  if (!Number.isSafeInteger(low) || !Number.isSafeInteger(high) || high <= low) {
+    const error = new RangeError('The value of "max" is out of range');
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  const range = high - low;
+  const bytes = Math.ceil(Math.log2(range) / 8) + 1;
+  const limit = Math.pow(256, bytes) - (Math.pow(256, bytes) % range);
+  function generate() {
+    for (;;) {
+      const buffer = Buffer.from(native.randomBytes(bytes));
+      let value = 0;
+      for (let i = 0; i < bytes; i++) {
+        value = value * 256 + buffer[i];
+      }
+      if (value < limit) {
+        return low + (value % range);
+      }
+    }
+  }
+  if (typeof callback === "function") {
+    process.nextTick(function () {
+      callback(null, generate());
+    });
+    return undefined;
+  }
+  return generate();
+}
+
+function generateKeySync(type, options) {
+  const name = String(type).toLowerCase();
+  const opts = options || {};
+  if (name !== "hmac" && name !== "aes") {
+    const error = new TypeError('The "type" argument must be "hmac" or "aes"');
+    error.code = "ERR_INVALID_ARG_VALUE";
+    throw error;
+  }
+  const bits = opts.length !== undefined
+    ? Number(opts.length)
+    : name === "aes" ? 256 : 256;
+  return createSecretKey(cryptoRandomBytes(bits / 8));
+}
+
+function generateKey(type, options, callback) {
+  let result;
+  try {
+    result = generateKeySync(type, options);
+  } catch (error) {
+    if (typeof callback === "function") {
+      process.nextTick(() => callback(error));
+      return undefined;
+    }
+    throw error;
+  }
+  if (typeof callback === "function") {
+    process.nextTick(() => callback(null, result));
+    return undefined;
+  }
+  return result;
+}
+
+function cryptoRandomBytes(size) {
+  return Buffer.from(native.randomBytes(size));
+}
+
+function randomUUID() {
+  const bytes = cryptoRandomBytes(16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return (
+    hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) +
+    "-" + hex.slice(16, 20) + "-" + hex.slice(20)
+  );
+}
+
 function timingSafeEqual(a, b) {
   const left = toBuffer(a);
   const right = toBuffer(b);
@@ -494,6 +604,11 @@ module.exports = {
   createHmac: createHmac,
   randomBytes: randomBytes,
   randomFillSync: randomFillSync,
+  randomFill: randomFill,
+  randomInt: randomInt,
+  randomUUID: randomUUID,
+  generateKeySync: generateKeySync,
+  generateKey: generateKey,
   pbkdf2: pbkdf2,
   pbkdf2Sync: pbkdf2Sync,
   timingSafeEqual: timingSafeEqual,

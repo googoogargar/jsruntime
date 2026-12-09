@@ -176,3 +176,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 77 | HTTP server upgrade events: llhttp upgrade flag surfaces as parsed.upgrade, the server emits upgrade(request, socket, head) and stops HTTP parsing so protocols like WebSocket can take over; test performs a raw upgrade handshake and echo. |
 | 78 | HTTP client response trailers: OkHttp response.trailers() is marshalled through JNI into ClientResponse.trailers/rawTrailers; JVM test reads a chunked response trailer. |
 | 79 | HTTP server response trailers: ServerResponse.addTrailers emits trailer headers after the final chunk; raw test verifies the chunked trailer bytes. |
+| 80 | crypto random utilities: randomFill/randomFillSync, randomInt (sync/callback), randomUUID and generateKey/generateKeySync (AES/HMAC KeyObject); JVM test covers each API. |
