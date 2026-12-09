@@ -1170,6 +1170,59 @@ static JSValue native_jwk_import(JSContext *ctx, JSValueConst this_val, int argc
   return output;
 }
 
+static JSValue native_generate_prime(JSContext *ctx, JSValueConst this_val,
+                                    int argc, JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  int32_t bits = 512;
+  if (argc >= 1) {
+    JS_ToInt32(ctx, &bits, argv[0]);
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(env, bridge, "generatePrime", "(I)[B");
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(env, bridge, method,
+                                                                 (jint)bits);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JSValue native_check_prime(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (value_bytes(ctx, argv[0], &data, &length) != 0) {
+    return JS_ThrowTypeError(ctx, "candidate must be a Buffer");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(env, bridge, "checkPrime", "([B)Z");
+  jbyteArray candidate = jbyte_array(env, data, length);
+  jboolean prime = (*env)->CallStaticBooleanMethod(env, bridge, method, candidate);
+  (*env)->DeleteLocalRef(env, candidate);
+  (*env)->DeleteLocalRef(env, bridge);
+  return JS_NewBool(ctx, prime != 0);
+}
+
 static JSValue native_rsa_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
@@ -1330,6 +1383,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("verify", native_verify, 4);
   DEFINE("jwkExport", native_jwk_export, 2);
   DEFINE("jwkImport", native_jwk_import, 13);
+  DEFINE("generatePrime", native_generate_prime, 1);
+  DEFINE("checkPrime", native_check_prime, 1);
   DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
   DEFINE("rsaDecrypt", native_rsa_decrypt, 2);
 #undef DEFINE

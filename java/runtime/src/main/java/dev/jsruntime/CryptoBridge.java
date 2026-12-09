@@ -87,6 +87,17 @@ public final class CryptoBridge {
         return cipher.doFinal(combined);
     }
 
+    public static byte[] generatePrime(int bits) {
+        java.math.BigInteger prime = java.math.BigInteger.probablePrime(
+                bits, new java.security.SecureRandom());
+        return prime.toByteArray();
+    }
+
+    public static boolean checkPrime(byte[] candidate) {
+        java.math.BigInteger value = new java.math.BigInteger(1, candidate);
+        return value.isProbablePrime(64);
+    }
+
     public static String[] generateEcKeyPair(String namedCurve) throws Exception {
         String curve;
         if ("P-256".equalsIgnoreCase(namedCurve) || "prime256v1".equalsIgnoreCase(namedCurve)) {

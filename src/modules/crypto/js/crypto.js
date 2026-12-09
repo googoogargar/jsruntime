@@ -44,6 +44,9 @@ function toBuffer(value, encoding) {
   if (Buffer.isBuffer(value)) {
     return value;
   }
+  if (value instanceof ArrayBuffer) {
+    return Buffer.from(value);
+  }
   if (value instanceof Uint8Array) {
     return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   }
@@ -465,6 +468,9 @@ function toBuffer(data, encoding) {
   if (Buffer.isBuffer(data)) {
     return data;
   }
+  if (data instanceof ArrayBuffer) {
+    return Buffer.from(data);
+  }
   if (data instanceof Uint8Array) {
     return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   }
@@ -621,6 +627,57 @@ function generateKeyPairSync(type, options) {
   return native.generateKeyPair(bits);
 }
 
+function generatePrimeSync(size, options) {
+  const bits = Number(size);
+  if (!Number.isInteger(bits) || bits < 2) {
+    const error = new RangeError('The value of "size" is out of range');
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  return native.generatePrime(bits);
+}
+
+function generatePrime(size, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  if (typeof callback !== "function") {
+    const error = new TypeError('The "callback" argument must be a function');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  process.nextTick(function () {
+    let prime;
+    try {
+      prime = generatePrimeSync(size, options);
+    } catch (failure) {
+      callback(failure);
+      return;
+    }
+    callback(null, prime);
+  });
+}
+
+function checkPrimeSync(candidate) {
+  return native.checkPrime(toBuffer(candidate));
+}
+
+function checkPrime(candidate, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  if (typeof callback !== "function") {
+    const error = new TypeError('The "callback" argument must be a function');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  process.nextTick(function () {
+    callback(null, checkPrimeSync(candidate));
+  });
+}
+
 function generateKeyPair(type, options, callback) {
   if (typeof options === "function") {
     callback = options;
@@ -713,6 +770,10 @@ module.exports = {
   jwkImport: jwkImport,
   createCipheriv: createCipheriv,
   createDecipheriv: createDecipheriv,
+  generatePrime: generatePrime,
+  generatePrimeSync: generatePrimeSync,
+  checkPrime: checkPrime,
+  checkPrimeSync: checkPrimeSync,
   generateKeyPair: generateKeyPair,
   generateKeyPairSync: generateKeyPairSync,
   sign: sign,
