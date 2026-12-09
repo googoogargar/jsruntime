@@ -196,6 +196,34 @@ promises.resolve6 = async function resolve6Promise(hostname) {
   return resolveFamily(hostname, 6);
 };
 
+
+function withAsyncHook(type, callback) {
+  const hooks = globalThis.__jsrt_async_hooks;
+  if (!hooks || typeof callback !== "function") {
+    return callback;
+  }
+  const id = hooks.init(type);
+  return function () {
+    hooks.before(id);
+    try {
+      return callback.apply(this, arguments);
+    } finally {
+      hooks.after(id);
+      hooks.destroy(id);
+    }
+  };
+}
+
+function hookCallbackApi(fn) {
+  return function () {
+    const args = Array.prototype.slice.call(arguments);
+    if (args.length > 0 && typeof args[args.length - 1] === "function") {
+      args[args.length - 1] = withAsyncHook("DNSREQ", args[args.length - 1]);
+    }
+    return fn.apply(this, args);
+  };
+}
+
 module.exports = {
   lookup: lookup,
   lookupService: lookupService,
@@ -220,6 +248,14 @@ module.exports = {
   EOF: EOF,
   CANCELLED: CANCELLED,
 };
+
+const hookableCallbacks = ["lookup", "lookupService", "reverse", "resolve4", "resolve6"];
+for (let i = 0; i < hookableCallbacks.length; i++) {
+  const name = hookableCallbacks[i];
+  if (typeof module.exports[name] === "function") {
+    module.exports[name] = hookCallbackApi(module.exports[name]);
+  }
+}
 
 for (const name of [
   "resolveAny",

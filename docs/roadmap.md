@@ -158,3 +158,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 59 | CommonJS package.json `exports` maps: conditional targets, explicit subpaths, wildcard patterns and ERR_PACKAGE_PATH_NOT_EXPORTED for unexported subpaths; tests cover all three resolution forms. |
 | 60 | Top-level await semantics for require(): ESM evaluation promises are inspected and pending modules raise ERR_REQUIRE_ASYNC_MODULE (ESM dependency pre-evaluation still proceeds); test covers a TLA module required from CJS. |
 | 61 | async_hooks integration for fs callback APIs: FSREQ resources wrap settle() callbacks with init/before/after/destroy and ALS restoration; tested through fs.stat. |
+| 62 | async_hooks integration for dns callback APIs: DNSREQ resources around lookup/reverse/resolve callbacks with the same lifecycle and ALS restoration; tested through dns.lookup. |
