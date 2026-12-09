@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "context.h"
+#include "http_client.h"
 #include "http_parser.h"
 #include "internal/builtin_module.h"
 #include "quickjs.h"
@@ -84,6 +85,7 @@ int jsrt_http_install(jsrt_context_t *context) {
       ctx, native, "destroyParser",
       JS_NewCFunction(ctx, native_destroy_parser, "destroyParser", 1),
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  jsrt_http_client_install(context, ctx, native);
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_http", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_FreeValue(ctx, global);

@@ -84,7 +84,8 @@ set(JSRT_BUILTIN_MODULES
     dgram|dgram
     http|http
     crypto|crypto
-    webcrypto|webcrypto)
+    webcrypto|webcrypto
+    https|https)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

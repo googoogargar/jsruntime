@@ -6,6 +6,7 @@
 "use strict";
 
 const net = require("node:net");
+const { URL } = require("node:url");
 const { Readable, Writable } = require("node:stream");
 const { EventEmitter } = require("node:events");
 const process = require("node:process");
@@ -272,9 +273,13 @@ class Server extends EventEmitter {
     }
     this._options = options || {};
     this._connections = new Set();
+    this.keepAliveTimeout = 5000;
     this._server = net.createServer();
     this._server.on("listening", () => this.emit("listening"));
-    this._server.on("close", () => this.emit("close"));
+    this._server.on("close", () => {
+      this._listening = false;
+      this.emit("close");
+    });
     this._server.on("error", (error) => this.emit("error", error));
     this._server.on("connection", (socket) => this._onConnection(socket));
     if (typeof requestListener === "function") {
@@ -283,6 +288,7 @@ class Server extends EventEmitter {
   }
 
   listen() {
+    this._listening = true;
     this._server.listen.apply(this._server, arguments);
     return this;
   }
@@ -292,6 +298,21 @@ class Server extends EventEmitter {
   }
 
   close(callback) {
+    this._accepting = false;
+    this._listening = false;
+    for (const state of this._connections) {
+      if (state.idleTimer !== null) {
+        clearTimeout(state.idleTimer);
+        state.idleTimer = null;
+      }
+      if (!state.processing) {
+        state.closed = true;
+        native.destroyParser(state.parser);
+        state.socket.destroy();
+      } else {
+        state.closeAfterResponse = true;
+      }
+    }
     this._server.close(callback);
     return this;
   }
@@ -315,15 +336,25 @@ class Server extends EventEmitter {
       buffer: Buffer.alloc(0),
       processing: false,
       closed: false,
+      closeAfterResponse: false,
+      idleTimer: null,
     };
     this._connections.add(state);
     socket.on("data", (chunk) => {
+      if (state.idleTimer !== null) {
+        clearTimeout(state.idleTimer);
+        state.idleTimer = null;
+      }
       state.buffer = Buffer.concat([state.buffer, chunk]);
       this._process(state);
     });
     socket.on("error", () => {});
     socket.on("close", () => {
       state.closed = true;
+      if (state.idleTimer !== null) {
+        clearTimeout(state.idleTimer);
+        state.idleTimer = null;
+      }
       native.destroyParser(state.parser);
       this._connections.delete(state);
     });
@@ -381,11 +412,19 @@ class Server extends EventEmitter {
     const keepAlive = parsed.keepAlive === true;
     response.once("finish", () => {
       state.processing = false;
-      if (!keepAlive) {
+      if (!keepAlive || state.closeAfterResponse || !this._listening) {
         state.closed = true;
         state.socket.end();
         return;
       }
+      const server = this;
+      state.idleTimer = setTimeout(function () {
+        state.idleTimer = null;
+        if (!state.processing && !state.closed) {
+          state.closed = true;
+          state.socket.destroy();
+        }
+      }, this.keepAliveTimeout);
       process.nextTick(() => this._process(state));
     });
   }
@@ -395,11 +434,238 @@ function createServer(options, requestListener) {
   return new Server(options, requestListener);
 }
 
+/* ------------------------------------------------------------------------- */
+/* Client (OkHttp via JNI)                                                   */
+/* ------------------------------------------------------------------------- */
+
+class ClientResponse extends Readable {
+  constructor(result) {
+    super();
+    this.statusCode = result.statusCode;
+    this.statusMessage = result.statusMessage;
+    this.httpVersion = "1.1";
+    this.httpVersionMajor = 1;
+    this.httpVersionMinor = 1;
+    this.headers = {};
+    this.rawHeaders = [];
+    this.socket = null;
+    this.complete = true;
+    const pairs = result.headers || [];
+    for (let i = 0; i < pairs.length; i++) {
+      const name = pairs[i][0];
+      const value = pairs[i][1];
+      this.rawHeaders.push(name, value);
+      const key = name.toLowerCase();
+      if (key === "set-cookie") {
+        if (this.headers[key] === undefined) {
+          this.headers[key] = [];
+        }
+        this.headers[key].push(value);
+      } else if (this.headers[key] === undefined) {
+        this.headers[key] = value;
+      } else {
+        this.headers[key] = this.headers[key] + ", " + value;
+      }
+    }
+    const body = Buffer.from(result.body);
+    const self = this;
+    process.nextTick(function () {
+      if (body.length > 0) {
+        self.push(body);
+      }
+      self.push(null);
+    });
+  }
+
+  setTimeout() {
+    return this;
+  }
+}
+
+function headerPairs(headers, hostHeader) {
+  const pairs = [];
+  let hasHost = false;
+  if (Array.isArray(headers)) {
+    for (let i = 0; i < headers.length; i++) {
+      const pair = headers[i];
+      if (!Array.isArray(pair)) {
+        continue;
+      }
+      const name = String(pair[0]);
+      if (name.toLowerCase() === "host") {
+        hasHost = true;
+      }
+      pairs.push([name, String(pair[1])]);
+    }
+  } else if (headers !== null && typeof headers === "object") {
+    const keys = Object.keys(headers);
+    for (let i = 0; i < keys.length; i++) {
+      const name = keys[i];
+      if (name.toLowerCase() === "host") {
+        hasHost = true;
+      }
+      const value = headers[name];
+      if (Array.isArray(value)) {
+        for (let j = 0; j < value.length; j++) {
+          pairs.push([name, String(value[j])]);
+        }
+      } else {
+        pairs.push([name, String(value)]);
+      }
+    }
+  }
+  if (!hasHost && hostHeader !== undefined) {
+    pairs.push(["host", hostHeader]);
+  }
+  return pairs;
+}
+
+class ClientRequest extends Writable {
+  constructor(input, options, callback) {
+    super();
+    if (typeof options === "function") {
+      callback = options;
+      options = undefined;
+    }
+    let opts = options !== null && typeof options === "object" ? Object.assign({}, options) : {};
+    let url;
+    if (typeof input === "string" || (input !== null && typeof input === "object" && typeof input.href === "string")) {
+      url = new URL(typeof input === "string" ? input : input.href);
+      this.method = String(opts.method || "GET").toUpperCase();
+    } else {
+      opts = Object.assign({}, input || {}, options || {});
+      const protocol = opts.protocol || "http:";
+      const hostname = opts.hostname || (opts.host ? String(opts.host).replace(/:\d+$/, "") : "localhost");
+      const port = opts.port !== undefined ? String(opts.port) : "";
+      const defaultPort = protocol === "https:" ? "443" : "80";
+      const path = opts.path || "/";
+      const authority = hostname + (port !== "" && port !== defaultPort ? ":" + port : "");
+      url = new URL(protocol + "//" + authority + path);
+      this.method = String(opts.method || "GET").toUpperCase();
+    }
+    this.protocol = url.protocol;
+    this.hostname = url.hostname;
+    this.port = url.port || (this.protocol === "https:" ? "443" : "80");
+    this.path = url.pathname + url.search;
+    this.host = url.host;
+    this._url = url.href;
+    this._headerPairs = headerPairs(opts.headers, this.host);
+    this._headersObject = Object.create(null);
+    for (let i = 0; i < this._headerPairs.length; i++) {
+      const name = this._headerPairs[i][0].toLowerCase();
+      this._headersObject[name] = this._headerPairs[i][1];
+    }
+    this._chunks = [];
+    this._sent = false;
+    this.aborted = false;
+    this.socket = null;
+    this._timeout = 0;
+    this._timeoutTimer = null;
+    const self = this;
+    this.once("finish", function () {
+      self._send();
+    });
+    if (typeof callback === "function") {
+      this.once("response", callback);
+    }
+  }
+
+  setHeader(name, value) {
+    this._headerPairs.push([String(name), String(value)]);
+    this._headersObject[String(name).toLowerCase()] = String(value);
+    return this;
+  }
+
+  getHeader(name) {
+    return this._headersObject[String(name).toLowerCase()];
+  }
+
+  removeHeader(name) {
+    const key = String(name).toLowerCase();
+    delete this._headersObject[key];
+    this._headerPairs = this._headerPairs.filter(function (pair) {
+      return pair[0].toLowerCase() !== key;
+    });
+  }
+
+  _write(chunk, encoding, callback) {
+    this._chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    callback();
+  }
+
+  _final(callback) {
+    callback();
+  }
+
+  _send() {
+    if (this._sent) {
+      return;
+    }
+    this._sent = true;
+    const body = this._chunks.length > 0 ? Buffer.concat(this._chunks) : undefined;
+    const self = this;
+    native.request(this.method, this._url, this._headerPairs, body).then(
+      function (result) {
+        self.emit("response", new ClientResponse(result));
+      },
+      function (error) {
+        self.emit("error", error);
+      }
+    );
+  }
+
+  abort() {
+    this.aborted = true;
+    this.destroy();
+  }
+
+  setTimeout(milliseconds, callback) {
+    this._timeout = Number(milliseconds);
+    if (typeof callback === "function") {
+      this.once("timeout", callback);
+    }
+    if (this._timeoutTimer !== null) {
+      clearTimeout(this._timeoutTimer);
+      this._timeoutTimer = null;
+    }
+    if (this._timeout > 0) {
+      const self = this;
+      this._timeoutTimer = setTimeout(function () {
+        self.emit("timeout");
+      }, this._timeout);
+    }
+    return this;
+  }
+}
+
+class Agent {
+  constructor(options) {
+    this.options = options || {};
+  }
+  destroy() {}
+}
+
+function request() {
+  const args = Array.prototype.slice.call(arguments);
+  return new ClientRequest(args[0], args[1], typeof args[2] === "function" ? args[2] : typeof args[1] === "function" ? args[1] : undefined);
+}
+
+function get() {
+  const req = request.apply(null, arguments);
+  req.end();
+  return req;
+}
+
 module.exports = {
   Server: Server,
   IncomingMessage: IncomingMessage,
   ServerResponse: ServerResponse,
   createServer: createServer,
+  request: request,
+  get: get,
+  ClientRequest: ClientRequest,
+  ClientResponse: ClientResponse,
+  Agent: Agent,
   STATUS_CODES: STATUS_CODES,
   METHODS: METHODS,
   globalAgent: undefined,

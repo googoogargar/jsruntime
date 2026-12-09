@@ -101,6 +101,61 @@ public final class JniSmoke {
             }
         }
 
+        // HTTP client through OkHttp: run an http server and call it back.
+        try (JsRuntime httpRuntime = new JsRuntime()) {
+            try {
+                Path httpMain = Files.createTempFile("jsrt-http-client-", ".js");
+                String clientScript = String.join("\n",
+                        "const http = require('node:http');",
+                        "const assert = require('node:assert');",
+                        "const server = http.createServer((req, res) => {",
+                        "  const chunks = [];",
+                        "  req.on('data', (c) => chunks.push(c));",
+                        "  req.on('end', () => {",
+                        "    res.setHeader('X-Server', 'jsrt');",
+                        "    res.end('reply:' + req.method + ':' + req.url + ':' + Buffer.concat(chunks).toString());",
+                        "  });",
+                        "});",
+                        "server.listen(0, '127.0.0.1', () => {",
+                        "  const port = server.address().port;",
+                        "  http.get({ host: '127.0.0.1', port: port, path: '/get' }, (res) => {",
+                        "    let body = '';",
+                        "    res.on('data', (chunk) => { body += chunk.toString(); });",
+                        "    res.on('end', () => {",
+                        "      try {",
+                        "        assert.strictEqual(res.statusCode, 200);",
+                        "        assert.strictEqual(res.headers['x-server'], 'jsrt');",
+                        "        assert.strictEqual(body, 'reply:GET:/get:');",
+                        "        const req = http.request({ host: '127.0.0.1', port: port, path: '/post', method: 'POST' }, (post) => {",
+                        "          let postBody = '';",
+                        "          post.on('data', (chunk) => { postBody += chunk.toString(); });",
+                        "          post.on('end', () => {",
+                        "            try {",
+                        "              assert.strictEqual(postBody, 'reply:POST:/post:payload');",
+                        "              globalThis.__httpClientDone = true;",
+                        "            } catch (error) { globalThis.__httpClientError = error.message; }",
+                        "            server.close();",
+                        "          });",
+                        "        });",
+                        "        req.on('error', (error) => { globalThis.__httpClientError = error.message; server.close(); });",
+                        "        req.end('payload');",
+                        "      } catch (error) { globalThis.__httpClientError = error.message; server.close(); }",
+                        "    });",
+                        "  }).on('error', (error) => { globalThis.__httpClientError = error.message; server.close(); });",
+                        "});");
+                Files.write(httpMain, clientScript.getBytes(StandardCharsets.UTF_8));
+                check(httpRuntime.runMain(httpMain.toString()) == 0,
+                        "http client entry point ran");
+                check("true".equals(httpRuntime.eval("globalThis.__httpClientDone === true")),
+                        "OkHttp client GET/POST round trip");
+                check("undefined".equals(httpRuntime.eval("String(globalThis.__httpClientError)")),
+                        "OkHttp client reported no error");
+                Files.deleteIfExists(httpMain);
+            } catch (IOException error) {
+                check(false, "http client test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);

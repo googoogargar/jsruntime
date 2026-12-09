@@ -153,7 +153,8 @@ three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
 `punycode`, `querystring`, `string_decoder`, `url` (ada-backed WHATWG URL),
 `console`, `os`, `domain`, `fs` (dedicated 8-thread I/O pool), `dns` (POSIX
 resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
-`http` (server side on llhttp), `crypto`/`webcrypto` (JNI to Java/ART),
+`http` (llhttp server + OkHttp client), `https` (OkHttp client),
+`crypto`/`webcrypto` (JNI to Java/ART),
 the `stream`
 core classes, the Web Streams API, `vm` (realm-backed contexts) and the core
 `util` helpers. `process.stdout`/`stderr` are written
