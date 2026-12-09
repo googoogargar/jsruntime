@@ -177,8 +177,21 @@ const subtle = {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
     if (format === "jwk") {
-      if (keyData === null || typeof keyData !== "object" || keyData.kty !== "oct") {
-        throw new DOMException("Only oct JWK keys are supported", "NotSupportedError");
+      if (keyData === null || typeof keyData !== "object") {
+        throw new DOMException("Invalid JWK", "DataError");
+      }
+      if (keyData.kty === "RSA" || keyData.kty === "EC") {
+        const isPrivate = keyData.d !== undefined;
+        const pem = crypto.jwkImport(
+          keyData.kty, keyData.crv, keyData.n, keyData.e, keyData.d,
+          keyData.p, keyData.q, keyData.dp, keyData.dq, keyData.qi,
+          keyData.x, keyData.y, isPrivate);
+        return isPrivate
+          ? makeKey("private", extractable, normalized, usages, { privatePem: pem })
+          : makeKey("public", extractable, normalized, usages, { publicPem: pem });
+      }
+      if (keyData.kty !== "oct") {
+        throw new DOMException("Unsupported JWK kty", "NotSupportedError");
       }
       const raw = base64UrlDecode(keyData.k);
       if (name === "AES-GCM" || name === "AES-CBC") {
@@ -224,16 +237,23 @@ const subtle = {
       return arrayBuffer(derFromPem(key._material.privatePem));
     }
     if (format === "jwk") {
-      if (key.type !== "secret" || !key._material || !key._material.raw) {
-        throw new DOMException("Only secret keys support oct JWK", "NotSupportedError");
+      if (key.type === "secret" && key._material && key._material.raw) {
+        return {
+          kty: "oct",
+          k: base64UrlEncode(Buffer.from(key._material.raw)),
+          alg: key.algorithm.name,
+          ext: key.extractable,
+          key_ops: key.usages.slice(),
+        };
       }
-      return {
-        kty: "oct",
-        k: base64UrlEncode(Buffer.from(key._material.raw)),
-        alg: key.algorithm.name,
-        ext: key.extractable,
-        key_ops: key.usages.slice(),
-      };
+      const pem = key._material && (key._material.privatePem || key._material.publicPem);
+      if (pem === undefined) {
+        throw new DOMException("Key material is not exportable", "InvalidAccessError");
+      }
+      const jwk = crypto.jwkExport(pem, key._material.privatePem !== undefined);
+      jwk.ext = key.extractable;
+      jwk.key_ops = key.usages.slice();
+      return jwk;
     }
     throw new DOMException("Key is not extractable in this format", "InvalidAccessError");
   },

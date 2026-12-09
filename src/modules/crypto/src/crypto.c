@@ -1092,6 +1092,84 @@ static JSValue native_sign(JSContext *ctx, JSValueConst this_val, int argc,
   return output;
 }
 
+static JSValue native_jwk_export(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "jwkExport", "(Ljava/lang/String;Z)Ljava/lang/String;");
+  jstring pem = jstring_from_js(env, ctx, argv[0]);
+  jboolean is_private = argc >= 2 && JS_ToBool(ctx, argv[1]) != 0;
+  jstring result = (jstring)(*env)->CallStaticObjectMethod(
+      env, bridge, method, pem, is_private);
+  (*env)->DeleteLocalRef(env, pem);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  const char *text = (*env)->GetStringUTFChars(env, result, NULL);
+  JSValue output = JS_NewString(ctx, text != NULL ? text : "");
+  if (text != NULL) {
+    (*env)->ReleaseStringUTFChars(env, result, text);
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JSValue native_jwk_import(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 13) {
+    return JS_ThrowTypeError(ctx, "jwkImport requires 13 arguments");
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "jwkImport",
+      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
+      "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
+      "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)"
+      "Ljava/lang/String;");
+  jstring fields[12];
+  for (int i = 0; i < 12; i++) {
+    fields[i] = jstring_from_js(env, ctx, argv[i]);
+  }
+  jboolean is_private = JS_ToBool(ctx, argv[12]) != 0;
+  jstring result = (jstring)(*env)->CallStaticObjectMethod(
+      env, bridge, method, fields[0], fields[1], fields[2], fields[3], fields[4],
+      fields[5], fields[6], fields[7], fields[8], fields[9], fields[10], fields[11],
+      is_private);
+  for (int i = 0; i < 12; i++) {
+    (*env)->DeleteLocalRef(env, fields[i]);
+  }
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  const char *text = (*env)->GetStringUTFChars(env, result, NULL);
+  JSValue output = JS_NewString(ctx, text != NULL ? text : "");
+  if (text != NULL) {
+    (*env)->ReleaseStringUTFChars(env, result, text);
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
 static JSValue native_rsa_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
@@ -1250,6 +1328,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("generateEcKeyPair", native_generate_ec_key_pair, 1);
   DEFINE("sign", native_sign, 3);
   DEFINE("verify", native_verify, 4);
+  DEFINE("jwkExport", native_jwk_export, 2);
+  DEFINE("jwkImport", native_jwk_import, 13);
   DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
   DEFINE("rsaDecrypt", native_rsa_decrypt, 2);
 #undef DEFINE

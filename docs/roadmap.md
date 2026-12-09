@@ -172,3 +172,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 73 | FileHandle completion: readFile/writeFile/appendFile/truncate/chmod/chown/utimes/sync/createReadStream/createWriteStream plus a futimes native op; tests cover fd-based reads, metadata, timestamps and streaming. |
 | 74 | WebAssembly.Global and imported immutable globals: import section value/mutability parsing, Global class with valueOf/immutability checks and m3_LinkGlobal binding; test reads an imported i32 global. |
 | 75 | WebCrypto symmetric JWK: importKey/exportKey for oct keys (AES-GCM/HMAC) with base64url material; JVM test round-trips an AES-GCM key through JWK. |
+| 76 | WebCrypto RSA/EC JWK: Java JWK<->PEM conversion (RSA CRT fields, EC coordinates with private-key public-point derivation) wired through crypto.jwkExport/jwkImport; JVM tests sign/verify after JWK round trips for RSA and EC. |

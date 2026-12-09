@@ -466,6 +466,18 @@ function privateDecrypt(key, data) {
   return Buffer.from(native.rsaDecrypt(toBuffer(data), keyPem(key)));
 }
 
+function jwkExport(pem, isPrivate) {
+  return JSON.parse(native.jwkExport(String(pem), isPrivate === true));
+}
+
+function jwkImport(kty, crv, n, e, d, p, q, dp, dq, qi, x, y, isPrivate) {
+  return String(native.jwkImport(
+    String(kty || ""), String(crv || ""), String(n || ""), String(e || ""),
+    String(d || ""), String(p || ""), String(q || ""), String(dp || ""),
+    String(dq || ""), String(qi || ""), String(x || ""), String(y || ""),
+    isPrivate === true));
+}
+
 function getCiphers() {
   return [
     "aes-128-cbc",
@@ -491,6 +503,8 @@ module.exports = {
   createSecretKey: createSecretKey,
   createPrivateKey: createPrivateKey,
   createPublicKey: createPublicKey,
+  jwkExport: jwkExport,
+  jwkImport: jwkImport,
   createCipheriv: createCipheriv,
   createDecipheriv: createDecipheriv,
   generateKeyPairSync: generateKeyPairSync,

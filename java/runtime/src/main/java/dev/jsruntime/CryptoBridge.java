@@ -7,6 +7,19 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.ECFieldFp;
+import java.security.spec.ECPrivateKeySpec;
+import java.security.spec.ECPublicKeySpec;
+import java.security.spec.RSAPrivateCrtKeySpec;
+import java.security.spec.RSAPublicKeySpec;
+import java.math.BigInteger;
+import java.security.AlgorithmParameters;
+import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.ECPublicKey;
+import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
@@ -139,6 +152,156 @@ public final class CryptoBridge {
         String upper = digest.replace("RSA-", "").toUpperCase();
         String family = key.getAlgorithm().equalsIgnoreCase("EC") ? "ECDSA" : "RSA";
         return upper + "with" + family;
+    }
+
+    private static String b64u(byte[] data) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(data);
+    }
+
+    private static String b64u(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            byte[] trimmed = new byte[bytes.length - 1];
+            System.arraycopy(bytes, 1, trimmed, 0, trimmed.length);
+            bytes = trimmed;
+        }
+        return b64u(bytes);
+    }
+
+    private static String curveName(ECParameterSpec spec) {
+        int size = spec.getCurve().getField().getFieldSize();
+        if (size == 256) {
+            return "P-256";
+        }
+        if (size == 384) {
+            return "P-384";
+        }
+        return "P-521";
+    }
+
+    private static ECPoint addPoints(ECPoint a, ECPoint b, ECFieldFp field) {
+        BigInteger p = field.getP();
+        if (a.equals(ECPoint.POINT_INFINITY)) {
+            return b;
+        }
+        if (b.equals(ECPoint.POINT_INFINITY)) {
+            return a;
+        }
+        BigInteger x1 = a.getAffineX();
+        BigInteger y1 = a.getAffineY();
+        BigInteger x2 = b.getAffineX();
+        BigInteger y2 = b.getAffineY();
+        if (x1.equals(x2) && y1.add(y2).mod(p).signum() == 0) {
+            return ECPoint.POINT_INFINITY;
+        }
+        BigInteger slope;
+        if (x1.equals(x2) && y1.equals(y2)) {
+            slope = x1.multiply(x1).multiply(BigInteger.valueOf(3))
+                    .add(field.getP().subtract(BigInteger.valueOf(3)))
+                    .multiply(y1.shiftLeft(1).modInverse(p)).mod(p);
+        } else {
+            slope = y2.subtract(y1).multiply(x2.subtract(x1).modInverse(p)).mod(p);
+        }
+        BigInteger x3 = slope.multiply(slope).subtract(x1).subtract(x2).mod(p);
+        BigInteger y3 = slope.multiply(x1.subtract(x3)).subtract(y1).mod(p);
+        return new ECPoint(x3, y3);
+    }
+
+    private static ECPoint multiplyPoint(ECPoint point, BigInteger scalar,
+            ECFieldFp field, ECPoint infinity, ECPoint generator) {
+        ECPoint result = ECPoint.POINT_INFINITY;
+        for (int i = scalar.bitLength() - 1; i >= 0; i--) {
+            result = addPoints(result, result, field);
+            if (scalar.testBit(i)) {
+                result = addPoints(result, point, field);
+            }
+        }
+        return result;
+    }
+
+    public static String jwkExport(String pemText, boolean privateKey) throws Exception {
+        java.security.Key key = privateKey ? readPrivateKey(pemText)
+                : readPublicKey(pemText);
+        if (key instanceof RSAPrivateCrtKey) {
+            RSAPrivateCrtKey crt = (RSAPrivateCrtKey) key;
+            return "{\"kty\":\"RSA\",\"n\":\"" + b64u(crt.getModulus())
+                    + "\",\"e\":\"" + b64u(crt.getPublicExponent())
+                    + "\",\"d\":\"" + b64u(crt.getPrivateExponent())
+                    + "\",\"p\":\"" + b64u(crt.getPrimeP())
+                    + "\",\"q\":\"" + b64u(crt.getPrimeQ())
+                    + "\",\"dp\":\"" + b64u(crt.getPrimeExponentP())
+                    + "\",\"dq\":\"" + b64u(crt.getPrimeExponentQ())
+                    + "\",\"qi\":\"" + b64u(crt.getCrtCoefficient()) + "\"}";
+        }
+        if (key instanceof RSAPublicKey) {
+            RSAPublicKey rsa = (RSAPublicKey) key;
+            return "{\"kty\":\"RSA\",\"n\":\"" + b64u(rsa.getModulus())
+                    + "\",\"e\":\"" + b64u(rsa.getPublicExponent()) + "\"}";
+        }
+        if (key instanceof ECPrivateKey) {
+            ECPrivateKey ec = (ECPrivateKey) key;
+            ECParameterSpec spec = ec.getParams();
+            ECPoint publicPoint = multiplyPoint(spec.getGenerator(), ec.getS(),
+                    (ECFieldFp) spec.getCurve().getField(), ECPoint.POINT_INFINITY,
+                    spec.getGenerator());
+            return "{\"kty\":\"EC\",\"crv\":\"" + curveName(spec)
+                    + "\",\"x\":\"" + b64u(publicPoint.getAffineX())
+                    + "\",\"y\":\"" + b64u(publicPoint.getAffineY())
+                    + "\",\"d\":\"" + b64u(ec.getS()) + "\"}";
+        }
+        if (key instanceof ECPublicKey) {
+            ECPublicKey ec = (ECPublicKey) key;
+            return "{\"kty\":\"EC\",\"crv\":\"" + curveName(ec.getParams())
+                    + "\",\"x\":\"" + b64u(ec.getW().getAffineX())
+                    + "\",\"y\":\"" + b64u(ec.getW().getAffineY()) + "\"}";
+        }
+        throw new IllegalArgumentException("unsupported key type");
+    }
+
+    private static byte[] decodeJwk(String value) {
+        return Base64.getUrlDecoder().decode(value);
+    }
+
+    private static BigInteger number(String value) {
+        return new BigInteger(1, decodeJwk(value));
+    }
+
+    private static ECParameterSpec ecParameters(String crv) throws Exception {
+        String curve = "P-256".equals(crv) ? "secp256r1"
+                : "P-384".equals(crv) ? "secp384r1" : "secp521r1";
+        AlgorithmParameters parameters = AlgorithmParameters.getInstance("EC");
+        parameters.init(new ECGenParameterSpec(curve));
+        return parameters.getParameterSpec(ECParameterSpec.class);
+    }
+
+    public static String jwkImport(String kty, String crv, String n, String e,
+            String d, String p, String q, String dp, String dq, String qi,
+            String x, String y, boolean privateKey) throws Exception {
+        if ("RSA".equals(kty)) {
+            if (privateKey) {
+                RSAPrivateCrtKeySpec spec = new RSAPrivateCrtKeySpec(
+                        number(n), number(e), number(d), number(p), number(q),
+                        number(dp), number(dq), number(qi));
+                return pem("PRIVATE KEY",
+                        KeyFactory.getInstance("RSA").generatePrivate(spec).getEncoded());
+            }
+            RSAPublicKeySpec spec = new RSAPublicKeySpec(number(n), number(e));
+            return pem("PUBLIC KEY",
+                    KeyFactory.getInstance("RSA").generatePublic(spec).getEncoded());
+        }
+        if ("EC".equals(kty)) {
+            ECParameterSpec parameters = ecParameters(crv);
+            if (privateKey) {
+                ECPrivateKeySpec spec = new ECPrivateKeySpec(number(d), parameters);
+                return pem("PRIVATE KEY",
+                        KeyFactory.getInstance("EC").generatePrivate(spec).getEncoded());
+            }
+            ECPoint point = new ECPoint(number(x), number(y));
+            ECPublicKeySpec spec = new ECPublicKeySpec(point, parameters);
+            return pem("PUBLIC KEY",
+                    KeyFactory.getInstance("EC").generatePublic(spec).getEncoded());
+        }
+        throw new IllegalArgumentException("unsupported JWK kty");
     }
 
     private static String pem(String label, byte[] der) {

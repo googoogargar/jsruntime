@@ -207,6 +207,17 @@ public final class JniSmoke {
                     "  const ecWeb = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);",
                     "  const ecWebSignature = await webcrypto.subtle.sign({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.privateKey, Buffer.from('ec web'));",
                     "  assert.strictEqual(await webcrypto.subtle.verify({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.publicKey, ecWebSignature, Buffer.from('ec web')), true);",
+                    "  const rsaJwkPublic = await webcrypto.subtle.exportKey('jwk', rsaPair.publicKey);",
+                    "  const rsaJwkPrivate = await webcrypto.subtle.exportKey('jwk', rsaPair.privateKey);",
+                    "  assert.strictEqual(rsaJwkPublic.kty, 'RSA');",
+                    "  const rsaJwkPrivateImported = await webcrypto.subtle.importKey('jwk', rsaJwkPrivate, { name: 'RSASSA-PKCS1-v1_5', hash: { name: 'SHA-256' } }, true, ['sign']);",
+                    "  const rsaJwkPublicImported = await webcrypto.subtle.importKey('jwk', rsaJwkPublic, { name: 'RSASSA-PKCS1-v1_5', hash: { name: 'SHA-256' } }, true, ['verify']);",
+                    "  const rsaJwkSignature = await webcrypto.subtle.sign({ name: 'RSASSA-PKCS1-v1_5' }, rsaJwkPrivateImported, Buffer.from('jwk rsa'));",
+                    "  assert.strictEqual(await webcrypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5' }, rsaJwkPublicImported, rsaJwkSignature, Buffer.from('jwk rsa')), true);",
+                    "  const ecJwkPublic = await webcrypto.subtle.exportKey('jwk', ecWeb.publicKey);",
+                    "  const ecJwkImported = await webcrypto.subtle.importKey('jwk', ecJwkPublic, { name: 'ECDSA', namedCurve: 'P-256', hash: { name: 'SHA-256' } }, true, ['verify']);",
+                    "  const ecJwkSignature = await webcrypto.subtle.sign({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.privateKey, Buffer.from('jwk ec'));",
+                    "  assert.strictEqual(await webcrypto.subtle.verify({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecJwkImported, ecJwkSignature, Buffer.from('jwk ec')), true);",
                     "  globalThis.__cryptoDone = true;",
                     "})().catch((error) => { globalThis.__cryptoError = String(error && error.message); });");
             Files.write(cryptoMain, script.getBytes(StandardCharsets.UTF_8));
