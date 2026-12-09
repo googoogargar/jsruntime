@@ -110,9 +110,16 @@ uncaught rejections when the loop goes idle.
   the core engine. Intl and Temporal are provided by their own subprojects.
 - The runtime exposes only the event-loop header on top of the QuickJS API.
   Modules without asynchronous needs use the QuickJS C API directly.
-- **ShadowRealm** is implemented on top of QuickJS (separate context sharing the
-  runtime, callable/wrapped function bridges). Worker threads use ShadowRealm
-  contexts to provide a pseudo multi-threading model.
+- **ShadowRealm** is implemented on top of QuickJS: each realm owns a separate
+  `JSContext` on the same runtime (own global object and intrinsics) while
+  timers and microtasks keep running on the single event loop. Values crossing
+  the boundary are restricted to primitives; object/function completions raise
+  `TypeError`. Realm contexts are tracked by the owning runtime context: GC
+  finalizers only queue them, and they are freed at safe points (outside
+  JavaScript execution), so creating many realms does not leak contexts.
+  `evaluate()` is complete for primitives; `importValue()` and callable wrapping
+  arrive with the module system. Worker threads build their pseudo
+  multi-threading model on these realm contexts.
 - **Bytecode**: JavaScript sources of the runtime (`src/*/js/*.js`) are compiled
   at build time with `qjsc -c` into C arrays and linked into the library. The
   bootstrap is evaluated when the context is created; module sources are

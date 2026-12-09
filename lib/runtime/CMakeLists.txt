@@ -56,6 +56,7 @@ add_library(jsrt_runtime SHARED
   "${RUNTIME_SRC}/src/loop.c"
   "${RUNTIME_SRC}/src/context.c"
   "${RUNTIME_SRC}/src/jni_bridge.c"
+  "${RUNTIME_SRC}/src/shadowrealm.c"
   "${BOOTSTRAP_QBC_C}")
 set_target_properties(jsrt_runtime PROPERTIES OUTPUT_NAME jsruntime)
 target_include_directories(jsrt_runtime

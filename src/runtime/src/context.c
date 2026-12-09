@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "internal/shadowrealm.h"
 #include "internal/threadpool.h"
 
 #ifndef JSRT_RUNTIME_VERSION
@@ -36,9 +37,99 @@ struct jsrt_context {
   /* Last uncaught exception / unhandled rejection message, for embedders
    * (JNI) that must surface it in their own error type. */
   char *last_error;
+  /* ShadowRealm contexts owned by this runtime context. Realm contexts are
+   * freed at safe points (GC finalizers only queue them). */
+  JSContext **realm_contexts;
+  size_t realm_count;
+  size_t realm_cap;
+  JSContext **dead_realm_contexts;
+  size_t dead_realm_count;
+  size_t dead_realm_cap;
 };
 
-static char *format_exception_value(JSContext *ctx, JSValueConst value);
+/* --- realm context bookkeeping ------------------------------------------- */
+
+static int grow_pointer_array(JSContext ***array, size_t *cap, size_t needed) {
+  if (needed <= *cap) {
+    return 0;
+  }
+  size_t new_cap = *cap != 0 ? *cap * 2 : 4;
+  while (new_cap < needed) {
+    new_cap *= 2;
+  }
+  JSContext **grown = realloc(*array, new_cap * sizeof(*grown));
+  if (grown == NULL) {
+    return -1;
+  }
+  *array = grown;
+  *cap = new_cap;
+  return 0;
+}
+
+jsrt_context_t *jsrt_context_owner(JSContext *js_ctx) {
+  return (jsrt_context_t *)JS_GetContextOpaque(js_ctx);
+}
+
+void jsrt_context_track_realm(jsrt_context_t *context, JSContext *realm_ctx) {
+  if (context == NULL || realm_ctx == NULL) {
+    return;
+  }
+  if (grow_pointer_array(&context->realm_contexts, &context->realm_cap,
+                         context->realm_count + 1) != 0) {
+    return;
+  }
+  context->realm_contexts[context->realm_count++] = realm_ctx;
+}
+
+void jsrt_context_queue_dead_realm(jsrt_context_t *context,
+                                   JSContext *realm_ctx) {
+  if (context == NULL || realm_ctx == NULL) {
+    return;
+  }
+  if (grow_pointer_array(&context->dead_realm_contexts, &context->dead_realm_cap,
+                         context->dead_realm_count + 1) != 0) {
+    return;
+  }
+  context->dead_realm_contexts[context->dead_realm_count++] = realm_ctx;
+}
+
+void jsrt_context_collect_realms(jsrt_context_t *context) {
+  if (context == NULL || context->dead_realm_count == 0) {
+    return;
+  }
+  for (size_t i = 0; i < context->dead_realm_count; i++) {
+    JSContext *dead = context->dead_realm_contexts[i];
+    for (size_t j = 0; j < context->realm_count; j++) {
+      if (context->realm_contexts[j] == dead) {
+        context->realm_contexts[j] = context->realm_contexts[--context->realm_count];
+        break;
+      }
+    }
+    JS_FreeContext(dead);
+  }
+  context->dead_realm_count = 0;
+}
+
+/* Free every realm context, including contexts queued while freeing others. */
+static void free_all_realms(jsrt_context_t *context) {
+  for (;;) {
+    jsrt_context_collect_realms(context);
+    if (context->realm_count == 0) {
+      break;
+    }
+    JSContext *realm_ctx = context->realm_contexts[--context->realm_count];
+    JS_FreeContext(realm_ctx);
+  }
+  free(context->realm_contexts);
+  context->realm_contexts = NULL;
+  context->realm_cap = 0;
+  free(context->dead_realm_contexts);
+  context->dead_realm_contexts = NULL;
+  context->dead_realm_cap = 0;
+  context->dead_realm_count = 0;
+}
+
+char *jsrt_context_format_exception(JSContext *ctx, JSValueConst value);
 static void report_unhandled_rejections(jsrt_context_t *context);
 
 static void set_last_error(jsrt_context_t *context, char *message) {
@@ -100,7 +191,7 @@ static void report_unhandled_rejections(jsrt_context_t *context) {
   JSContext *ctx = context->ctx;
   for (size_t i = 0; i < context->rejection_count; i++) {
     JSValue reason = context->rejections[i].reason;
-    char *formatted = format_exception_value(ctx, reason);
+    char *formatted = jsrt_context_format_exception(ctx, reason);
     const char *raw = formatted != NULL ? formatted : "<unknown rejection>";
     fprintf(stderr, "Uncaught (in promise) %s\n", raw);
     size_t needed = strlen(raw) + 32;
@@ -127,9 +218,11 @@ static void install_version(jsrt_context_t *context) {
 }
 
 /* Format an exception/rejection value as "Name: message\n<stack>". */
-static char *format_exception_value(JSContext *ctx, JSValueConst value) {
+char *jsrt_context_format_exception(JSContext *ctx, JSValueConst value) {
   const char *name = NULL, *message = NULL, *stack = NULL;
-  char *name_heap = NULL, *message_heap = NULL, *stack_heap = NULL;
+  const char *name_heap = NULL;
+  const char *message_heap = NULL;
+  const char *stack_heap = NULL;
   JSValue name_value = JS_GetPropertyStr(ctx, value, "name");
   JSValue message_value = JS_GetPropertyStr(ctx, value, "message");
   JSValue stack_value = JS_GetPropertyStr(ctx, value, "stack");
@@ -221,6 +314,7 @@ jsrt_context_t *jsrt_context_new(void) {
   if (context->ctx == NULL) {
     goto fail;
   }
+  JS_SetContextOpaque(context->ctx, context);
   JS_SetHostPromiseRejectionTracker(context->rt, rejection_tracker, context);
   context->loop = jsrt_loop_new(context->rt, context->ctx);
   if (context->loop == NULL) {
@@ -230,6 +324,7 @@ jsrt_context_t *jsrt_context_new(void) {
     goto fail;
   }
   install_version(context);
+  jsrt_shadowrealm_install(context, context->ctx);
   return context;
 
 fail:
@@ -245,6 +340,7 @@ void jsrt_context_free(jsrt_context_t *context) {
   context->threadpool = NULL;
   jsrt_loop_free(context->loop);
   context->loop = NULL;
+  free_all_realms(context);
   if (context->ctx != NULL) {
     report_unhandled_rejections(context);
     free(context->rejections);
@@ -260,6 +356,9 @@ void jsrt_context_free(jsrt_context_t *context) {
     JS_FreeRuntime(context->rt);
     context->rt = NULL;
   }
+  /* Realm finalizers may have queued contexts while the main context was
+   * destroyed; the contexts themselves are already gone. */
+  free(context->dead_realm_contexts);
   free(context);
 }
 
@@ -291,7 +390,7 @@ void jsrt_context_dump_exception(jsrt_context_t *context) {
   }
   JSContext *ctx = context->ctx;
   JSValue exception = JS_GetException(ctx);
-  char *message = format_exception_value(ctx, exception);
+  char *message = jsrt_context_format_exception(ctx, exception);
   fprintf(stderr, "Uncaught %s\n", message != NULL ? message : "<exception>");
   set_last_error(context, message != NULL ? message : duplicate_cstring("<exception>"));
   JS_FreeValue(ctx, exception);
@@ -330,6 +429,7 @@ JSValue jsrt_context_eval_value(jsrt_context_t *context, const char *filename,
   if (JS_IsException(value)) {
     jsrt_context_dump_exception(context);
   }
+  jsrt_context_collect_realms(context);
   return value;
 }
 
@@ -337,7 +437,9 @@ int jsrt_context_run(jsrt_context_t *context) {
   if (context == NULL || context->loop == NULL) {
     return -1;
   }
+  jsrt_context_collect_realms(context);
   int rc = jsrt_loop_run(context->loop, JSRT_RUN_DEFAULT);
+  jsrt_context_collect_realms(context);
   if (rc != JSRT_OK) {
     jsrt_context_dump_exception(context);
     return -1;

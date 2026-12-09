@@ -33,6 +33,7 @@ extern "C" {
 
 typedef struct jsrt_context jsrt_context_t;
 typedef struct jsrt_threadpool jsrt_threadpool_t;
+typedef struct jsrt_shadow_realm jsrt_shadow_realm;
 
 /* Create a context: QuickJS runtime + context, event loop, and the precompiled
  * JavaScript bootstrap. Returns NULL on failure. */
@@ -70,6 +71,29 @@ JSRT_INTERNAL_API const char *jsrt_context_last_error(const jsrt_context_t *cont
 
 /* Forget the stored error message. */
 JSRT_INTERNAL_API void jsrt_context_clear_error(jsrt_context_t *context);
+
+/* Format an exception/rejection JS value as "Name: message\n<stack>".
+ * Returns a malloc'd string (caller frees), or NULL on allocation failure. */
+JSRT_INTERNAL_API char *jsrt_context_format_exception(JSContext *ctx,
+                                                      JSValueConst value);
+
+/* --- ShadowRealm support ------------------------------------------------- */
+
+/* The runtime context that owns a JavaScript context (main or realm). */
+JSRT_INTERNAL_API jsrt_context_t *jsrt_context_owner(JSContext *js_ctx);
+
+/* Track a realm's JSContext so it is freed at safe points; registering also
+ * makes it discoverable for teardown. */
+JSRT_INTERNAL_API void jsrt_context_track_realm(jsrt_context_t *context,
+                                                JSContext *realm_ctx);
+
+/* Queue a realm context for deferred destruction (called from GC finalizers,
+ * where freeing a context is not safe). */
+JSRT_INTERNAL_API void jsrt_context_queue_dead_realm(jsrt_context_t *context,
+                                                     JSContext *realm_ctx);
+
+/* Free queued realm contexts and detach them from the live set. */
+JSRT_INTERNAL_API void jsrt_context_collect_realms(jsrt_context_t *context);
 
 #ifdef __cplusplus
 } /* extern "C" */
