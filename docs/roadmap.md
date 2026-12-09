@@ -219,3 +219,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 120 | TLS peer certificate details: serialNumber and colonless fingerprint256 added to getPeerCertificate (subject/issuer/SHA-256 fingerprint/validity/protocol already present); JVM test checks both new fields. |
 | 121 | process.memoryUsage: real RSS from /proc/self/statm and QuickJS heapTotal/heapUsed/arrayBuffers (memoryUsage.rss too); tests verify positive values and heapUsed <= heapTotal. |
 | 122 | crypto prime helpers: generatePrime(Sync) through Java BigInteger.probablePrime and checkPrime(Sync) via isProbablePrime; toBuffer now accepts ArrayBuffer so generated primes validate directly; JVM tests cover sync/async generation and composites. |
+| 123 | crypto.webcrypto/getRandomValues: lazy getters backed by node:webcrypto with setters so webcrypto's own initialization assignments work; JVM test checks webcrypto.subtle and getRandomValues. |

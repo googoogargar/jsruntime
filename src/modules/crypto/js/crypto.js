@@ -783,3 +783,29 @@ module.exports = {
   getRandomValues: undefined,
   webcrypto: undefined,
 };
+
+let cachedWebcrypto = null;
+Object.defineProperty(module.exports, "webcrypto", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return cachedWebcrypto !== null ? cachedWebcrypto : require("node:webcrypto");
+  },
+  set: function (value) {
+    cachedWebcrypto = value;
+  },
+});
+
+let cachedGetRandomValues = null;
+Object.defineProperty(module.exports, "getRandomValues", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return cachedGetRandomValues !== null
+      ? cachedGetRandomValues
+      : require("node:webcrypto").getRandomValues;
+  },
+  set: function (value) {
+    cachedGetRandomValues = value;
+  },
+});
