@@ -349,6 +349,7 @@ class Server extends EventEmitter {
       options = {};
     }
     this._options = options || {};
+    this._sockets = new Set();
     this._handle = null;
     this._listening = false;
     this._accepting = false;
@@ -413,8 +414,27 @@ class Server extends EventEmitter {
       }
       this.connections++;
       const socket = new Socket({ handle: id });
+      this._sockets.add(socket);
+      socket.once("close", () => { this._sockets.delete(socket); });
       this.emit("connection", socket);
     }
+  }
+
+  getConnections(callback) {
+    process.nextTick(() => {
+      callback(null, this._sockets.size);
+    });
+  }
+
+  closeAllConnections() {
+    for (const socket of this._sockets) {
+      socket.destroy();
+    }
+    this._sockets.clear();
+  }
+
+  closeIdleConnections() {
+    return undefined;
   }
 
   address() {

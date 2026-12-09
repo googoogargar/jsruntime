@@ -57,6 +57,8 @@ static const char *const main_source =
     "    });\n"
     "    const address = server.address();\n"
     "    check('server listening', server.listening === true && address !== null && address.port > 0 && address.address === '127.0.0.1');\n"
+    "    const initialConnections = await new Promise((resolve, reject) => server.getConnections((error, count) => error ? reject(error) : resolve(count)));\n"
+    "    check('getConnections', initialConnections === 0 && typeof server.closeAllConnections === 'function' && typeof server.closeIdleConnections === 'function');\n"
     "\n"
     "    const asyncHooks = require('node:async_hooks');\n"
     "    const netHookTypes = new Map();\n"
