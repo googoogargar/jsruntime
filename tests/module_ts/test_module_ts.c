@@ -83,7 +83,9 @@ static const char *const esm_source =
     "  const loaded = await import('./esm_dep.mjs');\n"
     "  return loaded.value;\n"
     "}\n"
-    "export const meta = typeof import.meta.url;\n";
+    "export const meta = typeof import.meta.url;\n"
+    "export const metaDir = import.meta.dirname;\n"
+    "export const resolvedDep = import.meta.resolve('./esm_dep.mjs');\n";
 
 static const char *const package_json_source = "{ \"type\": \"module\" }\n";
 
@@ -126,6 +128,8 @@ static const char *const main_source =
     "check('esm default export', esm.default.name === 'main' && esm.default.joined === 'a/b' && esm.default.dep === 'dep-default' && esm.default.renamed === 'helper');\n"
     "check('esm re-exports', esm.value === 40 && esm.helper() === 'helper');\n"
     "check('esm import.meta', esm.meta === 'string');\n"
+    "check('import.meta.dirname', typeof esm.metaDir === 'string' && esm.metaDir.length > 0);\n"
+    "check('import.meta.resolve', typeof esm.resolvedDep === 'string' && esm.resolvedDep.indexOf('file://') === 0 && esm.resolvedDep.indexOf('esm_dep.mjs') !== -1);\n"
     "const pkg = require('./esm_pkg/pkg.js');\n"
     "check('package type=module', pkg.fromPackage === 'module' && pkg.default === 9);\n"
     "const bareEsm = require('./bare_import.mjs');\n"

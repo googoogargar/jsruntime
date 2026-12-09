@@ -314,6 +314,51 @@ static void record_alias(jsrt_context_t *context, const char *parent,
   alias_count++;
 }
 
+static JSValue import_meta_resolve(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv, int magic,
+                                   JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "import.meta.resolve requires a specifier");
+  }
+  JSValue specifier = JS_DupValue(ctx, argv[0]);
+  JSValue parent = JS_DupValue(ctx, func_data[0]);
+  JSValue result = call_hidden(ctx, "__jsrt_esm_resolve", 2,
+                               (JSValueConst[]){specifier, parent});
+  JS_FreeValue(ctx, specifier);
+  JS_FreeValue(ctx, parent);
+  if (JS_IsException(result)) {
+    return result;
+  }
+  if (!JS_IsString(result)) {
+    JS_FreeValue(ctx, result);
+    JS_ThrowTypeError(ctx, "unable to resolve module");
+    return JS_EXCEPTION;
+  }
+  size_t length = 0;
+  const char *resolved = JS_ToCStringLen(ctx, &length, result);
+  JS_FreeValue(ctx, result);
+  if (resolved == NULL) {
+    return JS_EXCEPTION;
+  }
+  JSValue output;
+  if (strncmp(resolved, "file://", 7) == 0 || strstr(resolved, "://") != NULL) {
+    output = JS_NewStringLen(ctx, resolved, length);
+  } else {
+    char *url = malloc(length + 8);
+    if (url == NULL) {
+      JS_FreeCString(ctx, resolved);
+      return JS_ThrowOutOfMemory(ctx);
+    }
+    snprintf(url, length + 8, "file://%s", resolved);
+    output = JS_NewString(ctx, url);
+    free(url);
+  }
+  JS_FreeCString(ctx, resolved);
+  return output;
+}
+
 static bool already_scanned(const char *filename) {
   for (size_t i = 0; i < scanned_count; i++) {
     if (strcmp(scanned_files[i], filename) == 0) {
@@ -579,6 +624,27 @@ JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {
     snprintf(url, sizeof(url), "file://%s", filename);
     JS_SetPropertyStr(ctx, meta, "url", JS_NewString(ctx, url));
     JS_SetPropertyStr(ctx, meta, "filename", JS_NewString(ctx, filename));
+    {
+      char directory_copy[PATH_MAX];
+      snprintf(directory_copy, sizeof(directory_copy), "%s", filename);
+      char *slash = strrchr(directory_copy, '/');
+      if (slash != NULL) {
+        if (slash == directory_copy) {
+          directory_copy[1] = '\0';
+        } else {
+          *slash = '\0';
+        }
+      }
+      JS_SetPropertyStr(ctx, meta, "dirname", JS_NewString(ctx, directory_copy));
+    }
+    {
+      JSValue data[1];
+      data[0] = JS_NewString(ctx, filename);
+      JSValue resolve_function = JS_NewCFunctionData(ctx, import_meta_resolve, 1,
+                                                     0, 1, data);
+      JS_FreeValue(ctx, data[0]);
+      JS_SetPropertyStr(ctx, meta, "resolve", resolve_function);
+    }
     JS_FreeValue(ctx, meta);
   } else {
     JS_FreeValue(ctx, meta);
