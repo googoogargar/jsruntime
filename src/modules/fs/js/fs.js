@@ -163,18 +163,46 @@ function requireCallback(callback) {
 }
 
 function settle(promise, transform, callback) {
+  const hooks = globalThis.__jsrt_async_hooks;
+  const resource = hooks ? { hooks: hooks, id: hooks.init("FSREQ") } : null;
   promise.then(
     (value) => {
       let result;
+      if (resource) {
+        resource.hooks.before(resource.id);
+      }
       try {
         result = transform(value);
       } catch (error) {
+        if (resource) {
+          resource.hooks.after(resource.id);
+          resource.hooks.destroy(resource.id);
+        }
         callback(error);
         return;
       }
-      callback(null, result);
+      try {
+        callback(null, result);
+      } finally {
+        if (resource) {
+          resource.hooks.after(resource.id);
+          resource.hooks.destroy(resource.id);
+        }
+      }
     },
-    (error) => callback(error)
+    (error) => {
+      if (resource) {
+        resource.hooks.before(resource.id);
+      }
+      try {
+        callback(error);
+      } finally {
+        if (resource) {
+          resource.hooks.after(resource.id);
+          resource.hooks.destroy(resource.id);
+        }
+      }
+    }
   );
 }
 
