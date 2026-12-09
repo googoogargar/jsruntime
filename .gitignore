@@ -1,0 +1,33 @@
+# Build outputs (see docs/build.md: build/<name>/{bin,include,lib})
+/build/
+/.cache/
+
+# CMake / editors
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Native objects and libs that leak outside build/
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+
+# Java
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Logs / temp
+*.log
+*.tmp

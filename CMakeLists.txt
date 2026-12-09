@@ -1,0 +1,63 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(JSRuntime VERSION 0.1.0 LANGUAGES C CXX ASM)
+
+# ---------------------------------------------------------------------------
+# Repository-wide configuration
+# ---------------------------------------------------------------------------
+set(RUNTIME_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "Repository root")
+list(APPEND CMAKE_MODULE_PATH "${RUNTIME_ROOT_DIR}/cmake")
+include(RuntimeCommon)
+
+if(DEFINED ANDROID_ABI AND NOT ANDROID_ABI STREQUAL "")
+  set(RUNTIME_PLATFORM "android")
+  set(RUNTIME_ABI "${ANDROID_ABI}")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(RUNTIME_PLATFORM "host")
+  set(RUNTIME_ABI "")
+else()
+  message(FATAL_ERROR
+    "Unsupported target platform '${CMAKE_SYSTEM_NAME}'. JSRuntime targets Android "
+    "(use cmake/toolchains/android.cmake) and Linux hosts (for tests).")
+endif()
+
+if(RUNTIME_ABI)
+  message(STATUS "JSRuntime ${PROJECT_VERSION}: platform=${RUNTIME_PLATFORM} abi=${RUNTIME_ABI}")
+else()
+  message(STATUS "JSRuntime ${PROJECT_VERSION}: platform=${RUNTIME_PLATFORM}")
+endif()
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+endif()
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)          # epoll/kqueue POSIX APIs need _GNU_SOURCE
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+option(JSRT_BUILD_TESTS "Build the native test suite (host only)" ON)
+option(JSRT_BUILD_HOST_TOOLS "Only build host-side tools (e.g. qjsc)" OFF)
+option(JSRT_WARNINGS_AS_ERRORS "Treat first-party compiler warnings as errors" OFF)
+
+find_package(Threads REQUIRED)
+
+# ---------------------------------------------------------------------------
+# Components. Every entry has its sources under src/<name> (or 3rdParty/) and
+# its build system under lib/<name>.
+# ---------------------------------------------------------------------------
+jsrt_add_component(quickjs)
+
+if(NOT JSRT_BUILD_HOST_TOOLS)
+  jsrt_add_component(runtime)
+endif()
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+if(JSRT_BUILD_TESTS AND NOT JSRT_BUILD_HOST_TOOLS AND RUNTIME_PLATFORM STREQUAL "host")
+  enable_testing()
+  add_subdirectory(tests)
+endif()

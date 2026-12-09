@@ -1,0 +1,128 @@
+# Build system
+
+## Prerequisites
+
+| Tool | Version used | Notes |
+| --- | --- | --- |
+| Linux x86_64 | Debian 13 | primary host for development and tests |
+| CMake | ≥ 3.25 (3.31 used) | presets + `Ninja` |
+| Ninja | ≥ 1.11 | generator for every preset |
+| GCC/G++ | ≥ 13 (14 used) | host builds |
+| JDK | 21+ (25 used) | for JNI headers (`jni.h`) and the Java/JAR deliverables |
+| Python 3 | ≥ 3.9 (3.13 used) | dependency amalgamation and tooling |
+| Android NDK | r29 (`29.0.14206865`) | Android cross builds; set `ANDROID_NDK_ROOT` |
+| Android SDK | API 36/37 platforms | `ANDROID_SDK_ROOT`; only needed for the Java layer |
+
+Host builds require Linux: the event loop is epoll-based. Android builds use the
+NDK's own CMake toolchain (`cmake/toolchains/android.cmake`), which locates the
+NDK through `ANDROID_NDK_ROOT`, `ANDROID_NDK_HOME`, or the newest NDK under
+`$ANDROID_SDK_ROOT/ndk`.
+
+Non-interactive shells do not load the SDK's `env.sh`; source it (or export
+`ANDROID_SDK_ROOT` / `ANDROID_NDK_ROOT`) before an Android build:
+
+```sh
+source /path/to/android-sdk/env.sh
+tools/build.sh android arm64-v8a
+```
+
+## Commands
+
+```sh
+tools/build.sh host                  # Linux host build (tests included)
+tools/build.sh host-debug            # Debug build
+tools/build.sh host-asan             # ASan/UBSan build
+tools/build.sh host-tools            # qjsc only (host tools for cross builds)
+tools/build.sh android arm64-v8a     # Android arm64-v8a
+tools/build.sh android armeabi-v7a   # Android armeabi-v7a
+tools/build.sh android x86_64        # Android x86_64 (emulator)
+tools/test.sh                        # build + run ctest on the host preset
+```
+
+The scripts are thin wrappers around CMake presets (`CMakePresets.json`); the
+same commands work directly:
+
+```sh
+cmake --preset host && cmake --build --preset host && ctest --preset host
+```
+
+## Product layout
+
+Every component writes its products under `build/<name>/` with the standard
+`bin/include/lib` structure. Android builds insert the ABI:
+
+```
+build/
+├── quickjs/
+│   ├── bin/qjsc                 # host only
+│   ├── include/quickjs*.h
+│   └── lib/libquickjs{,-libc}.a
+├── runtime/
+│   ├── include/jsrt/loop.h
+│   └── lib/libjsruntime.so      # host
+└── runtime/arm64-v8a/lib/libjsruntime.so   # Android
+```
+
+CMake object files live under `build/<preset>/obj/` (`RUNTIME_OBJ_DIR`), never
+inside the product directories.
+
+## JavaScript bytecode pipeline
+
+The runtime's JavaScript sources are compiled to QuickJS bytecode at build time:
+
+1. `lib/quickjs` builds `build/quickjs/bin/qjsc` (host builds).
+2. `lib/runtime/CMakeLists.txt` runs `qjsc -c -N <name>` over each
+   `src/runtime/js/*.js`, producing a C array of bytecode.
+3. The generated C file is compiled into `libjsruntime.so`; at run time the
+   context evaluates it with `JS_ReadObject(JS_READ_OBJ_BYTECODE)`.
+
+Cross builds cannot execute target binaries, so they consume the host `qjsc`:
+
+```sh
+tools/build.sh host-tools            # produces build/quickjs/bin/qjsc
+cmake --preset android-arm64 \
+  -DQJSC_EXECUTABLE=$PWD/build/quickjs/bin/qjsc
+```
+
+`tools/build.sh android` does this automatically.
+
+## Adding a component
+
+1. Put sources under `src/<name>/` (or use an existing submodule in
+   `3rdParty/<name>/`).
+2. Create `lib/<name>/CMakeLists.txt`:
+
+   ```cmake
+   jsrt_component(<name>)                  # output dirs build/<name>/{bin,include,lib}
+   add_library(jsrt_<name> STATIC ...)     # or SHARED
+   target_include_directories(jsrt_<name> PUBLIC ...)
+   jsrt_c_options(jsrt_<name>)             # first-party flags
+   add_library(jsrt::<name> ALIAS jsrt_<name>)
+   jsrt_stage_headers(jsrt_<name> DEST jsrt HEADERS <public headers>)
+   ```
+
+3. Register it in the top-level `CMakeLists.txt` with
+   `jsrt_add_component(<name>)`.
+4. Add tests under `tests/<area>/` and link the component.
+
+Third-party build systems also live in `lib/<name>/` and may not modify sources
+in `3rdParty/`; generated sources (amalgamations) are written to the component
+build directory.
+
+## Android specifics
+
+- `ANDROID_ABI` selects the ABI and becomes the output-path segment.
+- `ANDROID_PLATFORM=android-26` is the default; raise only with a documented
+  reason.
+- `ANDROID_STL=c++_static`: the single `libjsruntime.so` is self-contained.
+- Only `libpthread` (merged into libc on Android), `libz`, `libm` and `libdl`
+  may be linked; no OpenSSL, no ICU.
+- JNI symbols are exported explicitly (`JNI_OnLoad`, native methods).
+
+## Troubleshooting
+
+- **`quickjs submodule missing`** — run `tools/deps/sync-submodules.sh`.
+- **`No JavaScript bytecode compiler available`** — build the host-tools preset
+  or pass `-DQJSC_EXECUTABLE=...`.
+- **NDK not found** — export `ANDROID_NDK_ROOT` or install an NDK under
+  `$ANDROID_SDK_ROOT/ndk`.

@@ -1,0 +1,57 @@
+# JSRuntime — a mobile JavaScript runtime with Node.js compatibility
+
+JSRuntime is an embeddable JavaScript runtime for Android (and other POSIX hosts)
+that aims for behavioural compatibility with Node.js. The JavaScript engine is
+QuickJS; the runtime core wraps it with an event loop (nextTick, microtasks,
+epoll, timers) and a set of subprojects that implement the Node.js standard
+library on top of it.
+
+## Deliverables
+
+1. **`libruntime.so`** — the runtime shared library. It bundles the runtime core
+   and all module implementations; the JavaScript bootstrap sources are
+   pre-compiled to QuickJS bytecode (`.qbc`) at build time. The library exposes
+   JNI entry points for the host Java layer.
+2. **OkHttp single jar** — the Java-side HTTP client bundle used by the
+   `http`/`https`/`http2` client subprojects (a single jar including all of its
+   dependencies).
+
+## Repository layout
+
+```
+3rdParty/      git submodules: third-party C/C++ sources (never edited in place)
+src/           source of every first-party subproject (one path per subproject)
+  runtime/     runtime core: QuickJS wrapper, event loop, ShadowRealm, JNI
+  threadpool/  general purpose thread pool (size 2) attached to the loop
+  modules/     Node.js modules, each its own subproject
+  napi/        N-API / libuv compatibility layer
+  wasm/        WebAssembly runtime integration
+  global/      Node.js global objects
+  intl/        Intl, TextDecoder, buffer.transcode via ART/Java
+  temporal/    Temporal polyfill bridge
+lib/           build system for every dependency and subproject (lib/<name>)
+build/         build products, standard bin/include/lib layout (git-ignored)
+java/          Java sources: okhttp bundle, JNI-backed crypto/intl helpers
+npm/           npm dependencies prepackaged as bundles into the runtime
+cmake/         shared CMake modules and toolchain files
+docs/          architecture, build, dependency and coding conventions
+tests/         native and JavaScript test suites
+tools/         developer scripts (build, test, dependency sync)
+```
+
+## Building
+
+See [docs/build.md](docs/build.md). The short version for a host build:
+
+```sh
+tools/build.sh host
+tools/test.sh host
+```
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md) — runtime architecture and thread model
+- [docs/build.md](docs/build.md) — build system, presets and outputs
+- [docs/dependencies.md](docs/dependencies.md) — third-party pins and policies
+- [docs/conventions.md](docs/conventions.md) — code and repository hygiene
+- [docs/roadmap.md](docs/roadmap.md) — component status and milestones

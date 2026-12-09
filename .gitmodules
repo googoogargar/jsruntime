@@ -1,0 +1,26 @@
+[submodule "3rdParty/quickjs"]
+	path = 3rdParty/quickjs
+	url = https://github.com/bellard/quickjs.git
+[submodule "3rdParty/sqlite"]
+	path = 3rdParty/sqlite
+	url = https://github.com/sqlite/sqlite.git
+[submodule "3rdParty/llhttp"]
+	path = 3rdParty/llhttp
+	url = https://github.com/nodejs/llhttp.git
+	branch = release
+[submodule "3rdParty/nghttp2"]
+	path = 3rdParty/nghttp2
+	url = https://github.com/nghttp2/nghttp2.git
+[submodule "3rdParty/ada"]
+	path = 3rdParty/ada
+	url = https://github.com/ada-url/ada.git
+[submodule "3rdParty/wasm3"]
+	path = 3rdParty/wasm3
+	url = https://github.com/wasm3/wasm3.git
+[submodule "3rdParty/zstd"]
+	path = 3rdParty/zstd
+	url = https://github.com/facebook/zstd.git
+	branch = release
+[submodule "3rdParty/brotli"]
+	path = 3rdParty/brotli
+	url = https://github.com/google/brotli.git

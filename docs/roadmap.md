@@ -1,0 +1,81 @@
+# Roadmap and status
+
+This file tracks the implementation status of every subproject. It is updated
+at the end of each working round; the source of truth for behaviour is the code
+plus its tests.
+
+Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
+
+## Milestones
+
+1. **Foundation** — monorepo, pinned dependencies, build system for host and
+   Android, event loop core with tests. ✅
+2. **Concurrency and Java bridge** — general thread pool (size 2, self-pipe,
+   per-thread JNIEnv), JNI runtime bootstrap, module system skeleton, ShadowRealm.
+3. **Core modules wave 1** — path, url, querystring, punycode, string_decoder,
+   assert, events, buffer, timers, utils.
+4. **Streams and fs** — stream, stream/iter, web streams, fs with its own
+   8-thread I/O pool.
+5. **Networking** — net, dgram, http/https/http2 server (llhttp/nghttp2) and
+   OkHttp client bridge + single jar.
+6. **Platform services** — crypto/webcrypto/tls via JNI, dns, zlib/zlib-iter,
+   sqlite, zstd/brotli.
+7. **Ecosystem** — napi + uv shim, wasm (wasm3, no JIT), vm, worker threads via
+   ShadowRealm, global, os/process, intl/temporal, degraded stubs.
+8. **Delivery** — full qbc embedding, JNI API finalisation, size/perf tuning,
+   release packaging.
+
+## Components
+
+| Component | Status | Notes |
+| --- | --- | --- |
+| Build system (host + Android) | ✅ | CMake presets, NDK r29, product layout |
+| Third-party submodules | ✅ | 8 deps pinned to latest releases |
+| quickjs integration | ✅ | built without Temporal/Intl data; qjsc pipeline |
+| Event loop (`jsrt/loop.h`) | ✅ | epoll, timers, nextTick, microtasks, self-pipe, rejection tracking |
+| Runtime context + qbc bootstrap | ✅ | `JS_ReadObject` bootstrap, max stack, error reporting |
+| Host test suite | ✅ | event-loop semantics (6 scenarios) |
+| General thread pool (size 2) | ⬜ | next milestone |
+| JNI runtime bootstrap (`JNI_OnLoad`, Java API) | ⬜ | |
+| ShadowRealm | ⬜ | |
+| Module system (CJS/ESM, TS strip, wasm imports) | ⬜ | |
+| `assert` | ⬜ | |
+| async context / async hooks | ⬜ | |
+| `buffer` | ⬜ | |
+| `domain` | ⬜ | |
+| `events` | ⬜ | |
+| `stream`, `stream/iter` | ⬜ | |
+| `path` | ⬜ | |
+| `punycode` | ⬜ | |
+| `querystring` | ⬜ | |
+| `string_decoder` | ⬜ | |
+| `timers` | ⬜ | loop primitives ready |
+| `url` | ⬜ | ada-url |
+| `util` | ⬜ | |
+| `vm` | ⬜ | |
+| web streams | ⬜ | |
+| `console`, `readline`, `tty` | ⬜ | internal behaviour only |
+| `os`, `process` | ⬜ | platform-specific |
+| `child_process` (spawn via Runtime.exec) | ⬜ | |
+| `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
+| `dns` | ⬜ | |
+| `fs` + 8-thread I/O pool | ⬜ | |
+| `net`, `dgram` | ⬜ | |
+| `http`, `https`, `http2` | ⬜ | |
+| `sqlite` | ⬜ | local amalgamation |
+| `zlib`, `zlib/iter` | ⬜ | |
+| N-API + uv shim | ⬜ | |
+| `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
+| worker threads (pseudo, ShadowRealm) | ⬜ | |
+| `global` | ⬜ | |
+| `intl` (JNI) | ⬜ | |
+| `temporal` (polyfill) | ⬜ | |
+| Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
+| OkHttp single jar | ⬜ | |
+| npm bundles (minimatch, acorn, temporal) | ⬜ | |
+
+## Round log
+
+| Round | Outcome |
+| --- | --- |
+| 1 | Monorepo, 8 pinned submodules, host/Android build system, event loop with tests, qbc bootstrap pipeline, architecture docs. |
