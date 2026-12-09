@@ -15,9 +15,81 @@ function noop() {}
 /* ReadableStream                                                            */
 /* ------------------------------------------------------------------------- */
 
+class ReadableStreamBYOBRequest {
+  constructor(controller, view) {
+    this._controller = controller;
+    this._view = view;
+  }
+
+  get view() {
+    return this._view;
+  }
+
+  respond(bytesWritten) {
+    this._controller._respondByob(this, Number(bytesWritten) | 0);
+  }
+}
+
 class ReadableStreamDefaultController {
   constructor(stream) {
     this._stream = stream;
+    this._bytes = stream._source.type === "bytes";
+    this._byobRequest = null;
+    this._pendingByob = null;
+  }
+
+  get byobRequest() {
+    return this._byobRequest;
+  }
+
+  _readInto(view) {
+    const stream = this._stream;
+    if (stream._state === "errored") {
+      return Promise.reject(stream._storedError);
+    }
+    if (stream._queue.length > 0) {
+      const chunk = stream._queue.shift();
+      stream._queueSize--;
+      const bytes = chunk instanceof Uint8Array ? chunk : Buffer.from(chunk);
+      const count = Math.min(bytes.length, view.byteLength);
+      view.set(bytes.subarray(0, count));
+      if (count < bytes.length) {
+        stream._queue.unshift(bytes.subarray(count));
+      }
+      stream._callPullIfNeeded();
+      return Promise.resolve({
+        value: new Uint8Array(view.buffer, view.byteOffset, count),
+        done: false,
+      });
+    }
+    if (stream._state === "closed") {
+      return Promise.resolve({
+        value: new Uint8Array(view.buffer, view.byteOffset, 0),
+        done: true,
+      });
+    }
+    const controller = this;
+    const promise = new Promise(function (resolve, reject) {
+      controller._pendingByob = { view: view, resolve: resolve, reject: reject };
+      controller._byobRequest = new ReadableStreamBYOBRequest(controller, view);
+    });
+    stream._callPullIfNeeded();
+    return promise;
+  }
+
+  _respondByob(request, bytesWritten) {
+    if (this._pendingByob === null || this._byobRequest !== request) {
+      throw new TypeError("The BYOB request is no longer active");
+    }
+    const pending = this._pendingByob;
+    const view = pending.view;
+    const count = Math.min(Math.max(bytesWritten, 0), view.byteLength);
+    this._pendingByob = null;
+    this._byobRequest = null;
+    pending.resolve({
+      value: new Uint8Array(view.buffer, view.byteOffset, count),
+      done: false,
+    });
   }
 
   get desiredSize() {
@@ -132,6 +204,11 @@ class ReadableStreamBYOBReader {
     }
     if (!(view instanceof Uint8Array) || view.byteLength === 0) {
       throw new TypeError("BYOB reads require a non-empty Uint8Array");
+    }
+    const byteController = this._stream._controller;
+    if (byteController !== null && byteController._bytes === true &&
+        (this._leftover === null || this._leftover.length === 0)) {
+      return byteController._readInto(view);
     }
     let bytes;
     if (this._leftover !== null && this._leftover.length > 0) {
@@ -832,5 +909,6 @@ for (const name of Object.keys(exported)) {
 }
 
 exported.ReadableStreamBYOBReader = ReadableStreamBYOBReader;
+exported.ReadableStreamBYOBRequest = ReadableStreamBYOBRequest;
 
 module.exports = exported;
