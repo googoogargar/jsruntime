@@ -177,3 +177,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 78 | HTTP client response trailers: OkHttp response.trailers() is marshalled through JNI into ClientResponse.trailers/rawTrailers; JVM test reads a chunked response trailer. |
 | 79 | HTTP server response trailers: ServerResponse.addTrailers emits trailer headers after the final chunk; raw test verifies the chunked trailer bytes. |
 | 80 | crypto random utilities: randomFill/randomFillSync, randomInt (sync/callback), randomUUID and generateKey/generateKeySync (AES/HMAC KeyObject); JVM test covers each API. |
+| 81 | crypto HKDF: hkdfSync/hkdf implemented over HMAC extract/expand and validated against the RFC 5869 SHA-256 test vector (sync and callback). |

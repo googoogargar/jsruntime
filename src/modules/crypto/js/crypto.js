@@ -258,6 +258,72 @@ function pbkdf2(password, salt, iterations, keylen, digest, callback) {
     );
 }
 
+const HASH_LENGTHS = {
+  MD5: 16,
+  "SHA-1": 20,
+  "SHA-224": 28,
+  "SHA-256": 32,
+  "SHA-384": 48,
+  "SHA-512": 64,
+};
+
+function hmacForDigest(digest, key, data) {
+  return Buffer.from(native.hmac("Hmac" + digest.replace("-", ""), key, data));
+}
+
+function hkdfSync(digest, ikm, salt, info, keylen) {
+  const entry = normalizeDigest(digest);
+  const hashLength = HASH_LENGTHS[entry.java];
+  if (hashLength === undefined) {
+    const error = new TypeError("Unsupported HKDF digest");
+    error.code = "ERR_CRYPTO_INVALID_DIGEST";
+    throw error;
+  }
+  const inputKey = toBuffer(ikm);
+  const saltBytes = salt === undefined || salt === null
+    ? Buffer.alloc(hashLength, 0)
+    : toBuffer(salt);
+  const infoBytes = info === undefined || info === null
+    ? Buffer.alloc(0)
+    : toBuffer(info);
+  const length = Number(keylen);
+  if (!Number.isInteger(length) || length < 0 || length > 255 * hashLength) {
+    const error = new RangeError('The value of "keylen" is out of range');
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  const prk = hmacForDigest(entry.java, saltBytes, inputKey);
+  let output = Buffer.alloc(0);
+  let previous = Buffer.alloc(0);
+  for (let counter = 1; output.length < length; counter++) {
+    previous = hmacForDigest(
+      entry.java,
+      prk,
+      Buffer.concat([previous, infoBytes, Buffer.from([counter])])
+    );
+    output = Buffer.concat([output, previous]);
+  }
+  return output.subarray(0, length);
+}
+
+function hkdf(digest, ikm, salt, info, keylen, callback) {
+  if (typeof callback !== "function") {
+    const error = new TypeError('The "callback" argument must be a function');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  process.nextTick(function () {
+    let result;
+    try {
+      result = hkdfSync(digest, ikm, salt, info, keylen);
+    } catch (failure) {
+      callback(failure);
+      return;
+    }
+    callback(null, result);
+  });
+}
+
 function randomFill(buffer, offset, size, callback) {
   if (typeof offset === "function") {
     callback = offset;
@@ -609,6 +675,8 @@ module.exports = {
   randomUUID: randomUUID,
   generateKeySync: generateKeySync,
   generateKey: generateKey,
+  hkdfSync: hkdfSync,
+  hkdf: hkdf,
   pbkdf2: pbkdf2,
   pbkdf2Sync: pbkdf2Sync,
   timingSafeEqual: timingSafeEqual,

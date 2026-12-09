@@ -125,6 +125,7 @@ static const char *const main_source =
     "        });\n"
     "        return;\n"
     "      }\n"
+
     "      if (request.url === '/trailers') {\n"
     "        response.writeHead(200, { 'Trailer': 'X-Checksum' });\n"
     "        response.write('part');\n"
@@ -168,6 +169,7 @@ static const char *const main_source =
     "      socket.on('error', reject);\n"
     "    });\n"
     "    check('server response trailers', trailerRaw.indexOf('X-Checksum: abc') !== -1 && trailerRaw.indexOf('part') !== -1);\n"
+
     "\n"
     "    const firstKeepAlive = await rawRequest(address.port, 'GET / HTTP/1.1\\r\\nHost: test\\r\\nConnection: keep-alive\\r\\n\\r\\n', 1, { keepOpen: true });\n"
     "    const second = await new Promise((resolve, reject) => {\n"

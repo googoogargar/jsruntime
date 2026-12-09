@@ -38,6 +38,10 @@ typedef struct {
   header_entry_t *headers;
   size_t header_count;
   size_t header_cap;
+  header_entry_t *trailers;
+  size_t trailer_count;
+  size_t trailer_cap;
+  bool in_trailers;
   char *field;
   size_t field_len;
   size_t field_cap;
@@ -119,22 +123,25 @@ static int append_unsigned(unsigned char **buffer, size_t *length,
   return 0;
 }
 
-static int commit_header(parser_t *parser) {
+static int commit_header(parser_t *parser, bool trailing) {
   if (parser->field == NULL && parser->value == NULL) {
     return 0;
   }
   const char *name = parser->field != NULL ? parser->field : "";
   const char *value = parser->value != NULL ? parser->value : "";
-  if (parser->header_count == parser->header_cap) {
-    size_t cap = parser->header_cap != 0 ? parser->header_cap * 2 : 8;
-    header_entry_t *grown = realloc(parser->headers, cap * sizeof(*grown));
+  header_entry_t **entries = trailing ? &parser->trailers : &parser->headers;
+  size_t *count = trailing ? &parser->trailer_count : &parser->header_count;
+  size_t *capacity = trailing ? &parser->trailer_cap : &parser->header_cap;
+  if (*count == *capacity) {
+    size_t cap = *capacity != 0 ? *capacity * 2 : 8;
+    header_entry_t *grown = realloc(*entries, cap * sizeof(*grown));
     if (grown == NULL) {
       return -1;
     }
-    parser->headers = grown;
-    parser->header_cap = cap;
+    *entries = grown;
+    *capacity = cap;
   }
-  header_entry_t *entry = &parser->headers[parser->header_count++];
+  header_entry_t *entry = &(*entries)[(*count)++];
   entry->name = strdup(name);
   entry->name_len = strlen(name);
   entry->value = strdup(value);
@@ -142,7 +149,7 @@ static int commit_header(parser_t *parser) {
   if (entry->name == NULL || entry->value == NULL) {
     free(entry->name);
     free(entry->value);
-    parser->header_count--;
+    (*count)--;
     return -1;
   }
   parser->field_len = 0;
@@ -166,7 +173,8 @@ static int on_header_field(llhttp_t *llhttp, const char *at, size_t length) {
   parser_t *parser = llhttp->data;
   /* A new field starts: commit the previous pair if it had a value. */
   if (parser->field_len > 0 && parser->value_len > 0) {
-    if (commit_header(parser) != 0) {
+    if (commit_header(parser,
+                      parser->in_trailers || (llhttp->flags & F_TRAILING) != 0) != 0) {
       return -1;
     }
   }
@@ -182,9 +190,11 @@ static int on_header_value(llhttp_t *llhttp, const char *at, size_t length) {
 
 static int on_headers_complete(llhttp_t *llhttp) {
   parser_t *parser = llhttp->data;
-  if (commit_header(parser) != 0) {
+  if (commit_header(parser,
+                    parser->in_trailers || (llhttp->flags & F_TRAILING) != 0) != 0) {
     return -1;
   }
+  parser->in_trailers = true;
   parser->http_major = llhttp->http_major;
   parser->http_minor = llhttp->http_minor;
   parser->method = (int)llhttp->method;
@@ -216,6 +226,11 @@ static void reset_state(parser_t *parser) {
     free(parser->headers[i].value);
   }
   parser->header_count = 0;
+  for (size_t i = 0; i < parser->trailer_count; i++) {
+    free(parser->trailers[i].name);
+    free(parser->trailers[i].value);
+  }
+  parser->trailer_count = 0;
   parser->field_len = 0;
   parser->value_len = 0;
   if (parser->field != NULL) {
@@ -227,6 +242,7 @@ static void reset_state(parser_t *parser) {
   parser->body_len = 0;
   parser->complete = false;
   parser->failed = false;
+  parser->in_trailers = false;
 }
 
 static JSValue build_request(JSContext *ctx, parser_t *parser, size_t consumed) {
@@ -253,6 +269,16 @@ static JSValue build_request(JSContext *ctx, parser_t *parser, size_t consumed) 
     JS_SetPropertyUint32(ctx, headers, (uint32_t)i, pair);
   }
   JS_SetPropertyStr(ctx, result, "headers", headers);
+  JSValue trailers = JS_NewArray(ctx);
+  for (size_t i = 0; i < parser->trailer_count; i++) {
+    JSValue pair = JS_NewArray(ctx);
+    JS_SetPropertyUint32(ctx, pair, 0,
+                         JS_NewString(ctx, parser->trailers[i].name));
+    JS_SetPropertyUint32(ctx, pair, 1,
+                         JS_NewString(ctx, parser->trailers[i].value));
+    JS_SetPropertyUint32(ctx, trailers, (uint32_t)i, pair);
+  }
+  JS_SetPropertyStr(ctx, result, "trailers", trailers);
   JS_SetPropertyStr(ctx, result, "body",
                     JS_NewArrayBufferCopy(ctx, parser->body,
                                           parser->body_len));

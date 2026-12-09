@@ -92,6 +92,20 @@ class IncomingMessage extends Readable {
         this.headers[key] = this.headers[key] + ", " + value;
       }
     }
+    this.trailers = {};
+    this.rawTrailers = [];
+    const trailerPairs = request.trailers || [];
+    for (let i = 0; i < trailerPairs.length; i++) {
+      const name = trailerPairs[i][0];
+      const value = trailerPairs[i][1];
+      this.rawTrailers.push(name, value);
+      const key = name.toLowerCase();
+      if (this.trailers[key] === undefined) {
+        this.trailers[key] = value;
+      } else {
+        this.trailers[key] = this.trailers[key] + ", " + value;
+      }
+    }
     this.keepAlive = request.keepAlive === true;
     this.body = request.body;
   }
