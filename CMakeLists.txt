@@ -86,7 +86,11 @@ set(JSRT_BUILTIN_MODULES
     crypto|crypto
     webcrypto|webcrypto
     https|https
-    worker_threads|worker_threads)
+    worker_threads|worker_threads
+    diagnostic_channel|diagnostic_channel
+    inspector|inspector
+    perf_hooks|perf_hooks
+    v8|v8)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

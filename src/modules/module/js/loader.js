@@ -339,6 +339,9 @@
   defineLazyGlobal("crypto", "node:webcrypto", function (exports) {
     return exports.webcrypto;
   });
+  defineLazyGlobal("performance", "node:perf_hooks", function (exports) {
+    return exports.performance;
+  });
   const timerGlobals = [
     "setTimeout",
     "clearTimeout",

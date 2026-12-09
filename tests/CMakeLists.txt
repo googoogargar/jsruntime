@@ -322,3 +322,14 @@ jsrt_c_options(jsrt_test_worker_threads)
 
 add_test(NAME modules.worker_threads COMMAND jsrt_test_worker_threads)
 set_tests_properties(modules.worker_threads PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_stubs stubs/test_stubs.c)
+target_include_directories(jsrt_test_stubs PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_stubs PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_stubs)
+
+add_test(NAME modules.stubs COMMAND jsrt_test_stubs)
+set_tests_properties(modules.stubs PROPERTIES TIMEOUT 60)

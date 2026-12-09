@@ -21,7 +21,9 @@ set(_classes "${CMAKE_CURRENT_BINARY_DIR}/classes")
 
 # HttpBridge compiles against the bundled OkHttp jar (delivered separately).
 set(_javac_classpath "")
-if(DEFINED JSRT_OKHTTP_JAR AND EXISTS "${JSRT_OKHTTP_JAR}")
+if(DEFINED JSRT_OKHTTP_JAR)
+  # The jar is produced by the okhttp target during the build; it must not
+  # exist yet at configure time, so do not test for it here.
   set(_javac_classpath "-cp" "${JSRT_OKHTTP_JAR}")
 endif()
 
