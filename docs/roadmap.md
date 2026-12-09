@@ -86,7 +86,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ✅ | global alias, Event/EventTarget, AbortController/AbortSignal (abort/timeout/any/throwIfAborted), Blob/File, atob/btoa, structuredClone (objects/arrays/Map/Set/Date/typed arrays/cycles); URL/URLSearchParams and all of these are lazy globals |
+| `global` | ✅ | global/globalThis aliases, atob/btoa, structuredClone (cycles, Maps/Sets/Dates/RegExps/typed arrays and **ArrayBuffer transfer lists with detach**), Event/EventTarget/AbortController, Blob/File/FormData basics, URL/URLSearchParams wiring and Node-style globals |
 | `intl` (JNI) | ⬜ | |
 | `temporal` (polyfill) | ⬜ | |
 | Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
@@ -182,3 +182,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 83 | Web Streams BYOB reader: getReader({mode:'byob'}) with Uint8Array views and leftover buffering when a view is smaller than the queued chunk; test reads a 4-byte chunk through 2+2 views. |
 | 84 | Readable flowing-mode fix: after draining buffered chunks the stream now issues another _read instead of stalling, so data-listener consumers reach end; regression test uses a FileHandle read stream with data events. |
 | 85 | node:module builtin: builtinModules/isBuiltin/createRequire (file:// URLs, resolve, builtin + filesystem targets)/Module/syncBuiltinESMExports, registered from the module subproject; tests cover builtin identity and createRequire relative loading. |
+| 86 | structuredClone transfer lists: ArrayBuffers in options.transfer are snapshotted, shared through cloning (views keep offsets) and detached afterwards; tests cover buffer and typed-array-view transfers. |

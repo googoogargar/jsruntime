@@ -236,7 +236,7 @@ function btoa(data) {
   return Buffer.from(String(data), "latin1").toString("base64");
 }
 
-function cloneValue(value, seen) {
+function cloneValue(value, seen, transferred) {
   if (value === null || typeof value !== "object") {
     return value;
   }
@@ -250,9 +250,16 @@ function cloneValue(value, seen) {
     return new RegExp(value.source, value.flags);
   }
   if (value instanceof ArrayBuffer) {
+    if (transferred !== undefined && transferred.has(value)) {
+      return transferred.get(value);
+    }
     return value.slice(0);
   }
   if (ArrayBuffer.isView(value)) {
+    if (transferred !== undefined && transferred.has(value.buffer)) {
+      return new value.constructor(transferred.get(value.buffer), value.byteOffset,
+                                   value.length);
+    }
     const buffer = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
     if (value instanceof DataView) {
       return new DataView(buffer);
@@ -263,7 +270,7 @@ function cloneValue(value, seen) {
     const out = [];
     seen.set(value, out);
     for (let i = 0; i < value.length; i++) {
-      out.push(cloneValue(value[i], seen));
+      out.push(cloneValue(value[i], seen, transferred));
     }
     return out;
   }
@@ -271,7 +278,8 @@ function cloneValue(value, seen) {
     const out = new Map();
     seen.set(value, out);
     value.forEach(function (entryValue, key) {
-      out.set(cloneValue(key, seen), cloneValue(entryValue, seen));
+      out.set(cloneValue(key, seen, transferred),
+              cloneValue(entryValue, seen, transferred));
     });
     return out;
   }
@@ -279,7 +287,7 @@ function cloneValue(value, seen) {
     const out = new Set();
     seen.set(value, out);
     value.forEach(function (entry) {
-      out.add(cloneValue(entry, seen));
+      out.add(cloneValue(entry, seen, transferred));
     });
     return out;
   }
@@ -287,16 +295,49 @@ function cloneValue(value, seen) {
   seen.set(value, out);
   const keys = Object.keys(value);
   for (let i = 0; i < keys.length; i++) {
-    out[keys[i]] = cloneValue(value[keys[i]], seen);
+    out[keys[i]] = cloneValue(value[keys[i]], seen, transferred);
   }
   return out;
 }
 
 function structuredClone(value, options) {
-  if (options !== undefined && options.transfer !== undefined) {
-    throw new Error("structuredClone transfer lists are not supported");
+  const transferred = new Map();
+  if (options !== undefined && options !== null && options.transfer !== undefined) {
+    if (!Array.isArray(options.transfer)) {
+      const error = new TypeError('The "transfer" option must be an array');
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
+    for (const entry of options.transfer) {
+      if (!(entry instanceof ArrayBuffer)) {
+        const error = new Error("Transfer list entries must be ArrayBuffers");
+        error.name = "DataCloneError";
+        throw error;
+      }
+      if (transferred.has(entry)) {
+        continue;
+      }
+      if (typeof entry.transfer !== "function") {
+        const error = new Error("ArrayBuffer transfer is not supported");
+        error.name = "DataCloneError";
+        throw error;
+      }
+      /* Snapshot the bytes first so views keep their offsets; detach after
+       * cloning (transfer() on the original). */
+      transferred.set(entry, entry.slice(0));
+    }
   }
-  return cloneValue(value, new Map());
+  const cloned = cloneValue(value, new Map(), transferred);
+  for (const entry of Array.from(transferred.keys())) {
+    if (typeof entry.transfer === "function") {
+      try {
+        entry.transfer();
+      } catch (ignored) {
+        /* already detached */
+      }
+    }
+  }
+  return cloned;
 }
 
 const exported = {
