@@ -621,6 +621,29 @@ function generateKeyPairSync(type, options) {
   return native.generateKeyPair(bits);
 }
 
+function generateKeyPair(type, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  options = options || {};
+  if (typeof callback !== "function") {
+    const error = new TypeError('The "callback" argument must be a function');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  process.nextTick(function () {
+    let pair;
+    try {
+      pair = generateKeyPairSync(type, options);
+    } catch (failure) {
+      callback(failure);
+      return;
+    }
+    callback(null, pair.publicKey, pair.privateKey);
+  });
+}
+
 function sign(algorithm, data, key) {
   return Buffer.from(native.sign(String(algorithm), toBuffer(data), keyPem(key)));
 }
@@ -690,6 +713,7 @@ module.exports = {
   jwkImport: jwkImport,
   createCipheriv: createCipheriv,
   createDecipheriv: createDecipheriv,
+  generateKeyPair: generateKeyPair,
   generateKeyPairSync: generateKeyPairSync,
   sign: sign,
   verify: verify,

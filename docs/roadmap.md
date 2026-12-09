@@ -211,3 +211,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 112 | Buffer constants and copyBytesFrom: Buffer.constants (MAX_LENGTH/MAX_STRING_LENGTH) and Buffer.copyBytesFrom(view, offset, length); tests cover constants and a copied view slice. |
 | 113 | tty.WriteStream helpers: getWindowSize/getColorDepth/hasColors with Android non-TTY semantics; test covers window size and color capability. |
 | 114 | assert.partialDeepStrictEqual: recursive subset comparison for objects/arrays/Maps/Sets/Date/RegExp/Error with operator-tagged AssertionError; tests cover success and mismatch. |
+| 115 | crypto.generateKeyPair (async): callback form over the RSA/EC generators returning public/private keys; JVM test signs/verifies with the generated pair. |
