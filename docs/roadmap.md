@@ -60,7 +60,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
 | `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
 | `url` | ✅ | WHATWG URL/URLSearchParams (ADA), URL.canParse/parse statics, urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode and legacy **url.parse/format/resolve/resolveObject** |
-| `util` | 🚧 | format/formatWithOptions/inspect, inherits, promisify/callbackify, isDeepStrictEqual, types, deprecate/debuglog, TextDecoder/TextEncoder getters, parseArgs and **parseEnv**. Exotic util helpers remain |
+| `util` | 🚧 | format/formatWithOptions/inspect, inherits, promisify/callbackify, isDeepStrictEqual, types, deprecate/debuglog, TextDecoder/TextEncoder getters, parseArgs/parseEnv and **getSystemErrorName/getSystemErrorMessage/getSystemErrorMap**. Exotic util helpers remain |
 | `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
@@ -205,3 +205,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 106 | process.cpuUsage/resourceUsage: getrusage-backed user/system CPU usage (with delta form) and full resource usage fields; tests cover both APIs. |
 | 107 | zlib.crc32: native crc32 over Buffer/string/ArrayBuffer with an optional previous value; test checks the CRC of "hello". |
 | 108 | sqlite metadata APIs: StatementSync.columns()/expandedSQL and DatabaseSync.location()/isTransaction (sqlite3 column metadata + autocommit state); tests cover columns, expanded SQL and transaction state. |
+| 109 | util system error helpers: getSystemErrorName/getSystemErrorMessage/getSystemErrorMap backed by the os errno table and message map; tests cover ENOENT. |

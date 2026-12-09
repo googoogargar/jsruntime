@@ -57,7 +57,11 @@ static const char *const main_source =
     "check('parseArgs tokens', tokenized.tokens.length === 2 && tokenized.tokens[0].kind === 'option' && tokenized.tokens[1].kind === 'positional');\n"
     "const envLines = ['# comment', 'FOO=bar', 'export PLAIN=simple', 'INLINE=value # comment'];\n"
     "const parsedEnv = util.parseEnv(envLines.join(String.fromCharCode(10)));\n"
-    "check('parseEnv', parsedEnv.FOO === 'bar' && parsedEnv.PLAIN === 'simple' && parsedEnv.INLINE === 'value');\n";
+    "check('parseEnv', parsedEnv.FOO === 'bar' && parsedEnv.PLAIN === 'simple' && parsedEnv.INLINE === 'value');\n"
+    "check('getSystemErrorName', util.getSystemErrorName(2) === 'ENOENT');\n"
+    "check('getSystemErrorMessage', util.getSystemErrorMessage(2).indexOf('no such file') !== -1);\n"
+    "const systemErrorMap = util.getSystemErrorMap();\n"
+    "check('getSystemErrorMap', systemErrorMap.get(2)[0] === 'ENOENT');\n";
 
 int main(void) {
   jsrt_context_t *context = jsrt_context_new();

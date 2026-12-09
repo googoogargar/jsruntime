@@ -654,6 +654,111 @@ function parseEnv(content) {
   return values;
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* System error helpers                                                      */
+/* ------------------------------------------------------------------------- */
+
+const SYSTEM_ERROR_MESSAGES = {
+  E2BIG: "argument list too long",
+  EACCES: "permission denied",
+  EADDRINUSE: "address already in use",
+  EADDRNOTAVAIL: "address not available",
+  EAFNOSUPPORT: "address family not supported",
+  EAGAIN: "resource temporarily unavailable",
+  EBADF: "bad file descriptor",
+  EBUSY: "resource busy or locked",
+  ECANCELED: "operation canceled",
+  ECHILD: "no child processes",
+  ECONNABORTED: "software caused connection abort",
+  ECONNREFUSED: "connection refused",
+  ECONNRESET: "connection reset by peer",
+  EDEADLK: "resource deadlock avoided",
+  EDESTADDRREQ: "destination address required",
+  EDOM: "domain error",
+  EEXIST: "file already exists",
+  EFAULT: "bad address",
+  EFBIG: "file too large",
+  EHOSTUNREACH: "host is unreachable",
+  EINTR: "interrupted system call",
+  EINVAL: "invalid argument",
+  EIO: "i/o error",
+  EISDIR: "illegal operation on a directory",
+  ELOOP: "too many symbolic links encountered",
+  EMFILE: "too many open files",
+  EMLINK: "too many links",
+  EMSGSIZE: "message too long",
+  ENAMETOOLONG: "name too long",
+  ENETDOWN: "network is down",
+  ENETUNREACH: "network is unreachable",
+  ENFILE: "too many open files in system",
+  ENOBUFS: "no buffer space available",
+  ENODEV: "no such device",
+  ENOENT: "no such file or directory",
+  ENOEXEC: "exec format error",
+  ENOLCK: "no locks available",
+  ENOMEM: "not enough memory",
+  ENOSPC: "no space left on device",
+  ENOSYS: "function not implemented",
+  ENOTDIR: "not a directory",
+  ENOTEMPTY: "directory not empty",
+  ENOTSUP: "operation not supported",
+  ENOTTY: "inappropriate ioctl for device",
+  ENXIO: "no such device or address",
+  EOPNOTSUPP: "operation not supported",
+  EOVERFLOW: "value too large for defined data type",
+  EPERM: "operation not permitted",
+  EPIPE: "broken pipe",
+  EPROTO: "protocol error",
+  EPROTONOSUPPORT: "protocol not supported",
+  EPROTOTYPE: "protocol wrong type for socket",
+  ERANGE: "result too large",
+  EROFS: "read-only file system",
+  ESPIPE: "invalid seek",
+  ESRCH: "no such process",
+  ETIMEDOUT: "connection timed out",
+  ETXTBSY: "text file is busy",
+  EXDEV: "cross-device link not permitted",
+};
+
+function errnoLookup(errno) {
+  const value = Number(errno);
+  if (!Number.isInteger(value)) {
+    const error = new TypeError('The "errno" argument must be an integer');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  const names = require("node:os").constants.errno;
+  for (const name of Object.keys(names)) {
+    if (names[name] === value) {
+      return name;
+    }
+  }
+  return null;
+}
+
+function getSystemErrorName(errno) {
+  const name = errnoLookup(errno);
+  return name === null ? "Unknown system error" : name;
+}
+
+function getSystemErrorMessage(errno) {
+  const name = errnoLookup(errno);
+  if (name === null) {
+    return "Unknown system error";
+  }
+  return SYSTEM_ERROR_MESSAGES[name] || name;
+}
+
+function getSystemErrorMap() {
+  const map = new Map();
+  const names = require("node:os").constants.errno;
+  for (const name of Object.keys(names)) {
+    map.set(names[name], [name, SYSTEM_ERROR_MESSAGES[name] || name]);
+  }
+  return map;
+}
+
 module.exports = {
   format: format,
   formatWithOptions: formatWithOptions,
@@ -667,6 +772,9 @@ module.exports = {
   debuglog: debuglog,
   parseArgs: parseArgs,
   parseEnv: parseEnv,
+  getSystemErrorName: getSystemErrorName,
+  getSystemErrorMessage: getSystemErrorMessage,
+  getSystemErrorMap: getSystemErrorMap,
 };
 
 /* TextDecoder/TextEncoder live in the intl subproject (JNI-backed); the
