@@ -172,7 +172,8 @@ build directory.
 
 ## Release size
 
-Android builds strip debug symbols from `libjsruntime.so` at build time
+Android builds compile the RelWithDebInfo preset with `-Os` (size-first
+optimisation) and strip debug symbols from `libjsruntime.so` at build time
 (`JSRT_STRIP_PRODUCTS`, default ON) using the NDK's `llvm-strip
 --strip-unneeded`; JNI exports and dynamic symbols are preserved. Host builds
 keep their symbols for debugging and tests. The release workflow refuses to

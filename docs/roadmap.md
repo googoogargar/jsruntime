@@ -163,3 +163,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 64 | CommonJS package.json `imports` maps: `#` specifiers with conditional targets, wildcard patterns and ERR_PACKAGE_IMPORT_NOT_DEFINED; tests cover direct and wildcard imports. |
 | 65 | ESM bare package imports: scanner resolves bare specifiers through the CJS resolver, records per-parent aliases and normalizes module names with QuickJS's allocator; tests import a CJS package from ESM. |
 | 66 | import.meta additions: dirname and resolve() (file:// URL) backed by the runtime resolver; tests check both fields from an ESM module. |
+| 67 | Size optimisation: Android RelWithDebInfo builds use -Os before symbol stripping; arm64 drops from 6.29 MB to 5.59 MB and x86_64 from 6.67 MB to 5.69 MB. |
