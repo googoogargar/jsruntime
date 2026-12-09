@@ -148,6 +148,37 @@ function(jsrt_precompile_depends target)
   endif()
 endfunction()
 
+# jsrt_builtin_module(<name>)
+#
+# Configure a standard builtin Node module subproject:
+#   src/modules/<name>/module.h        jsrt_<name>_install() declaration
+#   src/modules/<name>/src/<name>.c    install glue (native setup + register)
+#   src/modules/<name>/js/<name>.js    CommonJS source, precompiled to bytecode
+# Products: build/<name>/lib/libjsrt_<name>.a
+function(jsrt_builtin_module name)
+  jsrt_component(${name})
+  set(_module_src "${RUNTIME_ROOT_DIR}/src/modules/${name}")
+  jsrt_fail_if_missing("${_module_src}/js/${name}.js"
+    "Builtin module sources for '${name}' are missing")
+  jsrt_precompile_cjs_js(${name}_QBC_C jsrt_${name}_qbc
+    "${_module_src}/js/${name}.js")
+  add_library(jsrt_${name} STATIC
+    "${_module_src}/src/${name}.c"
+    ${${name}_QBC_C})
+  set_target_properties(jsrt_${name} PROPERTIES OUTPUT_NAME jsrt_${name})
+  target_include_directories(jsrt_${name} PUBLIC
+    "$<BUILD_INTERFACE:${_module_src}>"
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/modules>"
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/modules/module>"
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime>"
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/internal>"
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/include>")
+  target_link_libraries(jsrt_${name} PUBLIC jsrt::module)
+  jsrt_c_options(jsrt_${name})
+  jsrt_precompile_depends(jsrt_${name})
+  add_library(jsrt::${name} ALIAS jsrt_${name})
+endfunction()
+
 # jsrt_stage_headers(<target> [DEST <subdir>] HEADERS <header>...)
 #
 # Copy public headers of a component into build/<name>/include after the target

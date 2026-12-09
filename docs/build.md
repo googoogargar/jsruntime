@@ -138,13 +138,14 @@ cmake --preset android-arm64 \
    `jsrt_<name>_install()` hooks.
 4. Add tests under `tests/<area>/` and link the component.
 
-A builtin module subproject has this shape:
+A builtin module subproject has this shape and is created by the
+`jsrt_builtin_module(<name>)` helper:
 
 ```
 src/modules/<name>/module.h            install hook declaration
 src/modules/<name>/src/<name>.c        jsrt_builtin_module_register(...)
 src/modules/<name>/js/<name>.js        CommonJS source (precompiled)
-lib/<name>/CMakeLists.txt              jsrt_precompile_cjs_js + static lib
+lib/<name>/CMakeLists.txt              jsrt_builtin_module(<name>)
 ```
 
 Third-party build systems also live in `lib/<name>/` and may not modify sources

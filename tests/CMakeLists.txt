@@ -125,3 +125,24 @@ jsrt_c_options(jsrt_test_process)
 
 add_test(NAME modules.process COMMAND jsrt_test_process)
 set_tests_properties(modules.process PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_buffer buffer/test_buffer.c)
+target_include_directories(jsrt_test_buffer PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal")
+target_link_libraries(jsrt_test_buffer PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_buffer)
+
+add_test(NAME modules.buffer COMMAND jsrt_test_buffer)
+set_tests_properties(modules.buffer PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_assert assert/test_assert.c)
+target_include_directories(jsrt_test_assert PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_assert PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_assert)
+
+add_test(NAME modules.assert COMMAND jsrt_test_assert)
+set_tests_properties(modules.assert PROPERTIES TIMEOUT 60)

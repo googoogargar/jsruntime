@@ -41,12 +41,12 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | JNI/Node-API SDK headers | ✅ | `jni.h` + `jni_md.h` and node-api headers staged in `build/runtime/include` |
 | ShadowRealm | 🚧 | own realm context + intrinsics, `evaluate()` primitives, error propagation, safe realm-context reclamation; `importValue()` + wrapped callables pending module system |
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
-| `assert` | ⬜ | |
+| `assert` | ✅ | AssertionError, ok/equal/notEqual/strict*/deep*/throws/doesNotThrow/rejects/doesNotReject/match/doesNotMatch/fail/ifError, strict mode; deep equality with prototypes, arrays, Map/Set, typed arrays |
 | `events` | 🚧 | EventEmitter core: on/once/off/emit/prepend, meta events, error semantics, listeners/rawListeners, listenerCount, removeAllListeners, eventNames, `events.once`; static `events.on` async iterator pending |
 | `path` | ✅ | POSIX implementation: normalize/join/resolve/relative/dirname/basename/extname/parse/format/isAbsolute/toNamespacedPath, sep/delimiter, `posix` self-reference; verified against Node |
 | builtin module registry | ✅ | generated install hook from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | async context / async hooks | ⬜ | |
-| `buffer` | ⬜ | |
+| `buffer` | ✅ | Uint8Array-based Buffer: from/alloc/concat/compare/copy/fill/slice views/indexOf/toJSON, utf8/ascii/latin1/utf16le/hex/base64/base64url, integer/float read-write, iterators; BigInt accessors and transcode (intl) pending |
 | `domain` | ⬜ | |
 | `events` | ⬜ | |
 | `stream`, `stream/iter` | ⬜ | |
@@ -92,3 +92,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 5 | Module system v1: bytecode CommonJS loader, resolution (relative/node_modules/package.json/index/extension), cache, circular deps, JSON modules, builtin registry, main-module API, 25-assertion test suite; shared qbc precompile CMake helper. |
 | 6 | Builtin module architecture (CJS bytecode wrapper, generated registry) plus `events` and `path` subprojects; behavior cross-checked against Node.js; 43-assertion test suite. |
 | 7 | `timers` (loop ref/unref, Timeout#refresh) and `process` (platform primitives, synchronous stdio, nextTick, exit code through JNI); per-context cleanup hooks; timer keep-alive semantics; tests for timers/process and JNI exit code. |
+| 8 | `buffer` (encodings, views, numeric accessors, iterators) and `assert` (deep equality, throws/rejects); `jsrt_builtin_module` CMake helper; buffer/assert test suites. |

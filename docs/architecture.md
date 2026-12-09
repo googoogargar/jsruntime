@@ -190,7 +190,9 @@ Implemented as its own subproject (`src/modules/module`, `lib/module`):
   `main`, module cache, circular dependencies (partial exports), `module`
   object with `exports`/`filename`/`children`/`loaded`, `require.resolve`,
   `require.cache`, `require.main`, `__filename`/`__dirname`, shebang stripping.
-- Builtin modules are their own subprojects (`src/modules/<name>`, `lib/<name>`).
+- Builtin modules are their own subprojects (`src/modules/<name>`, `lib/<name>`),
+  generated through the `jsrt_builtin_module()` CMake helper (module.h,
+  src/<name>.c, js/<name>.js).
   Their CommonJS sources are precompiled with the wrapper
   (`jsrt_precompile_cjs_js`) and registered by
   `jsrt_builtin_module_register()`. The top-level `JSRT_BUILTIN_MODULES` list
