@@ -780,6 +780,180 @@ Buffer.prototype.writeDoubleBE = function writeDoubleBE(value, offset) {
   return writeNumber(this, value, offset, 8, "setFloat64", true);
 };
 
+function checkByteLength(byteLength) {
+  if (byteLength === undefined) {
+    byteLength = 6;
+  }
+  if (!Number.isInteger(byteLength) || byteLength < 1 || byteLength > 6) {
+    const error = new RangeError("byteLength must be between 1 and 6");
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  return byteLength;
+}
+
+Buffer.prototype.readUIntLE = function readUIntLE(offset, byteLength) {
+  byteLength = checkByteLength(byteLength);
+  offset = checkOffset(this, offset, byteLength, "offset");
+  let value = 0;
+  for (let i = 0; i < byteLength; i++) {
+    value += this[offset + i] * Math.pow(2, 8 * i);
+  }
+  return value;
+};
+
+Buffer.prototype.readUIntBE = function readUIntBE(offset, byteLength) {
+  byteLength = checkByteLength(byteLength);
+  offset = checkOffset(this, offset, byteLength, "offset");
+  let value = 0;
+  for (let i = 0; i < byteLength; i++) {
+    value = value * 256 + this[offset + i];
+  }
+  return value;
+};
+
+Buffer.prototype.readIntLE = function readIntLE(offset, byteLength) {
+  const value = this.readUIntLE(offset, byteLength);
+  const limit = Math.pow(2, 8 * checkByteLength(byteLength) - 1);
+  return value >= limit ? value - limit * 2 : value;
+};
+
+Buffer.prototype.readIntBE = function readIntBE(offset, byteLength) {
+  const value = this.readUIntBE(offset, byteLength);
+  const limit = Math.pow(2, 8 * checkByteLength(byteLength) - 1);
+  return value >= limit ? value - limit * 2 : value;
+};
+
+Buffer.prototype.writeUIntLE = function writeUIntLE(value, offset, byteLength) {
+  byteLength = checkByteLength(byteLength);
+  offset = checkOffset(this, offset, byteLength, "offset");
+  let remaining = Number(value) >>> 0;
+  for (let i = 0; i < byteLength; i++) {
+    this[offset + i] = remaining & 0xff;
+    remaining = Math.floor(remaining / 256);
+  }
+  return offset + byteLength;
+};
+
+Buffer.prototype.writeUIntBE = function writeUIntBE(value, offset, byteLength) {
+  byteLength = checkByteLength(byteLength);
+  offset = checkOffset(this, offset, byteLength, "offset");
+  let remaining = Number(value) >>> 0;
+  for (let i = byteLength - 1; i >= 0; i--) {
+    this[offset + i] = remaining & 0xff;
+    remaining = Math.floor(remaining / 256);
+  }
+  return offset + byteLength;
+};
+
+Buffer.prototype.writeIntLE = function writeIntLE(value, offset, byteLength) {
+  byteLength = checkByteLength(byteLength);
+  const limit = Math.pow(2, 8 * byteLength);
+  let normalized = Number(value);
+  if (normalized < 0) {
+    normalized += limit;
+  }
+  return this.writeUIntLE(normalized, offset, byteLength);
+};
+
+Buffer.prototype.writeIntBE = function writeIntBE(value, offset, byteLength) {
+  byteLength = checkByteLength(byteLength);
+  const limit = Math.pow(2, 8 * byteLength);
+  let normalized = Number(value);
+  if (normalized < 0) {
+    normalized += limit;
+  }
+  return this.writeUIntBE(normalized, offset, byteLength);
+};
+
+function getBigUint64(view, index, littleEndian) {
+  return view.getBigUint64(index, littleEndian);
+}
+
+function getBigInt64(view, index, littleEndian) {
+  return view.getBigInt64(index, littleEndian);
+}
+
+Buffer.prototype.readBigUInt64LE = function readBigUInt64LE(offset) {
+  return readNumber(this, offset, 8, "getBigUint64");
+};
+Buffer.prototype.readBigUInt64BE = function readBigUInt64BE(offset) {
+  return readNumber(this, offset, 8, "getBigUint64", true);
+};
+Buffer.prototype.readBigInt64LE = function readBigInt64LE(offset) {
+  return readNumber(this, offset, 8, "getBigInt64");
+};
+Buffer.prototype.readBigInt64BE = function readBigInt64BE(offset) {
+  return readNumber(this, offset, 8, "getBigInt64", true);
+};
+
+function writeBig(buffer, value, offset, setter, bigEndian) {
+  const index = checkOffset(buffer, offset, 8, "offset");
+  dataView(buffer)[setter](index, BigInt(value), !bigEndian);
+  return index + 8;
+}
+
+Buffer.prototype.writeBigUInt64LE = function writeBigUInt64LE(value, offset) {
+  return writeBig(this, value, offset, "setBigUint64");
+};
+Buffer.prototype.writeBigUInt64BE = function writeBigUInt64BE(value, offset) {
+  return writeBig(this, value, offset, "setBigUint64", true);
+};
+Buffer.prototype.writeBigInt64LE = function writeBigInt64LE(value, offset) {
+  return writeBig(this, value, offset, "setBigInt64");
+};
+Buffer.prototype.writeBigInt64BE = function writeBigInt64BE(value, offset) {
+  return writeBig(this, value, offset, "setBigInt64", true);
+};
+
+Buffer.prototype.swap16 = function swap16() {
+  if (this.length % 2 !== 0) {
+    const error = new RangeError("Buffer size must be a multiple of 16-bits");
+    error.code = "ERR_INVALID_BUFFER_SIZE";
+    throw error;
+  }
+  for (let i = 0; i < this.length; i += 2) {
+    const first = this[i];
+    this[i] = this[i + 1];
+    this[i + 1] = first;
+  }
+  return this;
+};
+
+Buffer.prototype.swap32 = function swap32() {
+  if (this.length % 4 !== 0) {
+    const error = new RangeError("Buffer size must be a multiple of 32-bits");
+    error.code = "ERR_INVALID_BUFFER_SIZE";
+    throw error;
+  }
+  for (let i = 0; i < this.length; i += 4) {
+    const a = this[i];
+    const b = this[i + 1];
+    this[i] = this[i + 3];
+    this[i + 1] = this[i + 2];
+    this[i + 2] = b;
+    this[i + 3] = a;
+  }
+  return this;
+};
+
+Buffer.prototype.swap64 = function swap64() {
+  if (this.length % 8 !== 0) {
+    const error = new RangeError("Buffer size must be a multiple of 64-bits");
+    error.code = "ERR_INVALID_BUFFER_SIZE";
+    throw error;
+  }
+  for (let i = 0; i < this.length; i += 8) {
+    for (let left = 0; left < 4; left++) {
+      const right = 7 - left;
+      const value = this[i + left];
+      this[i + left] = this[i + right];
+      this[i + right] = value;
+    }
+  }
+  return this;
+};
+
 Buffer.prototype.keys = function* keys() {
   for (let i = 0; i < this.length; i++) {
     yield i;

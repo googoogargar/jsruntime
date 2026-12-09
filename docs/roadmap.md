@@ -47,7 +47,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |
-| `buffer` | ✅ | Uint8Array-based Buffer: from/alloc/concat/compare/copy/fill/slice views/indexOf/toJSON, utf8/ascii/latin1/utf16le/hex/base64/base64url, integer/float read-write, iterators; BigInt accessors and transcode (intl) pending |
+| `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/subarray/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE byte lengths, BigInt64/BigUInt64 read/write, swap16/32/64, toJSON, transcode via intl |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
 | `stream` | 🚧 | core: Stream/Readable (flowing+paused, read/push/unshift, setEncoding, async iterator, pipe/unpipe)/Writable (backpressure, drain, cork/uncork, final)/Duplex/Transform/PassThrough, pipeline(), finished(); pending: full Node edge semantics, readline integration, `stream/promises`, consumers, addAbortSignal |
@@ -164,3 +164,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 65 | ESM bare package imports: scanner resolves bare specifiers through the CJS resolver, records per-parent aliases and normalizes module names with QuickJS's allocator; tests import a CJS package from ESM. |
 | 66 | import.meta additions: dirname and resolve() (file:// URL) backed by the runtime resolver; tests check both fields from an ESM module. |
 | 67 | Size optimisation: Android RelWithDebInfo builds use -Os before symbol stripping; arm64 drops from 6.29 MB to 5.59 MB and x86_64 from 6.67 MB to 5.69 MB. |
+| 68 | Buffer completeness: UIntLE/BE and IntLE/BE variable-width accessors, BigInt64/BigUInt64 read/write and swap16/32/64; tests cover endianness, BigInt round trips and in-place swaps. |
