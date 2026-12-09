@@ -360,6 +360,68 @@ function readdir(path, options, callback) {
   settle(native.readdir(toPath(path)), (value) => readdirResult(value, opts), callback);
 }
 
+class Dir {
+  constructor(entries, path) {
+    this.path = path;
+    this._entries = entries;
+    this._index = 0;
+    this._closed = false;
+  }
+
+  readSync() {
+    if (this._closed || this._index >= this._entries.length) {
+      return null;
+    }
+    return this._entries[this._index++];
+  }
+
+  async read() {
+    return this.readSync();
+  }
+
+  closeSync() {
+    this._closed = true;
+  }
+
+  async close() {
+    this.closeSync();
+  }
+
+  [Symbol.asyncIterator]() {
+    const directory = this;
+    return {
+      next: async function () {
+        const entry = directory.readSync();
+        if (entry === null) {
+          return { value: undefined, done: true };
+        }
+        return { value: entry, done: false };
+      },
+      [Symbol.asyncIterator]: function () {
+        return this;
+      },
+    };
+  }
+}
+
+function opendirSync(path, options) {
+  const resolved = toPath(path);
+  const entries = readdirResult(native.readdirSync(resolved), { withFileTypes: true });
+  return new Dir(entries, resolved);
+}
+
+function opendir(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const resolved = toPath(path);
+  settle(native.readdir(resolved),
+         (value) => new Dir(readdirResult(value, { withFileTypes: true }), resolved),
+         callback);
+}
+
 function unlinkSync(path) {
   native.unlinkSync(toPath(path));
 }
@@ -734,6 +796,12 @@ class FileHandle {
     }
   }
 }
+
+promises.opendir = async function opendir(path, options) {
+  const resolved = toPath(path);
+  const entries = await native.readdir(resolved);
+  return new Dir(readdirResult(entries, { withFileTypes: true }), resolved);
+};
 
 promises.open = async function open(path, flags, mode) {
   const resolved = toPath(path);
@@ -1302,6 +1370,9 @@ module.exports = {
   mkdir: mkdir,
   readdirSync: readdirSync,
   readdir: readdir,
+  opendirSync: opendirSync,
+  opendir: opendir,
+  Dir: Dir,
   unlinkSync: unlinkSync,
   unlink: unlink,
   renameSync: renameSync,
