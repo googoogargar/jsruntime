@@ -71,6 +71,17 @@ jobs:
           tools/build.sh android arm64-v8a
           tools/build.sh android x86_64
 
+      - name: Verify stripped runtime sizes
+        run: |
+          for so in build/runtime/arm64-v8a/lib/libjsruntime.so build/runtime/x86_64/lib/libjsruntime.so; do
+            file "${so}"
+            if file "${so}" | grep -q "not stripped"; then
+              echo "error: debug symbols remain in ${so}" >&2
+              exit 1
+            fi
+            stat -c '%n %s bytes' "${so}"
+          done
+
       - name: Resolve version
         id: version
         run: |

@@ -8,10 +8,12 @@ library on top of it.
 
 ## Deliverables
 
-1. **`libruntime.so`** — the runtime shared library. It bundles the runtime core
-   and all module implementations; the JavaScript bootstrap sources are
+1. **`libjsruntime.so`** — the runtime shared library. It bundles the runtime
+   core and all module implementations; the JavaScript bootstrap sources are
    pre-compiled to QuickJS bytecode (`.qbc`) at build time. The library exposes
-   JNI entry points for the host Java layer.
+   JNI entry points for the host Java layer. Android release builds are stripped
+   of debug symbols (`llvm-strip --strip-unneeded`), keeping the shipped size
+   minimal (~2.5 MB per ABI) while preserving JNI exports.
 2. **OkHttp single jar** — the Java-side HTTP client bundle used by the
    `http`/`https`/`http2` client subprojects (a single jar including all of its
    dependencies).

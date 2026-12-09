@@ -124,3 +124,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 27 | First public releases (20261209-001/002) with verified Android arm64-v8a/x86_64 runtimes, OkHttp jar and checksums; `readline`/`tty` degraded modules; Maven mirror fallback + Actions cache for rate-limit resilience. |
 | 28 | Automatic `yyyymmdd-iii` tag generation on main pushes, release dispatch, top-level `metadata.json` generation/commit/asset; verified release 20261209-003 end-to-end. |
 | 29 | `intl` subproject through JNI: Intl built-ins, util.TextDecoder/TextEncoder and buffer.transcode backed by Java/ART CLDR + charsets; UTF-16 string marshalling; JVM test coverage. |
+| 30 | Release size minimisation: Android `libjsruntime.so` stripped with the NDK llvm-strip (15.8 MB → 2.5 MB arm64, 2.6 MB x86_64), JNI exports preserved; release workflow rejects unstripped libraries; verified via auto release 20261209-004. |

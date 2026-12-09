@@ -46,6 +46,8 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(JSRT_BUILD_TESTS "Build the native test suite (host only)" ON)
 option(JSRT_BUILD_HOST_TOOLS "Only build host-side tools (e.g. qjsc)" OFF)
 option(JSRT_WARNINGS_AS_ERRORS "Treat first-party compiler warnings as errors" OFF)
+option(JSRT_STRIP_PRODUCTS
+  "Strip debug symbols from released Android shared libraries" ON)
 
 find_package(Threads REQUIRED)
 

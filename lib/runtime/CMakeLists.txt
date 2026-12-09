@@ -50,6 +50,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_link_options(jsrt_runtime PRIVATE -Wl,--no-undefined)
 endif()
 
+# Release size: the shipped Android library must not carry debug symbols.
+# Host builds keep them for tests and debugging.
+if(RUNTIME_PLATFORM STREQUAL "android" AND JSRT_STRIP_PRODUCTS AND CMAKE_STRIP)
+  add_custom_command(TARGET jsrt_runtime POST_BUILD
+    COMMAND "${CMAKE_STRIP}" --strip-unneeded "$<TARGET_FILE:jsrt_runtime>"
+    COMMENT "Stripping debug symbols from libjsruntime.so")
+endif()
+
 jsrt_precompile_depends(jsrt_runtime)
 
 add_library(jsrt::runtime ALIAS jsrt_runtime)

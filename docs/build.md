@@ -169,3 +169,11 @@ build directory.
   or pass `-DQJSC_EXECUTABLE=...`.
 - **NDK not found** — export `ANDROID_NDK_ROOT` or install an NDK under
   `$ANDROID_SDK_ROOT/ndk`.
+
+## Release size
+
+Android builds strip debug symbols from `libjsruntime.so` at build time
+(`JSRT_STRIP_PRODUCTS`, default ON) using the NDK's `llvm-strip
+--strip-unneeded`; JNI exports and dynamic symbols are preserved. Host builds
+keep their symbols for debugging and tests. The release workflow refuses to
+publish a library that still reports `not stripped`.
