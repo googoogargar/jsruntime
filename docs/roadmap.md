@@ -47,7 +47,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |
-| `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE, BigInt read/write, swaps, **isAscii/isUtf8**, atob/btoa, toJSON, transcode |
+| `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE, BigInt read/write, swaps, **constants/copyBytesFrom**, isAscii/isUtf8, atob/btoa, toJSON, transcode |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
 | `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, **Readable.from** and **Node↔Web conversions (Readable.fromWeb/toWeb, Writable.fromWeb/toWeb)**; exotic stream helpers remain |
@@ -208,3 +208,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 109 | util system error helpers: getSystemErrorName/getSystemErrorMessage/getSystemErrorMap backed by the os errno table and message map; tests cover ENOENT. |
 | 110 | stream/iter helpers: filter, reduce, toArray, forEach, flatMap, take, drop, some, every and find over async-iterable streams; tests cover the collection helpers. |
 | 111 | stream/consumers.blob: consume a readable stream into a global Blob (size/text) instead of rejecting with ERR_METHOD_NOT_IMPLEMENTED; test covers size and text. |
+| 112 | Buffer constants and copyBytesFrom: Buffer.constants (MAX_LENGTH/MAX_STRING_LENGTH) and Buffer.copyBytesFrom(view, offset, length); tests cover constants and a copied view slice. |

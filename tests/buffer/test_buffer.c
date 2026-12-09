@@ -125,7 +125,11 @@ int main(void) {
       "check('out of range read throws', rangeError !== null && rangeError.code === 'ERR_OUT_OF_RANGE');\n"
       "check('Buffer.isAscii', Buffer.isAscii(Buffer.from('abc')) === true && Buffer.isAscii(Buffer.from([0x80])) === false);\n"
       "check('Buffer.isUtf8', Buffer.isUtf8(Buffer.from('h\u00e9')) === true && Buffer.isUtf8(Buffer.from([0xff])) === false);\n"
-      "check('Buffer.atob/btoa', Buffer.btoa('hi') === 'aGk=' && Buffer.atob('aGk=') === 'hi');\n";
+      "check('Buffer.atob/btoa', Buffer.btoa('hi') === 'aGk=' && Buffer.atob('aGk=') === 'hi');\n"
+      "check('Buffer.constants', Buffer.constants.MAX_LENGTH > 0 && Buffer.constants.MAX_STRING_LENGTH > 0);\n"
+      "const copySource = new Uint8Array([1, 2, 3, 4]);\n"
+      "const copiedBytes = Buffer.copyBytesFrom(copySource, 1, 2);\n"
+      "check('Buffer.copyBytesFrom', copiedBytes.length === 2 && copiedBytes[0] === 2 && copiedBytes[1] === 3);\n";
 
   check(jsrt_context_eval(context, "buffer-test.js", script) == 0, "buffer script evaluated");
 

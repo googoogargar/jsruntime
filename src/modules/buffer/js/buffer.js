@@ -987,6 +987,28 @@ function inputBytes(input) {
   throw error;
 }
 
+Buffer.constants = {
+  MAX_LENGTH: kMaxLength,
+  MAX_STRING_LENGTH: kMaxLength,
+};
+
+Buffer.copyBytesFrom = function copyBytesFrom(view, offset, length) {
+  if (!ArrayBuffer.isView(view)) {
+    const error = new TypeError('The "view" argument must be an ArrayBufferView');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  const start = offset === undefined ? 0 : Number(offset);
+  const count = length === undefined ? view.byteLength - start : Number(length);
+  if (!Number.isInteger(start) || !Number.isInteger(count) ||
+      start < 0 || count < 0 || start + count > view.byteLength) {
+    const error = new RangeError('The offset/length are out of range');
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  return Buffer.from(Buffer.from(view.buffer, view.byteOffset + start, count));
+};
+
 Buffer.isAscii = function isAscii(input) {
   const bytes = inputBytes(input);
   for (let i = 0; i < bytes.length; i++) {
