@@ -117,6 +117,13 @@ static const char *const main_source =
     "check('esm import.meta', esm.meta === 'string');\n"
     "const pkg = require('./esm_pkg/pkg.js');\n"
     "check('package type=module', pkg.fromPackage === 'module' && pkg.default === 9);\n"
+    "const exportedMain = require('exported-pkg');\n"
+    "const exportedFeature = require('exported-pkg/feature');\n"
+    "const exportedWild = require('exported-pkg/wild/thing');\n"
+    "check('package exports map', exportedMain.main === true && exportedFeature.feature === true && exportedWild.thing === true);\n"
+    "let exportsBlocked = null;\n"
+    "try { require('exported-pkg/private'); } catch (error) { exportsBlocked = error; }\n"
+    "check('package exports blocks unknown subpath', exportsBlocked !== null && exportsBlocked.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');\n"
     "const interop = require('./interop.mjs');\n"
     "check('cjs to esm named interop', interop.total === 8 && interop.same === '7:cjs');\n"
     "(async () => {\n"
@@ -173,6 +180,32 @@ int main(void) {
   if (chdir(directory) != 0) {
     return 2;
   }
+
+  char modules_dir[4096];
+  char exported_dir[4096];
+  char exported_lib[4096];
+  snprintf(modules_dir, sizeof(modules_dir), "%s/node_modules", directory);
+  snprintf(exported_dir, sizeof(exported_dir), "%s/node_modules/exported-pkg", directory);
+  snprintf(exported_lib, sizeof(exported_lib), "%s/node_modules/exported-pkg/lib", directory);
+  mkdir(modules_dir, 0755);
+  mkdir(exported_dir, 0755);
+  mkdir(exported_lib, 0755);
+  char exported_manifest[4096];
+  char exported_main[4096];
+  char exported_feature[4096];
+  char exported_thing[4096];
+  snprintf(exported_manifest, sizeof(exported_manifest), "%s/package.json", exported_dir);
+  snprintf(exported_main, sizeof(exported_main), "%s/main.js", exported_lib);
+  snprintf(exported_feature, sizeof(exported_feature), "%s/feature.js", exported_lib);
+  snprintf(exported_thing, sizeof(exported_thing), "%s/thing.js", exported_lib);
+  write_text(exported_manifest,
+             "{\"name\":\"exported-pkg\",\"exports\":{"
+             "\".\":{\"require\":\"./lib/main.js\"},"
+             "\"./feature\":\"./lib/feature.js\","
+             "\"./wild/*\":\"./lib/*.js\"}}");
+  write_text(exported_main, "module.exports = { main: true };\n");
+  write_text(exported_feature, "module.exports = { feature: true };\n");
+  write_text(exported_thing, "module.exports = { thing: true };\n");
 
   jsrt_context_t *context = jsrt_context_new();
   check(context != NULL, "context created");

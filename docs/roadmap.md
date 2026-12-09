@@ -155,3 +155,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 56 | fs.statfs (sync/async/promises) and fs.watchFile/unwatchFile (polled StatWatcher with change events); tests cover statfs values and watchFile size changes. |
 | 57 | Recursive fs.watch: per-directory inotify watches, automatic watches for newly created subdirectories and root-relative event names; test writes into a nested directory. |
 | 58 | napi_define_properties and threadsafe functions (napi_create/call/acquire/release, loop-thread dispatch); addon test calls the TSFN from a real pthread and checks JS values/cleanup. |
+| 59 | CommonJS package.json `exports` maps: conditional targets, explicit subpaths, wildcard patterns and ERR_PACKAGE_PATH_NOT_EXPORTED for unexported subpaths; tests cover all three resolution forms. |

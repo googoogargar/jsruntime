@@ -205,6 +205,133 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return makeError("MODULE_NOT_FOUND", message);
   }
 
+
+  function resolveExportsTarget(value, patternMatch) {
+    if (typeof value === "string") {
+      return patternMatch === null ? value : value.split("*").join(patternMatch);
+    }
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const resolved = resolveExportsTarget(value[i], patternMatch);
+        if (resolved !== null) {
+          return resolved;
+        }
+      }
+      return null;
+    }
+    if (value !== null && typeof value === "object") {
+      const conditions = ["require", "node", "default"];
+      for (let i = 0; i < conditions.length; i++) {
+        if (value[conditions[i]] !== undefined) {
+          const resolved = resolveExportsTarget(value[conditions[i]], patternMatch);
+          if (resolved !== null) {
+            return resolved;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function resolvePackageExports(packageDirectory, subpath, manifest) {
+    const exportsField = manifest.exports;
+    if (exportsField === undefined || exportsField === null) {
+      return null;
+    }
+    const key = subpath === "" ? "." : "./" + subpath;
+    if (typeof exportsField === "string" || Array.isArray(exportsField)) {
+      return key === "." ? resolveExportsTarget(exportsField, null) : null;
+    }
+    if (typeof exportsField !== "object") {
+      return null;
+    }
+    const keys = Object.keys(exportsField);
+    let hasSubpaths = false;
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].slice(0, 1) === ".") {
+        hasSubpaths = true;
+        break;
+      }
+    }
+    if (!hasSubpaths) {
+      return key === "." ? resolveExportsTarget(exportsField, null) : null;
+    }
+    if (exportsField[key] !== undefined) {
+      return resolveExportsTarget(exportsField[key], null);
+    }
+    for (let i = 0; i < keys.length; i++) {
+      const pattern = keys[i];
+      const star = pattern.indexOf("*");
+      if (star === -1) {
+        continue;
+      }
+      const prefix = pattern.slice(0, star);
+      const suffix = pattern.slice(star + 1);
+      if (key.length >= prefix.length + suffix.length &&
+          key.slice(0, prefix.length) === prefix &&
+          key.slice(key.length - suffix.length) === suffix) {
+        const match = key.slice(prefix.length, key.length - suffix.length);
+        const resolved = resolveExportsTarget(exportsField[pattern], match);
+        if (resolved !== null) {
+          return resolved;
+        }
+      }
+    }
+    return null;
+  }
+
+  function resolveBareWithExports(request, parentFilename) {
+    let packageName = request;
+    let subpath = "";
+    if (request.slice(0, 1) === "@") {
+      const parts = request.split("/");
+      if (parts.length >= 2) {
+        packageName = parts[0] + "/" + parts[1];
+        subpath = parts.slice(2).join("/");
+      }
+    } else {
+      const slash = request.indexOf("/");
+      if (slash !== -1) {
+        packageName = request.slice(0, slash);
+        subpath = request.slice(slash + 1);
+      }
+    }
+    let directory = dirname(parentFilename);
+    for (;;) {
+      const packageDirectory = join(directory, "node_modules", packageName);
+      const manifestPath = join(packageDirectory, "package.json");
+      if (native.statKind(manifestPath) === 1) {
+        const text = native.readFile(manifestPath);
+        if (text !== null) {
+          let manifest = null;
+          try {
+            manifest = JSON.parse(text);
+          } catch (ignored) {
+            manifest = null;
+          }
+          if (manifest !== null && manifest.exports !== undefined) {
+            const target = resolvePackageExports(packageDirectory, subpath, manifest);
+            if (target !== null) {
+              const resolved = join(packageDirectory, target);
+              return loadAsFile(resolved) || loadAsDirectory(resolved, 0);
+            }
+            throw makeError(
+              "ERR_PACKAGE_PATH_NOT_EXPORTED",
+              "Package subpath '" + (subpath === "" ? "." : "./" + subpath) +
+                "' is not defined by \"exports\" in " + manifestPath
+            );
+          }
+        }
+      }
+      const parent = dirname(directory);
+      if (parent === directory) {
+        break;
+      }
+      directory = parent;
+    }
+    return null;
+  }
+
   function resolveRequest(request, parentFilename) {
     if (isBuiltin(request)) {
       return request;
@@ -219,6 +346,10 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
         throw notFound(request, parentFilename);
       }
       return found;
+    }
+    const exported = resolveBareWithExports(request, parentFilename);
+    if (exported !== null) {
+      return exported;
     }
     let directory = dirname(parentFilename);
     for (;;) {
