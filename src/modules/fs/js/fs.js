@@ -876,6 +876,167 @@ function watch(filename, options, listener) {
   return watcher;
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* symlink / link / readlink / utimes / ownership / fd metadata              */
+/* ------------------------------------------------------------------------- */
+
+function timeSeconds(value) {
+  if (typeof value === "number") {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value.getTime() / 1000;
+  }
+  throw invalidArg("time", "number or Date", value);
+}
+
+function readlinkResult(result, options) {
+  const opts = normalizeOptions(options);
+  const encoding = typeof options === "string" ? options : opts.encoding;
+  const buffer = Buffer.from(result);
+  if (encoding === "buffer") {
+    return buffer;
+  }
+  return encoding === undefined || encoding === null
+    ? buffer.toString()
+    : buffer.toString(encoding);
+}
+
+function symlinkSync(target, path, type) {
+  native.symlinkSync(toPath(target), toPath(path));
+}
+
+function symlink(target, path, type, callback) {
+  if (typeof type === "function") {
+    callback = type;
+  }
+  requireCallback(callback);
+  settle(native.symlink(toPath(target), toPath(path)), () => undefined, callback);
+}
+
+function readlinkSync(path, options) {
+  return readlinkResult(native.readlinkSync(toPath(path)), options);
+}
+
+function readlink(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.readlink(toPath(path)), (value) => readlinkResult(value, options), callback);
+}
+
+function linkSync(existingPath, newPath) {
+  native.linkSync(toPath(existingPath), toPath(newPath));
+}
+
+function link(existingPath, newPath, callback) {
+  requireCallback(callback);
+  settle(native.link(toPath(existingPath), toPath(newPath)), () => undefined, callback);
+}
+
+function utimesSync(path, atime, mtime) {
+  native.utimesSync(toPath(path), timeSeconds(atime), timeSeconds(mtime));
+}
+
+function utimes(path, atime, mtime, callback) {
+  requireCallback(callback);
+  settle(native.utimes(toPath(path), timeSeconds(atime), timeSeconds(mtime)),
+         () => undefined, callback);
+}
+
+function lutimesSync(path, atime, mtime) {
+  native.lutimesSync(toPath(path), timeSeconds(atime), timeSeconds(mtime));
+}
+
+function lutimes(path, atime, mtime, callback) {
+  requireCallback(callback);
+  settle(native.lutimes(toPath(path), timeSeconds(atime), timeSeconds(mtime)),
+         () => undefined, callback);
+}
+
+function chownSync(path, uid, gid) {
+  native.chownSync(toPath(path), Number(uid), Number(gid));
+}
+
+function chown(path, uid, gid, callback) {
+  requireCallback(callback);
+  settle(native.chown(toPath(path), Number(uid), Number(gid)), () => undefined, callback);
+}
+
+function lchownSync(path, uid, gid) {
+  native.lchownSync(toPath(path), Number(uid), Number(gid));
+}
+
+function lchown(path, uid, gid, callback) {
+  requireCallback(callback);
+  settle(native.lchown(toPath(path), Number(uid), Number(gid)), () => undefined, callback);
+}
+
+function fchownSync(fd, uid, gid) {
+  native.fchownSync(fd, Number(uid), Number(gid));
+}
+
+function fchown(fd, uid, gid, callback) {
+  requireCallback(callback);
+  settle(native.fchown(fd, Number(uid), Number(gid)), () => undefined, callback);
+}
+
+function fchmodSync(fd, mode) {
+  native.fchmodSync(fd, Number(mode));
+}
+
+function fchmod(fd, mode, callback) {
+  requireCallback(callback);
+  settle(native.fchmod(fd, Number(mode)), () => undefined, callback);
+}
+
+function ftruncateSync(fd, length) {
+  native.ftruncateSync(fd, length === undefined ? 0 : length);
+}
+
+function ftruncate(fd, length, callback) {
+  if (typeof length === "function") {
+    callback = length;
+    length = 0;
+  }
+  requireCallback(callback);
+  settle(native.ftruncate(fd, length), () => undefined, callback);
+}
+
+promises.symlink = async function (target, path, type) {
+  await native.symlink(toPath(target), toPath(path));
+};
+promises.readlink = async function (path, options) {
+  return readlinkResult(await native.readlink(toPath(path)), options);
+};
+promises.link = async function (existingPath, newPath) {
+  await native.link(toPath(existingPath), toPath(newPath));
+};
+promises.utimes = async function (path, atime, mtime) {
+  await native.utimes(toPath(path), timeSeconds(atime), timeSeconds(mtime));
+};
+promises.lutimes = async function (path, atime, mtime) {
+  await native.lutimes(toPath(path), timeSeconds(atime), timeSeconds(mtime));
+};
+promises.chown = async function (path, uid, gid) {
+  await native.chown(toPath(path), Number(uid), Number(gid));
+};
+promises.lchown = async function (path, uid, gid) {
+  await native.lchown(toPath(path), Number(uid), Number(gid));
+};
+promises.fchown = async function (fd, uid, gid) {
+  await native.fchown(fd, Number(uid), Number(gid));
+};
+promises.fchmod = async function (fd, mode) {
+  await native.fchmod(fd, Number(mode));
+};
+promises.ftruncate = async function (fd, length) {
+  await native.ftruncate(fd, length === undefined ? 0 : length);
+};
+
 module.exports = {
   constants: constants,
   Stats: Stats,
@@ -923,6 +1084,26 @@ module.exports = {
   truncate: truncate,
   mkdtempSync: mkdtempSync,
   mkdtemp: mkdtemp,
+  symlinkSync: symlinkSync,
+  symlink: symlink,
+  readlinkSync: readlinkSync,
+  readlink: readlink,
+  linkSync: linkSync,
+  link: link,
+  utimesSync: utimesSync,
+  utimes: utimes,
+  lutimesSync: lutimesSync,
+  lutimes: lutimes,
+  chownSync: chownSync,
+  chown: chown,
+  lchownSync: lchownSync,
+  lchown: lchown,
+  fchownSync: fchownSync,
+  fchown: fchown,
+  fchmodSync: fchmodSync,
+  fchmod: fchmod,
+  ftruncateSync: ftruncateSync,
+  ftruncate: ftruncate,
   createReadStream: createReadStream,
   createWriteStream: createWriteStream,
   watch: watch,

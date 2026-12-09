@@ -51,6 +51,16 @@ typedef enum {
   kOpChmod,
   kOpTruncate,
   kOpMkdtemp,
+  kOpSymlink,
+  kOpReadlink,
+  kOpLink,
+  kOpUtimes,
+  kOpLutimes,
+  kOpChown,
+  kOpLchown,
+  kOpFchown,
+  kOpFchmod,
+  kOpFtruncate,
 } fs_op_t;
 
 typedef struct {
@@ -72,6 +82,10 @@ typedef struct {
   bool has_stat;
   int fd;
   int64_t position;
+  double atime;
+  double mtime;
+  int uid;
+  int gid;
   JSValue buffer;
   size_t offset;
   size_t length;
@@ -431,6 +445,93 @@ static void run_realpath(jsrt_fs_task_t *base) {
   task->out_str = resolved;
 }
 
+
+static void run_symlink(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (symlink(task->path, task->path2) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_readlink(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  char buffer[4096];
+  ssize_t length = readlink(task->path, buffer, sizeof(buffer) - 1);
+  if (length < 0) {
+    base->error = errno;
+    return;
+  }
+  buffer[length] = '\0';
+  task->out_str = strdup(buffer);
+}
+
+static void run_link(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (link(task->path, task->path2) != 0) {
+    base->error = errno;
+  }
+}
+
+static void fill_times(const fs_task_t *task, struct timespec times[2]) {
+  times[0].tv_sec = (time_t)task->atime;
+  times[0].tv_nsec = (long)((task->atime - (double)times[0].tv_sec) * 1e9);
+  times[1].tv_sec = (time_t)task->mtime;
+  times[1].tv_nsec = (long)((task->mtime - (double)times[1].tv_sec) * 1e9);
+}
+
+static void run_utimes(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  struct timespec times[2];
+  fill_times(task, times);
+  if (utimensat(AT_FDCWD, task->path, times, 0) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_lutimes(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  struct timespec times[2];
+  fill_times(task, times);
+  if (utimensat(AT_FDCWD, task->path, times, AT_SYMLINK_NOFOLLOW) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_chown(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (chown(task->path, (uid_t)task->uid, (gid_t)task->gid) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_lchown(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (lchown(task->path, (uid_t)task->uid, (gid_t)task->gid) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_fchown(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (fchown(task->fd, (uid_t)task->uid, (gid_t)task->gid) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_fchmod(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (fchmod(task->fd, task->mode) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_ftruncate(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (ftruncate(task->fd, (off_t)task->length) != 0) {
+    base->error = errno;
+  }
+}
+
 /* ------------------------------------------------------------------------- */
 /* Result construction (loop thread)                                         */
 /* ------------------------------------------------------------------------- */
@@ -500,7 +601,18 @@ static JSValue build_result(JSContext *ctx, fs_task_t *task) {
     case kOpWrite:
       return JS_NewInt64(ctx, (int64_t)task->result_size);
     case kOpMkdtemp:
+    case kOpReadlink:
       return JS_NewString(ctx, task->out_str != NULL ? task->out_str : "");
+    case kOpSymlink:
+    case kOpLink:
+    case kOpUtimes:
+    case kOpLutimes:
+    case kOpChown:
+    case kOpLchown:
+    case kOpFchown:
+    case kOpFchmod:
+    case kOpFtruncate:
+      return JS_UNDEFINED;
     case kOpReaddir: {
       JSValue entries = JS_NewArray(ctx);
       for (size_t i = 0; i < task->name_count; i++) {
@@ -1381,6 +1493,300 @@ static void define_native(JSContext *ctx, JSValueConst native, const char *name,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
 }
 
+
+static double js_time_seconds(JSContext *ctx, JSValueConst value) {
+  if (JS_IsNumber(value)) {
+    double number = 0;
+    JS_ToFloat64(ctx, &number, value);
+    return number;
+  }
+  JSValue getter = JS_GetPropertyStr(ctx, value, "getTime");
+  if (JS_IsFunction(ctx, getter)) {
+    JSValue result = JS_Call(ctx, getter, value, 0, NULL);
+    JS_FreeValue(ctx, getter);
+    double ms = 0;
+    JS_ToFloat64(ctx, &ms, result);
+    JS_FreeValue(ctx, result);
+    return ms / 1000.0;
+  }
+  JS_FreeValue(ctx, getter);
+  return 0;
+}
+
+static JSValue native_symlink_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                   JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpSymlink);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->path2 = dup_string(ctx, argv[1]);
+  task->base.run = run_symlink;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_symlink(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpSymlink);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->path2 = dup_string(ctx, argv[1]);
+  task->base.run = run_symlink;
+  return start_async(ctx, task);
+}
+
+static JSValue native_readlink_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                    JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpReadlink);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_readlink;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_readlink(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpReadlink);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_readlink;
+  return start_async(ctx, task);
+}
+
+static JSValue native_link_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpLink);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->path2 = dup_string(ctx, argv[1]);
+  task->base.run = run_link;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_link(JSContext *ctx, JSValueConst this_val, int argc,
+                           JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpLink);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->path2 = dup_string(ctx, argv[1]);
+  task->base.run = run_link;
+  return start_async(ctx, task);
+}
+
+static void fill_time_fields(JSContext *ctx, fs_task_t *task, JSValueConst *argv,
+                             int offset) {
+  task->atime = js_time_seconds(ctx, argv[offset]);
+  task->mtime = js_time_seconds(ctx, argv[offset + 1]);
+}
+
+static JSValue native_utimes_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpUtimes);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  fill_time_fields(ctx, task, argv, 1);
+  task->base.run = run_utimes;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_utimes(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpUtimes);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  fill_time_fields(ctx, task, argv, 1);
+  task->base.run = run_utimes;
+  return start_async(ctx, task);
+}
+
+static JSValue native_lutimes_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                   JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpLutimes);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  fill_time_fields(ctx, task, argv, 1);
+  task->base.run = run_lutimes;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_lutimes(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpLutimes);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  fill_time_fields(ctx, task, argv, 1);
+  task->base.run = run_lutimes;
+  return start_async(ctx, task);
+}
+
+static JSValue native_chown_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpChown);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  JS_ToInt32(ctx, &task->uid, argv[1]);
+  JS_ToInt32(ctx, &task->gid, argv[2]);
+  task->base.run = run_chown;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_chown(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpChown);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  JS_ToInt32(ctx, &task->uid, argv[1]);
+  JS_ToInt32(ctx, &task->gid, argv[2]);
+  task->base.run = run_chown;
+  return start_async(ctx, task);
+}
+
+static JSValue native_lchown_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpLchown);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  JS_ToInt32(ctx, &task->uid, argv[1]);
+  JS_ToInt32(ctx, &task->gid, argv[2]);
+  task->base.run = run_lchown;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_lchown(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpLchown);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  JS_ToInt32(ctx, &task->uid, argv[1]);
+  JS_ToInt32(ctx, &task->gid, argv[2]);
+  task->base.run = run_lchown;
+  return start_async(ctx, task);
+}
+
+static JSValue native_fchown_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFchown);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  JS_ToInt32(ctx, &task->uid, argv[1]);
+  JS_ToInt32(ctx, &task->gid, argv[2]);
+  task->base.run = run_fchown;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_fchown(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFchown);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  JS_ToInt32(ctx, &task->uid, argv[1]);
+  JS_ToInt32(ctx, &task->gid, argv[2]);
+  task->base.run = run_fchown;
+  return start_async(ctx, task);
+}
+
+static JSValue native_fchmod_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFchmod);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  JS_ToInt32(ctx, &task->mode, argv[1]);
+  task->base.run = run_fchmod;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_fchmod(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFchmod);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  JS_ToInt32(ctx, &task->mode, argv[1]);
+  task->base.run = run_fchmod;
+  return start_async(ctx, task);
+}
+
+static JSValue native_ftruncate_sync(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFtruncate);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  int64_t length = 0;
+  JS_ToInt64(ctx, &length, argv[1]);
+  task->length = (size_t)length;
+  task->base.run = run_ftruncate;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_ftruncate(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFtruncate);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  int64_t length = 0;
+  JS_ToInt64(ctx, &length, argv[1]);
+  task->length = (size_t)length;
+  task->base.run = run_ftruncate;
+  return start_async(ctx, task);
+}
+
 int jsrt_fs_install(jsrt_context_t *context) {
   if (jsrt_fs_pool_install(context) != 0) {
     return -1;
@@ -1430,6 +1836,26 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "truncate", native_truncate, 2);
   define_native(ctx, native, "mkdtempSync", native_mkdtemp_sync, 1);
   define_native(ctx, native, "mkdtemp", native_mkdtemp, 1);
+  define_native(ctx, native, "symlinkSync", native_symlink_sync, 3);
+  define_native(ctx, native, "symlink", native_symlink, 3);
+  define_native(ctx, native, "readlinkSync", native_readlink_sync, 2);
+  define_native(ctx, native, "readlink", native_readlink, 2);
+  define_native(ctx, native, "linkSync", native_link_sync, 2);
+  define_native(ctx, native, "link", native_link, 2);
+  define_native(ctx, native, "utimesSync", native_utimes_sync, 3);
+  define_native(ctx, native, "utimes", native_utimes, 4);
+  define_native(ctx, native, "lutimesSync", native_lutimes_sync, 3);
+  define_native(ctx, native, "lutimes", native_lutimes, 4);
+  define_native(ctx, native, "chownSync", native_chown_sync, 3);
+  define_native(ctx, native, "chown", native_chown, 4);
+  define_native(ctx, native, "lchownSync", native_lchown_sync, 3);
+  define_native(ctx, native, "lchown", native_lchown, 4);
+  define_native(ctx, native, "fchownSync", native_fchown_sync, 3);
+  define_native(ctx, native, "fchown", native_fchown, 4);
+  define_native(ctx, native, "fchmodSync", native_fchmod_sync, 2);
+  define_native(ctx, native, "fchmod", native_fchmod, 3);
+  define_native(ctx, native, "ftruncateSync", native_ftruncate_sync, 2);
+  define_native(ctx, native, "ftruncate", native_ftruncate, 3);
   jsrt_fs_watch_install(context, ctx, native);
 
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_fs", native,
