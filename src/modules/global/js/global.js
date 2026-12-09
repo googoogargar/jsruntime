@@ -350,6 +350,60 @@ function defineLazyGlobal(name, moduleName, exportName) {
   });
 }
 
+function defineLazyModuleGlobal(name, moduleName) {
+  let cached = null;
+  Object.defineProperty(globalThis, name, {
+    configurable: true,
+    enumerable: false,
+    get: function () {
+      if (cached === null) {
+        cached = require(moduleName);
+      }
+      return cached;
+    },
+  });
+}
+
+function queueMicrotask(callback) {
+  if (typeof callback !== "function") {
+    const error = new TypeError('The "callback" argument must be a function');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  Promise.resolve().then(callback);
+}
+
+Object.defineProperty(globalThis, "queueMicrotask", {
+  value: queueMicrotask,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});
+
+defineLazyGlobal("performance", "node:perf_hooks", "performance");
+defineLazyModuleGlobal("crypto", "node:webcrypto");
+
+let navigatorObject = null;
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  enumerable: false,
+  get: function () {
+    if (navigatorObject === null) {
+      const os = require("node:os");
+      navigatorObject = {
+        userAgent: "jsruntime",
+        platform: process.platform,
+        hardwareConcurrency: typeof os.availableParallelism === "function"
+          ? os.availableParallelism()
+          : 1,
+        language: "en-US",
+        languages: ["en-US"],
+      };
+    }
+    return navigatorObject;
+  },
+});
+
 defineLazyGlobal("MessageChannel", "node:worker_threads", "MessageChannel");
 defineLazyGlobal("MessagePort", "node:worker_threads", "MessagePort");
 defineLazyGlobal("BroadcastChannel", "node:worker_threads", "BroadcastChannel");

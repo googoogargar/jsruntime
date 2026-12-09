@@ -161,7 +161,8 @@ JSSE) and `intl` (JNI to Java/ART), `temporal` (bundled
 polyfill), `worker_threads` (ShadowRealm
 pseudo workers and broadcast messaging), the degraded `diagnostic_channel`/`inspector`/`perf_hooks`/`v8`
 stubs, the `global` platform objects (EventTarget, Abort*, Blob/File,
-structuredClone (with transfer lists)), `sqlite` (sync + thread-pool async), `zlib` (zlib/brotli/zstd, sync + thread-pool async), `wasm` (wasm3 interpreter, no JIT, host function/global imports), `child_process` (JNI Runtime.exec), `http2` (nghttp2 h2c/TLS server; OkHttp client API), `napi` (N-API subset + .node loader, classes/wrap/externals/threadsafe
+structuredClone (with transfer lists), queueMicrotask/performance/
+crypto/navigator globals), `sqlite` (sync + thread-pool async), `zlib` (zlib/brotli/zstd, sync + thread-pool async), `wasm` (wasm3 interpreter, no JIT, host function/global imports), `child_process` (JNI Runtime.exec), `http2` (nghttp2 h2c/TLS server; OkHttp client API), `napi` (N-API subset + .node loader, classes/wrap/externals/threadsafe
 functions), `async_hooks`/`async_context` (timers/nextTick/fs/dns/net integrated), and the degraded `readline`/`tty` modules,
 the `stream`
 core classes, the Web Streams API, `vm` (realm-backed contexts) and the core

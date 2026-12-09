@@ -86,7 +86,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ✅ | global/globalThis aliases, atob/btoa, structuredClone (cycles, Maps/Sets/Dates/RegExps/typed arrays and **ArrayBuffer transfer lists with detach**), Event/EventTarget/AbortController, Blob/File/FormData basics, URL/URLSearchParams wiring and Node-style globals |
+| `global` | ✅ | global/globalThis aliases, atob/btoa, **queueMicrotask**, structuredClone (with transfer lists), Event/EventTarget/AbortController, Blob/File/FormData basics, lazy **performance/crypto/navigator** globals, MessageChannel/MessagePort/BroadcastChannel and Node-style globals |
 | `intl` (JNI) | ⬜ | |
 | `temporal` (polyfill) | ⬜ | |
 | Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
@@ -190,3 +190,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 91 | events statics: getEventListeners/listenerCount/getMaxListeners, events.on async iterator, errorMonitor/captureRejectionSymbol and addAbortListener; dedicated modules.events test covers each helper. |
 | 92 | Dynamic import() from CommonJS: CJS sources are scanned for literal import() specifiers before execution and their targets preloaded (ESM via the native loader, CJS via the internal require), which also enables CJS dynamic imports of top-level-await modules; test covers a TLA target. |
 | 93 | worker_threads messaging surface: BroadcastChannel (same-name in-process fan-out) and lazy global MessageChannel/MessagePort/BroadcastChannel; tests cover broadcast delivery and global availability. |
+| 94 | Global completeness: queueMicrotask, lazy performance (perf_hooks), crypto (webcrypto module) and navigator (userAgent/platform/hardwareConcurrency/language) globals; tests cover existence and microtask execution (fixed the performance getter returning the whole module). |
