@@ -186,3 +186,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 87 | util.parseArgs: strict option parsing with string/boolean types, short options, multiple values, --no- negation, positionals and tokens; dedicated test covers each behaviour (fixed a missing return for boolean options). |
 | 88 | Web Streams byte controllers: type:'bytes' sources get controller.byobRequest with view/respond, BYOB reads resolve directly from the request, and close/error settle pending requests; test writes two bytes through respond(). |
 | 89 | util.parseEnv and process.loadEnvFile: .env parsing (comments, export prefix, quotes/inline comments) and loading into process.env; tests cover both. |
+| 90 | child_process.fork approximated with spawn per spec: execPath/execArgv overrides, module path as first argument and IPC stdio slot stripped; JVM test forks /bin/echo through the JNI spawn path. |

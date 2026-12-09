@@ -274,12 +274,27 @@ function execFile(file, args, options, callback) {
   return child;
 }
 
-function fork() {
-  const error = new Error(
-    "child_process.fork is not supported on this runtime; use spawn instead"
-  );
-  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
-  throw error;
+function fork(modulePath, args, options) {
+  if (!Array.isArray(args)) {
+    options = args;
+    args = [];
+  }
+  options = options || {};
+  args = args || [];
+  const execPath = options.execPath !== undefined
+    ? String(options.execPath)
+    : process.execPath;
+  const execArgv = Array.isArray(options.execArgv) ? options.execArgv.map(String) : [];
+  const spawnOptions = Object.assign({}, options);
+  delete spawnOptions.execArgv;
+  delete spawnOptions.execPath;
+  if (Array.isArray(spawnOptions.stdio) && spawnOptions.stdio[3] === "ipc") {
+    spawnOptions.stdio = spawnOptions.stdio.slice(0, 3);
+  } else if (spawnOptions.stdio === undefined) {
+    spawnOptions.stdio = ["pipe", "pipe", "pipe"];
+  }
+  return spawn(execPath, execArgv.concat([String(modulePath)], args.map(String)),
+               spawnOptions);
 }
 
 module.exports = {
