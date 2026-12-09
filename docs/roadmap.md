@@ -178,3 +178,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 79 | HTTP server response trailers: ServerResponse.addTrailers emits trailer headers after the final chunk; raw test verifies the chunked trailer bytes. |
 | 80 | crypto random utilities: randomFill/randomFillSync, randomInt (sync/callback), randomUUID and generateKey/generateKeySync (AES/HMAC KeyObject); JVM test covers each API. |
 | 81 | crypto HKDF: hkdfSync/hkdf implemented over HMAC extract/expand and validated against the RFC 5869 SHA-256 test vector (sync and callback). |
+| 82 | Web Streams tee() and ReadableStream.from(): two-branch tee with backpressure/cancel handling and iterable-to-stream construction; tests consume both branches and a from() stream. |

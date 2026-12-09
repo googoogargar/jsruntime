@@ -288,6 +288,95 @@ class ReadableStream {
     );
   }
 
+  tee() {
+    const reader = this.getReader();
+    const states = [];
+    let pumping = false;
+    let finished = false;
+    const pump = async () => {
+      if (pumping || finished) {
+        return;
+      }
+      pumping = true;
+      try {
+        while (!finished) {
+          const result = await reader.read();
+          if (result.done) {
+            finished = true;
+            for (const state of states) {
+              if (!state.canceled && state.controller !== null) {
+                try {
+                  state.controller.close();
+                } catch (ignored) {
+                  /* already closed */
+                }
+              }
+            }
+            return;
+          }
+          for (const state of states) {
+            if (!state.canceled && state.controller !== null) {
+              try {
+                state.controller.enqueue(result.value);
+              } catch (ignored) {
+                /* branch closed */
+              }
+            }
+          }
+        }
+      } catch (error) {
+        finished = true;
+        for (const state of states) {
+          if (!state.canceled && state.controller !== null) {
+            try {
+              state.controller.error(error);
+            } catch (ignored) {
+              /* already errored */
+            }
+          }
+        }
+      } finally {
+        pumping = false;
+      }
+    };
+    for (let i = 0; i < 2; i++) {
+      const state = { controller: null, canceled: false, stream: null };
+      state.stream = new ReadableStream({
+        start(controller) {
+          state.controller = controller;
+        },
+        pull() {
+          return pump();
+        },
+        cancel(reason) {
+          state.canceled = true;
+          if (states.every((entry) => entry.canceled)) {
+            finished = true;
+            return reader.cancel(reason);
+          }
+          return undefined;
+        },
+      });
+      states.push(state);
+    }
+    return [states[0].stream, states[1].stream];
+  }
+
+  static from(iterable) {
+    return new ReadableStream({
+      async start(controller) {
+        try {
+          for await (const chunk of iterable) {
+            controller.enqueue(chunk);
+          }
+          controller.close();
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+    });
+  }
+
   [Symbol.asyncIterator]() {
     const reader = this.getReader();
     const self = this;
