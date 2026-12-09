@@ -68,15 +68,21 @@ class Module {
     if (!native.validate(this._bytes)) {
       throw new CompileError("WebAssembly.Module(): Compilation failed");
     }
-    this._exports = [];
+    this._sections = parseWasmSections(this._bytes);
   }
 
   static exports(module) {
-    return module._exports;
+    if (!(module instanceof Module)) {
+      throw new TypeError("WebAssembly.Module.exports expects a Module");
+    }
+    return module._sections.exports;
   }
 
   static imports(module) {
-    return [];
+    if (!(module instanceof Module)) {
+      throw new TypeError("WebAssembly.Module.imports expects a Module");
+    }
+    return module._sections.imports;
   }
 }
 
@@ -216,6 +222,51 @@ class Global {
   toString() {
     return String(this._value);
   }
+}
+
+function parseWasmSections(bytes) {
+  const state = { pos: 8 };
+  const imports = [];
+  const exportsList = [];
+  const kindNames = ["function", "table", "memory", "global", "tag"];
+  while (state.pos < bytes.length) {
+    const sectionId = bytes[state.pos++];
+    const sectionSize = readU32(bytes, state);
+    const sectionEnd = state.pos + sectionSize;
+    if (sectionId === 2) {
+      const count = readU32(bytes, state);
+      for (let i = 0; i < count; i++) {
+        const moduleName = readName(bytes, state);
+        const fieldName = readName(bytes, state);
+        const kind = bytes[state.pos++];
+        imports.push({
+          module: moduleName,
+          name: fieldName,
+          kind: kindNames[kind] || "unknown",
+        });
+        if (kind === 0 || kind === 4) {
+          readU32(bytes, state);
+        } else if (kind === 1) {
+          state.pos++;
+          skipLimits(bytes, state);
+        } else if (kind === 2) {
+          skipLimits(bytes, state);
+        } else if (kind === 3) {
+          state.pos += 2;
+        }
+      }
+    } else if (sectionId === 7) {
+      const count = readU32(bytes, state);
+      for (let i = 0; i < count; i++) {
+        const name = readName(bytes, state);
+        const kind = bytes[state.pos++];
+        readU32(bytes, state);
+        exportsList.push({ name: name, kind: kindNames[kind] || "unknown" });
+      }
+    }
+    state.pos = sectionEnd;
+  }
+  return { imports: imports, exports: exportsList };
 }
 
 class Instance {
