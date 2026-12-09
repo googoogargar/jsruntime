@@ -45,6 +45,8 @@ typedef struct {
   char *host;
   int port;
   char *servername;
+  char **alpn_protocols;
+  size_t alpn_count;
   bool reject_unauthorized;
   int timeout;
   tls_handle_t *handle;
@@ -157,15 +159,29 @@ static void run_connect(tls_task_t *task) {
   }
   jmethodID method = (*env)->GetStaticMethodID(
       env, bridge, "connect",
-      "(Ljava/lang/String;ILjava/lang/String;ZI)Ljavax/net/ssl/SSLSocket;");
+      "(Ljava/lang/String;ILjava/lang/String;ZI[Ljava/lang/String;)Ljavax/net/ssl/SSLSocket;");
   jstring host = (*env)->NewStringUTF(env, task->host != NULL ? task->host : "localhost");
   jstring servername = (*env)->NewStringUTF(env, task->servername != NULL ? task->servername : "");
+  jobjectArray protocols = NULL;
+  if (task->alpn_count > 0) {
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    protocols = (*env)->NewObjectArray(env, (jsize)task->alpn_count, string_class, NULL);
+    (*env)->DeleteLocalRef(env, string_class);
+    for (size_t i = 0; i < task->alpn_count; i++) {
+      jstring item = (*env)->NewStringUTF(env, task->alpn_protocols[i]);
+      (*env)->SetObjectArrayElement(env, protocols, (jsize)i, item);
+      (*env)->DeleteLocalRef(env, item);
+    }
+  }
   jobject socket = (*env)->CallStaticObjectMethod(env, bridge, method, host,
                                                   (jint)task->port, servername,
                                                   (jboolean)task->reject_unauthorized,
-                                                  (jint)task->timeout);
+                                                  (jint)task->timeout, protocols);
   (*env)->DeleteLocalRef(env, host);
   (*env)->DeleteLocalRef(env, servername);
+  if (protocols != NULL) {
+    (*env)->DeleteLocalRef(env, protocols);
+  }
   (*env)->DeleteLocalRef(env, bridge);
   if (socket == NULL || (*env)->ExceptionCheck(env)) {
     (*env)->ExceptionClear(env);
@@ -244,6 +260,10 @@ static void run_task(void *arg) {
 static void free_task(JSContext *ctx, tls_task_t *task) {
   free(task->host);
   free(task->servername);
+  for (size_t i = 0; i < task->alpn_count; i++) {
+    free(task->alpn_protocols[i]);
+  }
+  free(task->alpn_protocols);
   free(task->input);
   if (task->socket != NULL) {
     JNIEnv *env = jsrt_jni_env_get();
@@ -335,6 +355,43 @@ static JSValue start_task(JSContext *ctx, tls_task_t *task) {
     return JS_ThrowInternalError(ctx, "tls thread pool is not available");
   }
   return promise;
+}
+
+static JSValue native_alpn_protocol(JSContext *ctx, JSValueConst this_val,
+                                    int argc, JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid TLS handle");
+  }
+  tls_handle_t *handle = find_handle((uint64_t)id);
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid TLS handle");
+  }
+  JNIEnv *env = tls_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return tls_error(ctx, "ERR_JNI_UNAVAILABLE", "TlsBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "alpnProtocol", "(Ljavax/net/ssl/SSLSocket;)Ljava/lang/String;");
+  jstring result = (jstring)(*env)->CallStaticObjectMethod(env, bridge, method,
+                                                           handle->socket);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return JS_NewString(ctx, "");
+  }
+  const char *text = (*env)->GetStringUTFChars(env, result, NULL);
+  JSValue output = JS_NewString(ctx, text != NULL ? text : "");
+  if (text != NULL) {
+    (*env)->ReleaseStringUTFChars(env, result, text);
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return output;
 }
 
 static JSValue native_server_create(JSContext *ctx, JSValueConst this_val, int argc,
@@ -556,6 +613,28 @@ static JSValue native_connect(JSContext *ctx, JSValueConst this_val, int argc,
       JS_ToInt32(ctx, &task->timeout, timeout);
     }
     JS_FreeValue(ctx, timeout);
+    JSValue protocols = JS_GetPropertyStr(ctx, options, "ALPNProtocols");
+    if (JS_IsArray(ctx, protocols)) {
+      uint32_t count = 0;
+      JSValue length_value = JS_GetPropertyStr(ctx, protocols, "length");
+      JS_ToUint32(ctx, &count, length_value);
+      JS_FreeValue(ctx, length_value);
+      if (count > 0) {
+        task->alpn_protocols = calloc(count, sizeof(char *));
+        if (task->alpn_protocols != NULL) {
+          for (uint32_t i = 0; i < count; i++) {
+            JSValue item = JS_GetPropertyUint32(ctx, protocols, i);
+            const char *text = JS_ToCString(ctx, item);
+            if (text != NULL) {
+              task->alpn_protocols[task->alpn_count++] = strdup(text);
+              JS_FreeCString(ctx, text);
+            }
+            JS_FreeValue(ctx, item);
+          }
+        }
+      }
+    }
+    JS_FreeValue(ctx, protocols);
   }
   task->resolve = JS_UNDEFINED;
   task->reject = JS_UNDEFINED;
@@ -794,6 +873,7 @@ int jsrt_tls_install(jsrt_context_t *context) {
   DEFINE("write", native_write, 2);
   DEFINE("close", native_close, 1);
   DEFINE("peerCertificate", native_peer_certificate, 1);
+  DEFINE("alpnProtocol", native_alpn_protocol, 1);
   DEFINE("serverCreate", native_server_create, 5);
   DEFINE("serverPort", native_server_port, 1);
   DEFINE("serverAccept", native_server_accept, 1);

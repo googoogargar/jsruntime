@@ -75,7 +75,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
 | `http` | 🚧 | server: llhttp + net (http.Server, IncomingMessage, ServerResponse, chunked/Content-Length, keep-alive/pipelining, idle keep-alive timeout, malformed 400); client: OkHttp via JNI (http.request/get, buffered request/response, headers); http.Agent behaviour, streaming request bodies and http2 pending |
 | `https` | 🚧 | client through OkHttp (TLS handled by the JVM); https.createServer not implemented (server side is HTTP/1.1 llhttp only) |
-| `tls` | ✅ | client and server TLS through Java JSSE (JNI): tls.connect/TLSSocket with SNI, rejectUnauthorized, peer certificate, async handshake/write and polled reads; tls.createServer with PEM cert/key via SSLServerSocket, accept loop, secureConnection/connection events. Certificate verification policy follows the JVM trust store (no custom CA options yet) |
+| `tls` | ✅ | client and server TLS through Java JSSE: tls.connect/TLSSocket with SNI, **ALPN (ALPNProtocols/socket.alpnProtocol)**, rejectUnauthorized, peer certificate, async handshake/write and polled reads; tls.createServer with PEM cert/key, ALPN, accept loop and secureConnection events |
 | OkHttp bridge | ✅ | Java HttpBridge on OkHttp's dispatcher with daemon threads; results posted to the loop thread through jsrt_loop_post_threadsafe; runtime exit is not blocked |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
@@ -195,3 +195,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 96 | ESM cycle handling: the scanner tracks the in-progress module stack and raises ERR_ESM_CYCLE_NOT_SUPPORTED instead of failing with a cryptic "not preloaded" error; test covers a two-module cycle. |
 | 97 | os.constants completion: errno (Linux values), priority and dlopen maps alongside signals; tests check representative entries. |
 | 98 | dgram socket options: broadcast, TTL, multicast TTL/loopback/interface, add/dropMembership (IPv4) and send/recv buffer sizes wired to POSIX setsockopt; tests cover the setters and IPv4 membership. |
+| 99 | TLS ALPN: client connect passes ALPNProtocols into SSLParameters and exposes socket.alpnProtocol (client and accepted server sockets); JVM test negotiates h2 between a TLS server and client. |

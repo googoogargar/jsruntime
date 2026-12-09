@@ -153,10 +153,12 @@ function connect() {
         options.servername !== undefined ? String(options.servername) : host,
       rejectUnauthorized: options.rejectUnauthorized !== false,
       timeout: options.timeout !== undefined ? Number(options.timeout) : 10000,
+      ALPNProtocols: options.ALPNProtocols,
     })
     .then(
       (handle) => {
         socket._attach(handle);
+        socket.alpnProtocol = native.alpnProtocol(handle);
         process.nextTick(() => {
           socket.emit("connect");
           socket.emit("secureConnect");
@@ -221,6 +223,7 @@ class Server extends EventEmitter {
         }
         const socket = new TLSSocket(handle, { rejectUnauthorized: false });
         socket.encrypted = true;
+        socket.alpnProtocol = native.alpnProtocol(handle);
         this._sockets.add(socket);
         socket.once("close", () => this._sockets.delete(socket));
         this.emit("secureConnection", socket);

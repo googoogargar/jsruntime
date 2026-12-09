@@ -29,7 +29,8 @@ public final class TlsBridge {
     }
 
     public static SSLSocket connect(String host, int port, String serverName,
-            boolean rejectUnauthorized, int timeoutMillis) throws Exception {
+            boolean rejectUnauthorized, int timeoutMillis, String[] alpnProtocols)
+            throws Exception {
         SSLContext context;
         if (rejectUnauthorized) {
             context = SSLContext.getInstance("TLS");
@@ -55,12 +56,15 @@ public final class TlsBridge {
         SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket();
         socket.connect(new InetSocketAddress(host, port),
                 timeoutMillis > 0 ? timeoutMillis : 10000);
+        SSLParameters parameters = socket.getSSLParameters();
         if (serverName != null && !serverName.isEmpty()) {
-            SSLParameters parameters = socket.getSSLParameters();
             parameters.setServerNames(
                     Collections.singletonList(new SNIHostName(serverName)));
-            socket.setSSLParameters(parameters);
         }
+        if (alpnProtocols != null && alpnProtocols.length > 0) {
+            parameters.setApplicationProtocols(alpnProtocols);
+        }
+        socket.setSSLParameters(parameters);
         socket.startHandshake();
         // Reads are polled from the loop thread; a 1ms timeout keeps the poll
         // non-blocking while still surfacing data promptly.
@@ -96,6 +100,11 @@ public final class TlsBridge {
         output.write(data);
         output.flush();
         return data.length;
+    }
+
+    public static String alpnProtocol(SSLSocket socket) {
+        String protocol = socket.getApplicationProtocol();
+        return protocol == null ? "" : protocol;
     }
 
     public static void close(SSLSocket socket) {
