@@ -145,6 +145,8 @@ static const char *const main_source =
     "    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });\n"
     "    const address = server.address();\n"
     "    check('server listening', address !== null && address.port > 0);\n"
+    "    const initialHttpConnections = await new Promise((resolve, reject) => server.getConnections((error, count) => error ? reject(error) : resolve(count)));\n"
+    "    check('http getConnections', initialHttpConnections === 0 && typeof server.closeAllConnections === 'function' && typeof server.closeIdleConnections === 'function');\n"
     "\n"
     "    const getResponse = await rawRequest(address.port, 'GET / HTTP/1.1\\r\\nHost: test\\r\\nConnection: keep-alive\\r\\n\\r\\n', 1);\n"
     "    const first = getResponse.responses[0];\n"

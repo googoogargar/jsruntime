@@ -327,6 +327,30 @@ class Server extends EventEmitter {
     }
   }
 
+  getConnections(callback) {
+    process.nextTick(() => {
+      callback(null, this._connections.size);
+    });
+  }
+
+  closeAllConnections() {
+    for (const state of this._connections) {
+      if (state.socket !== null && state.socket !== undefined) {
+        state.socket.destroy();
+      }
+    }
+    this._connections.clear();
+  }
+
+  closeIdleConnections() {
+    for (const state of this._connections) {
+      if (!state.processing && !state.closed && state.socket !== null) {
+        state.closed = true;
+        state.socket.destroy();
+      }
+    }
+  }
+
   listen() {
     this._listening = true;
     this._server.listen.apply(this._server, arguments);

@@ -214,3 +214,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 115 | crypto.generateKeyPair (async): callback form over the RSA/EC generators returning public/private keys; JVM test signs/verifies with the generated pair. |
 | 116 | WebCrypto wrapKey/unwrapKey: export+encrypt and decrypt+import for wrapped keys; JVM test wraps an AES-GCM key with another AES-GCM key and uses the unwrapped key. |
 | 117 | net.Server connection APIs: tracked accepted sockets with getConnections(callback), closeAllConnections and closeIdleConnections; tests check the initial connection count and API presence. |
+| 118 | HTTP server connection APIs: getConnections(callback), closeAllConnections and closeIdleConnections over the tracked connection states; test checks the initial count and APIs. |
