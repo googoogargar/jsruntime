@@ -352,6 +352,27 @@
     })(timerGlobals[i]);
   }
 
+  /* Web Streams globals (Node.js exposes them globally). */
+  const webStreamGlobals = [
+    "ReadableStream",
+    "ReadableStreamDefaultController",
+    "ReadableStreamDefaultReader",
+    "WritableStream",
+    "WritableStreamDefaultWriter",
+    "TransformStream",
+    "TextEncoderStream",
+    "TextDecoderStream",
+    "CountQueuingStrategy",
+    "ByteLengthQueuingStrategy",
+  ];
+  for (let i = 0; i < webStreamGlobals.length; i++) {
+    (function (name) {
+      defineLazyGlobal(name, "node:stream/web", function (exports) {
+        return exports[name];
+      });
+    })(webStreamGlobals[i]);
+  }
+
   Object.defineProperty(global, "__jsrt_module_cache", {
     value: cache,
     writable: false,

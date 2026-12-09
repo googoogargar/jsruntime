@@ -1,0 +1,680 @@
+// node:stream/web — WHATWG Streams API (core subset).
+//
+// Implemented: ReadableStream + default reader (read/cancel/async iteration/
+// pipeTo/pipeThrough), WritableStream + default writer (write/close/abort,
+// backpressure via ready/desiredSize), TransformStream, TextEncoderStream,
+// TextDecoderStream and the two queuing strategies. Byte/BYOB streams and tee()
+// are not implemented yet.
+"use strict";
+
+const { StringDecoder } = require("node:string_decoder");
+
+function noop() {}
+
+/* ------------------------------------------------------------------------- */
+/* ReadableStream                                                            */
+/* ------------------------------------------------------------------------- */
+
+class ReadableStreamDefaultController {
+  constructor(stream) {
+    this._stream = stream;
+  }
+
+  get desiredSize() {
+    return this._stream._hwm - this._stream._queueSize;
+  }
+
+  enqueue(chunk) {
+    const stream = this._stream;
+    if (stream._state === "closed") {
+      throw new TypeError("Cannot enqueue a chunk into a closed stream");
+    }
+    if (stream._state === "errored") {
+      throw stream._storedError;
+    }
+    if (stream._closeRequested) {
+      throw new TypeError("Cannot enqueue after close() was called");
+    }
+    stream._queue.push(chunk);
+    stream._queueSize++;
+    stream._fulfillReadRequests();
+    stream._callPullIfNeeded();
+  }
+
+  close() {
+    const stream = this._stream;
+    if (stream._state !== "readable" || stream._closeRequested) {
+      return;
+    }
+    stream._closeRequested = true;
+    stream._fulfillReadRequests();
+    stream._maybeClose();
+  }
+
+  error(error) {
+    this._stream._error(error);
+  }
+}
+
+class ReadableStreamDefaultReader {
+  constructor(stream) {
+    this._stream = stream;
+    this._released = false;
+  }
+
+  get closed() {
+    return this._stream._closedPromise;
+  }
+
+  read() {
+    const stream = this._stream;
+    if (this._released) {
+      return Promise.reject(new TypeError("This reader has been released"));
+    }
+    if (stream._state === "errored") {
+      return Promise.reject(stream._storedError);
+    }
+    if (stream._queue.length > 0) {
+      const value = stream._queue.shift();
+      stream._queueSize--;
+      stream._callPullIfNeeded();
+      stream._maybeClose();
+      return Promise.resolve({ value: value, done: false });
+    }
+    if (stream._state === "closed") {
+      return Promise.resolve({ value: undefined, done: true });
+    }
+    const request = {};
+    const promise = new Promise(function (resolve, reject) {
+      request.resolve = resolve;
+      request.reject = reject;
+    });
+    stream._readRequests.push(request);
+    stream._callPullIfNeeded();
+    return promise;
+  }
+
+  releaseLock() {
+    if (this._released) {
+      return;
+    }
+    this._released = true;
+    this._stream._reader = null;
+    const stream = this._stream;
+    while (stream._readRequests.length > 0) {
+      stream._readRequests.shift().reject(
+        new TypeError("The reader was released before the request completed")
+      );
+    }
+  }
+
+  cancel(reason) {
+    return this._stream.cancel(reason);
+  }
+}
+
+class ReadableStream {
+  constructor(source, strategy) {
+    source = source || {};
+    strategy = strategy || {};
+    this._source = source;
+    this._hwm =
+      typeof strategy.highWaterMark === "number" ? strategy.highWaterMark : 1;
+    this._queue = [];
+    this._queueSize = 0;
+    this._readRequests = [];
+    this._state = "readable";
+    this._storedError = undefined;
+    this._closeRequested = false;
+    this._reader = null;
+    this._pulling = false;
+    this._pullAgain = false;
+    this._closedPromise = new Promise((resolve, reject) => {
+      this._resolveClosed = resolve;
+      this._rejectClosed = reject;
+    });
+    this._closedPromise.catch(noop);
+    this._controller = new ReadableStreamDefaultController(this);
+    if (typeof this._source.start === "function") {
+      try {
+        this._source.start(this._controller);
+      } catch (error) {
+        this._error(error);
+      }
+    }
+    this._callPullIfNeeded();
+  }
+
+  get locked() {
+    return this._reader !== null;
+  }
+
+  getReader() {
+    if (this._reader !== null) {
+      throw new TypeError("ReadableStream is already locked");
+    }
+    this._reader = new ReadableStreamDefaultReader(this);
+    return this._reader;
+  }
+
+  cancel(reason) {
+    if (this._reader !== null) {
+      return Promise.reject(new TypeError("Cannot cancel a locked stream"));
+    }
+    if (this._state === "errored") {
+      return Promise.reject(this._storedError);
+    }
+    this._closeRequested = true;
+    this._state = "closed";
+    this._queue = [];
+    this._queueSize = 0;
+    this._resolveClosed();
+    this._fulfillReadRequests();
+    if (typeof this._source.cancel === "function") {
+      return Promise.resolve(this._source.cancel(reason)).then(noop);
+    }
+    return Promise.resolve();
+  }
+
+  async pipeTo(destination) {
+    const reader = this.getReader();
+    const writer = destination.getWriter();
+    try {
+      for (;;) {
+        const result = await reader.read();
+        if (result.done) {
+          break;
+        }
+        await writer.write(result.value);
+      }
+      await writer.close();
+    } catch (error) {
+      try {
+        await writer.abort(error);
+      } catch (ignored) {
+        /* abort failures do not mask the original error */
+      }
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  pipeThrough(transform, options) {
+    this.pipeTo(transform.writable, options).catch((error) => {
+      transform.readable.cancel(error).catch(noop);
+    });
+    return transform.readable;
+  }
+
+  _fulfillReadRequests() {
+    while (this._readRequests.length > 0) {
+      if (this._queue.length > 0) {
+        const request = this._readRequests.shift();
+        const value = this._queue.shift();
+        this._queueSize--;
+        request.resolve({ value: value, done: false });
+      } else if (this._closeRequested || this._state === "closed") {
+        this._readRequests.shift().resolve({ value: undefined, done: true });
+      } else {
+        break;
+      }
+    }
+    this._maybeClose();
+  }
+
+  _maybeClose() {
+    if (
+      this._closeRequested &&
+      this._queue.length === 0 &&
+      this._state === "readable"
+    ) {
+      this._state = "closed";
+      this._resolveClosed();
+      while (this._readRequests.length > 0) {
+        this._readRequests.shift().resolve({ value: undefined, done: true });
+      }
+    }
+  }
+
+  _error(error) {
+    if (this._state === "errored" || this._state === "closed") {
+      return;
+    }
+    this._state = "errored";
+    this._storedError = error;
+    this._queue = [];
+    this._queueSize = 0;
+    this._rejectClosed(error);
+    while (this._readRequests.length > 0) {
+      this._readRequests.shift().reject(error);
+    }
+  }
+
+  _needsPull() {
+    if (this._state !== "readable" || this._closeRequested) {
+      return false;
+    }
+    if (this._readRequests.length > 0) {
+      return true;
+    }
+    return this._queueSize < this._hwm;
+  }
+
+  _callPullIfNeeded() {
+    if (this._pulling) {
+      if (this._needsPull()) {
+        this._pullAgain = true;
+      }
+      return;
+    }
+    if (typeof this._source.pull !== "function" || !this._needsPull()) {
+      return;
+    }
+    this._pulling = true;
+    const self = this;
+    Promise.resolve(this._source.pull(this._controller)).then(
+      function () {
+        self._pulling = false;
+        if (self._pullAgain) {
+          self._pullAgain = false;
+          self._callPullIfNeeded();
+        }
+      },
+      function (error) {
+        self._pulling = false;
+        self._error(error);
+      }
+    );
+  }
+
+  [Symbol.asyncIterator]() {
+    const reader = this.getReader();
+    const self = this;
+    return {
+      next: function () {
+        return reader.read();
+      },
+      return: function (value) {
+        reader.releaseLock();
+        return Promise.resolve({ value: value, done: true });
+      },
+      [Symbol.asyncIterator]: function () {
+        return this;
+      },
+    };
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* WritableStream                                                            */
+/* ------------------------------------------------------------------------- */
+
+class WritableStreamDefaultWriter {
+  constructor(stream) {
+    this._stream = stream;
+    this._released = false;
+  }
+
+  get closed() {
+    return this._stream._closedPromise;
+  }
+
+  get ready() {
+    const stream = this._stream;
+    if (stream._state !== "writable") {
+      return Promise.reject(
+        stream._storedError || new TypeError("The stream is not writable")
+      );
+    }
+    if (stream._queueSize < stream._hwm) {
+      return Promise.resolve();
+    }
+    const request = {};
+    const promise = new Promise(function (resolve, reject) {
+      request.resolve = resolve;
+      request.reject = reject;
+    });
+    stream._readyWaiters.push(request);
+    return promise;
+  }
+
+  get desiredSize() {
+    return this._stream._hwm - this._stream._queueSize;
+  }
+
+  write(chunk) {
+    if (this._released) {
+      return Promise.reject(new TypeError("This writer has been released"));
+    }
+    return this._stream._enqueueWrite(chunk);
+  }
+
+  close() {
+    return this._stream._closeWriter();
+  }
+
+  abort(reason) {
+    return this._stream.abort(reason);
+  }
+
+  releaseLock() {
+    if (this._released) {
+      return;
+    }
+    this._released = true;
+    this._stream._writer = null;
+  }
+}
+
+class WritableStream {
+  constructor(sink, strategy) {
+    sink = sink || {};
+    strategy = strategy || {};
+    this._sink = sink;
+    this._hwm =
+      typeof strategy.highWaterMark === "number" ? strategy.highWaterMark : 1;
+    this._queue = [];
+    this._queueSize = 0;
+    this._writing = false;
+    this._state = "writable";
+    this._storedError = undefined;
+    this._closeRequested = false;
+    this._closing = false;
+    this._writer = null;
+    this._readyWaiters = [];
+    this._closedPromise = new Promise((resolve, reject) => {
+      this._resolveClosed = resolve;
+      this._rejectClosed = reject;
+    });
+    this._closedPromise.catch(noop);
+    if (typeof this._sink.start === "function") {
+      try {
+        const result = this._sink.start();
+        if (result && typeof result.then === "function") {
+          result.catch((error) => this._error(error));
+        }
+      } catch (error) {
+        this._error(error);
+      }
+    }
+  }
+
+  get locked() {
+    return this._writer !== null;
+  }
+
+  getWriter() {
+    if (this._writer !== null) {
+      throw new TypeError("WritableStream is already locked");
+    }
+    this._writer = new WritableStreamDefaultWriter(this);
+    return this._writer;
+  }
+
+  abort(reason) {
+    if (this._state === "closed") {
+      return Promise.resolve();
+    }
+    if (this._state === "errored") {
+      return Promise.reject(this._storedError);
+    }
+    const self = this;
+    const aborted =
+      typeof this._sink.abort === "function"
+        ? Promise.resolve(this._sink.abort(reason)).then(noop, noop)
+        : Promise.resolve();
+    this._error(reason);
+    return aborted.catch(noop).then(function () {
+      return undefined;
+    });
+  }
+
+  _enqueueWrite(chunk) {
+    if (this._state !== "writable") {
+      return Promise.reject(
+        this._storedError || new TypeError("The stream is not writable")
+      );
+    }
+    const self = this;
+    return new Promise(function (resolve, reject) {
+      self._queue.push({ chunk: chunk, resolve: resolve, reject: reject });
+      self._queueSize++;
+      self._processQueue();
+    });
+  }
+
+  _closeWriter() {
+    if (this._state === "errored") {
+      return Promise.reject(this._storedError);
+    }
+    if (this._state === "closed") {
+      return Promise.resolve();
+    }
+    this._closeRequested = true;
+    this._processQueue();
+    return this._closedPromise;
+  }
+
+  _processQueue() {
+    if (this._writing || this._state !== "writable") {
+      return;
+    }
+    if (this._queue.length === 0) {
+      if (this._closeRequested && !this._closing) {
+        this._closing = true;
+        const self = this;
+        const closing =
+          typeof this._sink.close === "function"
+            ? Promise.resolve(this._sink.close())
+            : Promise.resolve();
+        closing.then(
+          function () {
+            self._state = "closed";
+            self._resolveClosed();
+            self._notifyReady();
+          },
+          function (error) {
+            self._error(error);
+          }
+        );
+      }
+      return;
+    }
+    const item = this._queue.shift();
+    this._writing = true;
+    const self = this;
+    const written =
+      typeof this._sink.write === "function"
+        ? Promise.resolve(this._sink.write(item.chunk))
+        : Promise.resolve();
+    written.then(
+      function () {
+        self._writing = false;
+        self._queueSize--;
+        item.resolve();
+        self._notifyReady();
+        self._processQueue();
+      },
+      function (error) {
+        self._writing = false;
+        self._queueSize--;
+        item.reject(error);
+        self._error(error);
+      }
+    );
+  }
+
+  _notifyReady() {
+    if (this._state !== "writable") {
+      return;
+    }
+    if (this._queueSize < this._hwm) {
+      while (this._readyWaiters.length > 0) {
+        this._readyWaiters.shift().resolve();
+      }
+    }
+  }
+
+  _error(error) {
+    if (this._state === "errored" || this._state === "closed") {
+      return;
+    }
+    this._state = "errored";
+    this._storedError = error;
+    while (this._queue.length > 0) {
+      this._queue.shift().reject(error);
+    }
+    this._queueSize = 0;
+    this._rejectClosed(error);
+    while (this._readyWaiters.length > 0) {
+      this._readyWaiters.shift().reject(error);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* TransformStream and text streams                                          */
+/* ------------------------------------------------------------------------- */
+
+class TransformStream {
+  constructor(transformer, writableStrategy, readableStrategy) {
+    transformer = transformer || {};
+    let controller = null;
+    this.readable = new ReadableStream(
+      {
+        start: function (readableController) {
+          controller = readableController;
+          if (typeof transformer.start === "function") {
+            return transformer.start(readableController);
+          }
+        },
+        cancel: function (reason) {
+          if (typeof transformer.cancel === "function") {
+            return transformer.cancel(reason);
+          }
+        },
+      },
+      readableStrategy
+    );
+    this.writable = new WritableStream(
+      {
+        write: function (chunk) {
+          if (typeof transformer.transform === "function") {
+            return Promise.resolve(transformer.transform(chunk, controller));
+          }
+          controller.enqueue(chunk);
+        },
+        close: function () {
+          if (typeof transformer.flush === "function") {
+            return Promise.resolve(transformer.flush(controller)).then(function () {
+              controller.close();
+            });
+          }
+          controller.close();
+        },
+        abort: function (reason) {
+          controller.error(reason);
+          if (typeof transformer.cancel === "function") {
+            return transformer.cancel(reason);
+          }
+        },
+      },
+      writableStrategy
+    );
+  }
+}
+
+class TextEncoderStream {
+  constructor() {
+    this._transform = new TransformStream({
+      transform: function (chunk, controller) {
+        controller.enqueue(Buffer.from(String(chunk), "utf8"));
+      },
+    });
+    this.readable = this._transform.readable;
+    this.writable = this._transform.writable;
+  }
+
+  get encoding() {
+    return "utf-8";
+  }
+}
+
+class TextDecoderStream {
+  constructor(encoding) {
+    const decoder = new StringDecoder(encoding || "utf8");
+    this._transform = new TransformStream({
+      transform: function (chunk, controller) {
+        const text = decoder.write(Buffer.from(chunk));
+        if (text !== "") {
+          controller.enqueue(text);
+        }
+      },
+      flush: function (controller) {
+        const text = decoder.end();
+        if (text !== "") {
+          controller.enqueue(text);
+        }
+      },
+    });
+    this.readable = this._transform.readable;
+    this.writable = this._transform.writable;
+  }
+
+  get encoding() {
+    return "utf-8";
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Queuing strategies                                                        */
+/* ------------------------------------------------------------------------- */
+
+class CountQueuingStrategy {
+  constructor(init) {
+    this.highWaterMark = init && init.highWaterMark !== undefined ? init.highWaterMark : 0;
+  }
+  size() {
+    return 1;
+  }
+}
+
+class ByteLengthQueuingStrategy {
+  constructor(init) {
+    this.highWaterMark = init && init.highWaterMark !== undefined ? init.highWaterMark : 0;
+  }
+  size(chunk) {
+    return chunk.byteLength !== undefined ? chunk.byteLength : chunk.length;
+  }
+}
+
+function exposeGlobal(name, value) {
+  Object.defineProperty(globalThis, name, {
+    value: value,
+    writable: true,
+    configurable: true,
+    enumerable: false,
+  });
+}
+
+const exported = {
+  ReadableStream: ReadableStream,
+  ReadableStreamDefaultController: ReadableStreamDefaultController,
+  ReadableStreamDefaultReader: ReadableStreamDefaultReader,
+  WritableStream: WritableStream,
+  WritableStreamDefaultWriter: WritableStreamDefaultWriter,
+  TransformStream: TransformStream,
+  TextEncoderStream: TextEncoderStream,
+  TextDecoderStream: TextDecoderStream,
+  CountQueuingStrategy: CountQueuingStrategy,
+  ByteLengthQueuingStrategy: ByteLengthQueuingStrategy,
+};
+
+/* Overwrite the loader's lazy accessors without reading them (reading would
+ * re-enter the module loader before its exports are registered). */
+for (const name of Object.keys(exported)) {
+  exposeGlobal(name, exported[name]);
+}
+
+module.exports = exported;
