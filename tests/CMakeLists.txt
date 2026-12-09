@@ -464,3 +464,14 @@ jsrt_c_options(jsrt_test_http2)
 
 add_test(NAME modules.http2 COMMAND jsrt_test_http2)
 set_tests_properties(modules.http2 PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_util util/test_util.c)
+target_include_directories(jsrt_test_util PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_util PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_util)
+
+add_test(NAME modules.util COMMAND jsrt_test_util)
+set_tests_properties(modules.util PROPERTIES TIMEOUT 60)

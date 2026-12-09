@@ -440,6 +440,174 @@ function debuglog() {
   return function noop() {};
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* util.parseArgs                                                            */
+/* ------------------------------------------------------------------------- */
+
+function parseArgsError(code, message) {
+  const error = new TypeError(message);
+  error.code = code;
+  return error;
+}
+
+function parseArgs(config) {
+  config = config || {};
+  const args = config.args !== undefined ? config.args : process.argv.slice(2);
+  const options = config.options || {};
+  const strict = config.strict !== false;
+  const allowPositionals = config.allowPositionals === true;
+  const wantTokens = config.tokens === true;
+  const values = Object.create(null);
+  const positionals = [];
+  const tokens = [];
+  const shorts = Object.create(null);
+
+  for (const name of Object.keys(options)) {
+    const option = options[name] || {};
+    values[name] = option.multiple
+      ? option.default !== undefined ? option.default.slice() : []
+      : option.default;
+    if (option.short !== undefined) {
+      shorts[String(option.short)] = name;
+    }
+  }
+
+  function store(name, value, rawName, index) {
+    const option = options[name];
+    if (option === undefined) {
+      if (strict) {
+        throw parseArgsError("ERR_PARSE_ARGS_UNKNOWN_OPTION",
+                             "Unknown option '" + rawName + "'");
+      }
+      values[name] = value;
+      return;
+    }
+    if (option.type === "boolean") {
+      if (typeof value !== "boolean") {
+        throw parseArgsError("ERR_PARSE_ARGS_INVALID_OPTION_VALUE",
+                             "Option '" + rawName + "' does not take a value");
+      }
+    } else if (typeof value !== "string") {
+      throw parseArgsError("ERR_PARSE_ARGS_INVALID_OPTION_VALUE",
+                           "Option '" + rawName + "' requires a value");
+    }
+    if (option.multiple) {
+      values[name].push(value);
+    } else {
+      if (values[name] !== undefined && strict) {
+        throw parseArgsError("ERR_PARSE_ARGS_INVALID_OPTION_VALUE",
+                             "Option '" + rawName + "' cannot be used multiple times");
+      }
+      values[name] = value;
+    }
+    if (wantTokens) {
+      tokens.push({ kind: "option", name: name, rawName: rawName, value: value, index: index });
+    }
+  }
+
+  function takeValue(name, rawName, index, inlineValue) {
+    const option = options[name];
+    if (option !== undefined && option.type === "boolean") {
+      if (inlineValue !== undefined) {
+        store(name, inlineValue === "true", rawName, index);
+      } else {
+        store(name, true, rawName, index);
+      }
+      return index;
+    }
+    let value = inlineValue;
+    if (value === undefined) {
+      if (index + 1 >= args.length) {
+        throw parseArgsError("ERR_PARSE_ARGS_INVALID_OPTION_VALUE",
+                             "Option '" + rawName + "' requires a value");
+      }
+      value = args[++index];
+    }
+    store(name, String(value), rawName, index);
+    return index;
+  }
+
+  for (let i = 0; i < args.length; i++) {
+    const argument = String(args[i]);
+    if (argument === "--") {
+      for (let rest = i + 1; rest < args.length; rest++) {
+        if (!allowPositionals && strict) {
+          throw parseArgsError("ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL",
+                               "Unexpected argument '" + args[rest] + "'");
+        }
+        positionals.push(String(args[rest]));
+        if (wantTokens) {
+          tokens.push({ kind: "positional", value: String(args[rest]), index: rest });
+        }
+      }
+      break;
+    }
+    if (argument.slice(0, 2) === "--") {
+      const body = argument.slice(2);
+      const eq = body.indexOf("=");
+      const rawName = eq === -1 ? body : body.slice(0, eq);
+      const inline = eq === -1 ? undefined : body.slice(eq + 1);
+      if (rawName.slice(0, 3) === "no-") {
+        const positive = rawName.slice(3);
+        const option = options[positive];
+        if (option !== undefined && option.type === "boolean") {
+          if (inline !== undefined) {
+            throw parseArgsError("ERR_PARSE_ARGS_INVALID_OPTION_VALUE",
+                                 "Option '--" + rawName + "' does not take a value");
+          }
+          store(positive, false, "--" + rawName, i);
+          continue;
+        }
+      }
+      if (options[rawName] === undefined && strict) {
+        throw parseArgsError("ERR_PARSE_ARGS_UNKNOWN_OPTION",
+                             "Unknown option '--" + rawName + "'");
+      }
+      i = takeValue(rawName, "--" + rawName, i, inline);
+      continue;
+    }
+    if (argument.slice(0, 1) === "-" && argument.length > 1) {
+      const letters = argument.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const letter = letters[j];
+        const name = shorts[letter];
+        if (name === undefined) {
+          if (strict) {
+            throw parseArgsError("ERR_PARSE_ARGS_UNKNOWN_OPTION",
+                                 "Unknown option '-" + letter + "'");
+          }
+          continue;
+        }
+        if (options[name].type === "boolean") {
+          store(name, true, "-" + letter, i);
+          continue;
+        }
+        const remainder = letters.slice(j + 1);
+        i = takeValue(name, "-" + letter, i,
+                      remainder.startsWith("=") ? remainder.slice(1)
+                                                : remainder.length > 0 ? remainder : undefined);
+        break;
+      }
+      continue;
+    }
+    if (!allowPositionals && strict) {
+      throw parseArgsError("ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL",
+                           "Unexpected argument '" + argument + "'");
+    }
+    positionals.push(argument);
+    if (wantTokens) {
+      tokens.push({ kind: "positional", value: argument, index: i });
+    }
+  }
+
+  const result = { values: values, positionals: positionals };
+  if (wantTokens) {
+    result.tokens = tokens;
+  }
+  return result;
+}
+
 module.exports = {
   format: format,
   formatWithOptions: formatWithOptions,
@@ -451,6 +619,7 @@ module.exports = {
   types: types,
   deprecate: deprecate,
   debuglog: debuglog,
+  parseArgs: parseArgs,
 };
 
 /* TextDecoder/TextEncoder live in the intl subproject (JNI-backed); the
