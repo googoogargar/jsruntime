@@ -121,13 +121,17 @@ class ChildProcess extends EventEmitter {
   async _pump(stream, readable) {
     try {
       for (;;) {
-        const chunk = await native.read(this._handle, stream, 65536);
+        const chunk = native.readAvailable(this._handle, stream, 65536);
         if (chunk === null) {
           readable.push(null);
           return;
         }
-        if (!readable.push(Buffer.from(chunk))) {
+        if (chunk !== undefined && !readable.push(Buffer.from(chunk))) {
           await readable._waitReadable();
+          continue;
+        }
+        if (chunk === undefined) {
+          await new Promise((resolve) => setTimeout(resolve, 1));
         }
       }
     } catch (error) {

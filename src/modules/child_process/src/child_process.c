@@ -419,6 +419,52 @@ static JSValue native_read(JSContext *ctx, JSValueConst this_val, int argc,
   return start_async(ctx, task);
 }
 
+static JSValue native_read_available(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv) {
+  (void)this_val;
+  child_handle_t *child = argc >= 1 ? child_from(ctx, argv[0]) : NULL;
+  if (child == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid child process handle");
+  }
+  JNIEnv *env = child_env();
+  if (env == NULL) {
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "child_process requires the Java runtime");
+  }
+  int32_t stream = 1;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &stream, argv[1]);
+  }
+  int32_t max = 65536;
+  if (argc >= 3) {
+    JS_ToInt32(ctx, &max, argv[2]);
+  }
+  jmethodID method = (*env)->GetMethodID(env, child->bridge_class, "readAvailable", "(II)[B");
+  jbyteArray result = (jbyteArray)(*env)->CallObjectMethod(
+      env, child->process, method, (jint)stream, (jint)(max > 0 ? max : 65536));
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_CHILD_PROCESS", "unable to read from the child process");
+  }
+  if (result == NULL) {
+    return JS_NULL;
+  }
+  jsize length = (*env)->GetArrayLength(env, result);
+  if (length == 0) {
+    (*env)->DeleteLocalRef(env, result);
+    return JS_UNDEFINED;
+  }
+  uint8_t *bytes = malloc((size_t)length);
+  if (bytes == NULL) {
+    (*env)->DeleteLocalRef(env, result);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  (*env)->GetByteArrayRegion(env, result, 0, length, (jbyte *)bytes);
+  JSValue output = JS_NewArrayBufferCopy(ctx, bytes, (size_t)length);
+  free(bytes);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
 static JSValue native_write(JSContext *ctx, JSValueConst this_val, int argc,
                             JSValueConst *argv) {
   (void)this_val;
@@ -569,6 +615,7 @@ int jsrt_child_process_install(jsrt_context_t *context) {
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE)
   DEFINE("spawn", native_spawn, 3);
   DEFINE("read", native_read, 3);
+  DEFINE("readAvailable", native_read_available, 3);
   DEFINE("write", native_write, 2);
   DEFINE("wait", native_wait, 1);
   DEFINE("closeStdin", native_close_stdin, 1);

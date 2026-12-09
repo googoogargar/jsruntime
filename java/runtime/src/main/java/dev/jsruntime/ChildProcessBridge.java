@@ -47,6 +47,26 @@ public final class ChildProcessBridge {
         return Arrays.copyOf(buffer, read);
     }
 
+    /**
+     * Non-blocking read: returns available bytes, an empty array when no data
+     * is ready yet, or null at EOF. Polling this keeps the two general-pool
+     * threads free for stdin writes and waitFor.
+     */
+    public byte[] readAvailable(int stream, int maxBytes) throws IOException {
+        InputStream input = stream == 1 ? stdout : stderr;
+        int available = input.available();
+        if (available > 0) {
+            int size = Math.min(available, Math.max(maxBytes, 1));
+            byte[] buffer = new byte[size];
+            int read = input.read(buffer, 0, size);
+            return read <= 0 ? new byte[0] : Arrays.copyOf(buffer, read);
+        }
+        if (!process.isAlive()) {
+            return null;
+        }
+        return new byte[0];
+    }
+
     public int writeStdin(byte[] data) throws IOException {
         stdin.write(data);
         stdin.flush();
