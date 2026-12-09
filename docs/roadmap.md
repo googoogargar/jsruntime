@@ -68,7 +68,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `os`, `process` | 🚧 | `process`: cwd/env/pid/platform/arch/hrtime/uptime/nextTick/stdout/stderr/exit + EventEmitter; `os`: platform/arch/uname fields/hostname/homedir/tmpdir/memory/uptime/loadavg/cpus/availableParallelism/endianness/userInfo/networkInterfaces/signals (Android platform differences documented); getPriority/setPriority and stdin/signals pending |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
-| `dns` | ⬜ | |
+| `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
 | `fs` + 8-thread I/O pool | 🚧 | dedicated 8-worker pool (self-pipe, loop refs): readFile/writeFile/appendFile/stat/lstat/mkdir(recursive)/readdir(withFileTypes)/unlink/rename/access/realpath/existsSync, fd APIs (open/close/read/write/fstat/fsync), copyFile/chmod/truncate/mkdtemp, FileHandle, `fs/promises`, encodings, Stats/Dirent, Node error mapping; fs streams, watch, symlink/link/utimes pending |
 | `net`, `dgram` | ⬜ | |
 | `http`, `https`, `http2` | ⬜ | |
@@ -108,3 +108,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 16 | `vm` module: realm contexts, current-context/realm evaluation, sandbox copy-in/out, Script, compileFunction, timeout enforcement; 42-assertion test suite. |
 | 17 | `fs` with its dedicated 8-thread I/O pool and core sync/callback/promises APIs; encodings, Stats/Dirent, error mapping, concurrent async I/O test suite. |
 | 18 | fs completion: descriptor APIs, copyFile/chmod/truncate/mkdtemp, FileHandle and the `fs/promises` specifier; fd/async/promise test coverage. |
+| 19 | `dns` (POSIX lookup/reverse/lookupService) on the general thread pool, promises API and error mapping; concurrent lookup tests. |

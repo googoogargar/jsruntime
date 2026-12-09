@@ -267,3 +267,14 @@ jsrt_c_options(jsrt_test_fs)
 
 add_test(NAME modules.fs COMMAND jsrt_test_fs)
 set_tests_properties(modules.fs PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_dns dns/test_dns.c)
+target_include_directories(jsrt_test_dns PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_dns PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_dns)
+
+add_test(NAME modules.dns COMMAND jsrt_test_dns)
+set_tests_properties(modules.dns PROPERTIES TIMEOUT 60)
