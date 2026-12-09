@@ -410,6 +410,60 @@ public final class JniSmoke {
             }
         }
 
+        // TLS server through JNI (SSLServerSocket) with the client above.
+        try (JsRuntime tlsServerRuntime = new JsRuntime()) {
+            try {
+                String certsDirectory = System.getProperty("jsrt.test.certs")
+                        .replace("\\", "\\\\");
+                Path tlsServerMain = Files.createTempFile("jsrt-tls-server-", ".js");
+                String tlsServerScript = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const tls = require('node:tls');",
+                        "const fs = require('node:fs');",
+                        "const path = require('node:path');",
+                        "const assert = require('node:assert');",
+                        "const directory = '" + certsDirectory + "';",
+                        "const cert = fs.readFileSync(path.join(directory, 'cert.pem'), 'utf8');",
+                        "const key = fs.readFileSync(path.join(directory, 'key.pem'), 'utf8');",
+                        "const server = tls.createServer({ cert: cert, key: key }, (socket) => {",
+                        "  socket.on('data', (chunk) => { socket.write('echo:' + chunk); socket.end(); });",
+                        "});",
+                        "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",
+                        "const port = server.address().port;",
+                        "assert.ok(port > 0);",
+                        "const client = await new Promise((resolve, reject) => {",
+                        "  const socket = tls.connect(port, '127.0.0.1', { rejectUnauthorized: false });",
+                        "  socket.once('secureConnect', () => resolve(socket));",
+                        "  socket.once('error', reject);",
+                        "});",
+                        "const reply = await new Promise((resolve, reject) => {",
+                        "  let data = '';",
+                        "  client.on('data', (chunk) => { data += chunk; if (data === 'echo:server-ping') { resolve(data); } });",
+                        "  client.on('error', reject);",
+                        "  client.write('server-ping');",
+                        "});",
+                        "assert.strictEqual(reply, 'echo:server-ping');",
+                        "client.end();",
+                        "await new Promise((resolve) => server.close(resolve));",
+                        "globalThis.__tlsServerDone = true;",
+                        "} catch (error) {",
+                        "  globalThis.__tlsServerError = String(error && error.message);",
+                        "}",
+                        "})();");
+                Files.write(tlsServerMain, tlsServerScript.getBytes(StandardCharsets.UTF_8));
+                check(tlsServerRuntime.runMain(tlsServerMain.toString()) == 0,
+                        "TLS server entry point ran");
+                check("true".equals(tlsServerRuntime.eval("globalThis.__tlsServerDone === true")),
+                        "TLS server accept/echo through JNI");
+                check("undefined".equals(tlsServerRuntime.eval("globalThis.__tlsServerError")),
+                        "TLS server reported no error");
+                Files.deleteIfExists(tlsServerMain);
+            } catch (IOException error) {
+                check(false, "TLS server test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);

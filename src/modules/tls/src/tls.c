@@ -25,12 +25,17 @@
 extern const uint8_t jsrt_tls_qbc[];
 extern const uint32_t jsrt_tls_qbc_size;
 
-typedef enum { kConnect, kWrite } tls_op_t;
+typedef enum { kConnect, kWrite, kAccept } tls_op_t;
 
 typedef struct {
   uint64_t id;
   jobject socket;
 } tls_handle_t;
+
+typedef struct {
+  uint64_t id;
+  jobject server;
+} tls_server_t;
 
 typedef struct {
   jsrt_context_t *context;
@@ -43,6 +48,7 @@ typedef struct {
   bool reject_unauthorized;
   int timeout;
   tls_handle_t *handle;
+  tls_server_t *server;
   unsigned char *input;
   size_t input_len;
   jobject socket;
@@ -54,6 +60,9 @@ typedef struct {
 static tls_handle_t **handles;
 static size_t handle_count;
 static size_t handle_cap;
+static tls_server_t **servers;
+static size_t server_count;
+static size_t server_cap;
 static uint64_t next_id;
 
 static tls_handle_t *find_handle(uint64_t id) {
@@ -63,6 +72,24 @@ static tls_handle_t *find_handle(uint64_t id) {
     }
   }
   return NULL;
+}
+
+static tls_server_t *find_server(uint64_t id) {
+  for (size_t i = 0; i < server_count; i++) {
+    if (servers[i]->id == id) {
+      return servers[i];
+    }
+  }
+  return NULL;
+}
+
+static void remove_server(tls_server_t *server) {
+  for (size_t i = 0; i < server_count; i++) {
+    if (servers[i] == server) {
+      servers[i] = servers[--server_count];
+      return;
+    }
+  }
 }
 
 static void remove_handle(tls_handle_t *handle) {
@@ -175,10 +202,40 @@ static void run_write(tls_task_t *task) {
   }
 }
 
+static void run_accept_task(tls_task_t *task) {
+  JNIEnv *env = task_env(task);
+  if (env == NULL) {
+    return;
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsServerBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    task->error = 1;
+    snprintf(task->error_message, sizeof(task->error_message),
+             "TlsServerBridge is not on the classpath");
+    return;
+  }
+  jmethodID method = (*env)->GetMethodID(
+      env, bridge, "accept", "()Ljavax/net/ssl/SSLSocket;");
+  jobject socket = (*env)->CallObjectMethod(env, task->server->server, method);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (socket == NULL || (*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    task->error = 1;
+    snprintf(task->error_message, sizeof(task->error_message),
+             "TLS server accept failed");
+    return;
+  }
+  task->socket = (*env)->NewGlobalRef(env, socket);
+  (*env)->DeleteLocalRef(env, socket);
+}
+
 static void run_task(void *arg) {
   tls_task_t *task = arg;
   if (task->op == kConnect) {
     run_connect(task);
+  } else if (task->op == kAccept) {
+    run_accept_task(task);
   } else {
     run_write(task);
   }
@@ -235,7 +292,7 @@ static void task_after(void *arg, int status) {
     JSValue rejected = JS_Call(ctx, task->reject, JS_UNDEFINED, 1, &error);
     JS_FreeValue(ctx, rejected);
     JS_FreeValue(ctx, error);
-  } else if (task->op == kConnect) {
+  } else if (task->op == kConnect || task->op == kAccept) {
     tls_handle_t *handle = add_handle(task->socket);
     task->socket = NULL; /* transferred to the handle */
     if (handle == NULL) {
@@ -278,6 +335,157 @@ static JSValue start_task(JSContext *ctx, tls_task_t *task) {
     return JS_ThrowInternalError(ctx, "tls thread pool is not available");
   }
   return promise;
+}
+
+static JSValue native_server_create(JSContext *ctx, JSValueConst this_val, int argc,
+                                   JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "serverCreate requires (cert, key)");
+  }
+  JNIEnv *env = tls_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const char *certificate = JS_ToCString(ctx, argv[0]);
+  const char *private_key = JS_ToCString(ctx, argv[1]);
+  if (certificate == NULL || private_key == NULL) {
+    if (certificate != NULL) JS_FreeCString(ctx, certificate);
+    if (private_key != NULL) JS_FreeCString(ctx, private_key);
+    return JS_EXCEPTION;
+  }
+  int32_t port = 0;
+  if (argc >= 3) {
+    JS_ToInt32(ctx, &port, argv[2]);
+  }
+  const char *host = "";
+  if (argc >= 4) {
+    host = JS_ToCString(ctx, argv[3]);
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsServerBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    JS_FreeCString(ctx, certificate);
+    JS_FreeCString(ctx, private_key);
+    if (argc >= 4 && host != NULL) JS_FreeCString(ctx, host);
+    return tls_error(ctx, "ERR_JNI_UNAVAILABLE", "TlsServerBridge is not on the classpath");
+  }
+  jmethodID constructor = (*env)->GetMethodID(
+      env, bridge, "<init>",
+      "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V");
+  jstring jcert = (*env)->NewStringUTF(env, certificate);
+  jstring jkey = (*env)->NewStringUTF(env, private_key);
+  jstring jhost = (*env)->NewStringUTF(env, host != NULL ? host : "");
+  jobject server = (*env)->NewObject(env, bridge, constructor, jcert, jkey,
+                                     (jint)port, jhost);
+  JS_FreeCString(ctx, certificate);
+  JS_FreeCString(ctx, private_key);
+  if (argc >= 4 && host != NULL) JS_FreeCString(ctx, host);
+  (*env)->DeleteLocalRef(env, jcert);
+  (*env)->DeleteLocalRef(env, jkey);
+  (*env)->DeleteLocalRef(env, jhost);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (server == NULL || (*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    return tls_error(ctx, "ERR_TLS", "unable to create the TLS server");
+  }
+  jobject global = (*env)->NewGlobalRef(env, server);
+  (*env)->DeleteLocalRef(env, server);
+  if (server_count == server_cap) {
+    size_t cap = server_cap != 0 ? server_cap * 2 : 4;
+    tls_server_t **grown = realloc(servers, cap * sizeof(*grown));
+    if (grown == NULL) {
+      (*env)->DeleteGlobalRef(env, global);
+      return JS_ThrowOutOfMemory(ctx);
+    }
+    servers = grown;
+    server_cap = cap;
+  }
+  tls_server_t *entry = calloc(1, sizeof(*entry));
+  if (entry == NULL) {
+    (*env)->DeleteGlobalRef(env, global);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  entry->id = ++next_id;
+  entry->server = global;
+  servers[server_count++] = entry;
+  return JS_NewInt64(ctx, (int64_t)entry->id);
+}
+
+static JSValue native_server_port(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid TLS server");
+  }
+  tls_server_t *server = find_server((uint64_t)id);
+  if (server == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid TLS server");
+  }
+  JNIEnv *env = tls_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsServerBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return tls_error(ctx, "ERR_JNI_UNAVAILABLE", "TlsServerBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetMethodID(env, bridge, "port", "()I");
+  jint port = (*env)->CallIntMethod(env, server->server, method);
+  (*env)->DeleteLocalRef(env, bridge);
+  return JS_NewInt32(ctx, port);
+}
+
+static JSValue native_server_accept(JSContext *ctx, JSValueConst this_val,
+                                    int argc, JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid TLS server");
+  }
+  tls_server_t *server = find_server((uint64_t)id);
+  if (server == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid TLS server");
+  }
+  tls_task_t *task = calloc(1, sizeof(*task));
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->context = jsrt_context_owner(ctx);
+  task->op = kAccept;
+  task->server = server;
+  task->resolve = JS_UNDEFINED;
+  task->reject = JS_UNDEFINED;
+  return start_task(ctx, task);
+}
+
+static JSValue native_server_close(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_UNDEFINED;
+  }
+  tls_server_t *server = find_server((uint64_t)id);
+  if (server == NULL) {
+    return JS_UNDEFINED;
+  }
+  JNIEnv *env = jsrt_jni_env_get();
+  if (env != NULL) {
+    jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsServerBridge");
+    if (bridge != NULL) {
+      jmethodID method = (*env)->GetMethodID(env, bridge, "close", "()V");
+      (*env)->CallVoidMethod(env, server->server, method);
+      (*env)->ExceptionClear(env);
+      (*env)->DeleteLocalRef(env, bridge);
+    }
+    (*env)->DeleteGlobalRef(env, server->server);
+  }
+  remove_server(server);
+  free(server);
+  return JS_UNDEFINED;
 }
 
 static JSValue native_connect(JSContext *ctx, JSValueConst this_val, int argc,
@@ -510,6 +718,21 @@ static JSValue native_peer_certificate(JSContext *ctx, JSValueConst this_val,
 static void tls_cleanup(void *arg) {
   jsrt_context_t *context = arg;
   JNIEnv *env = jsrt_jni_env_get();
+  for (size_t i = server_count; i > 0; i--) {
+    tls_server_t *server = servers[i - 1];
+    if (env != NULL) {
+      jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsServerBridge");
+      if (bridge != NULL) {
+        jmethodID method = (*env)->GetMethodID(env, bridge, "close", "()V");
+        (*env)->CallVoidMethod(env, server->server, method);
+        (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, bridge);
+      }
+      (*env)->DeleteGlobalRef(env, server->server);
+    }
+    remove_server(server);
+    free(server);
+  }
   for (size_t i = handle_count; i > 0; i--) {
     tls_handle_t *handle = handles[i - 1];
     if (env != NULL) {
@@ -547,6 +770,10 @@ int jsrt_tls_install(jsrt_context_t *context) {
   DEFINE("write", native_write, 2);
   DEFINE("close", native_close, 1);
   DEFINE("peerCertificate", native_peer_certificate, 1);
+  DEFINE("serverCreate", native_server_create, 4);
+  DEFINE("serverPort", native_server_port, 1);
+  DEFINE("serverAccept", native_server_accept, 1);
+  DEFINE("serverClose", native_server_close, 1);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_tls", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

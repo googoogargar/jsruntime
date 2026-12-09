@@ -6,6 +6,7 @@
 // certificates are not implemented yet.
 "use strict";
 
+const { EventEmitter } = require("node:events");
 const { Duplex } = require("node:stream");
 const { Buffer } = require("node:buffer");
 const process = require("node:process");
@@ -169,8 +170,115 @@ function connect() {
   return socket;
 }
 
+class Server extends EventEmitter {
+  constructor(options, listener) {
+    super();
+    this._options = options || {};
+    this._serverId = 0;
+    this._port = 0;
+    this._host = "0.0.0.0";
+    this._closed = true;
+    this._sockets = new Set();
+    if (typeof listener === "function") {
+      this.on("secureConnection", listener);
+    }
+  }
+
+  listen(port, host, callback) {
+    if (typeof host === "function") {
+      callback = host;
+      host = "0.0.0.0";
+    }
+    this._host = host === undefined ? "0.0.0.0" : String(host);
+    this._serverId = native.serverCreate(
+      String(this._options.cert || ""),
+      String(this._options.key || ""),
+      Number(port) || 0,
+      this._host
+    );
+    this._port = native.serverPort(this._serverId);
+    this._closed = false;
+    process.nextTick(() => {
+      this.emit("listening");
+      if (typeof callback === "function") {
+        callback();
+      }
+    });
+    this._acceptLoop();
+    return this;
+  }
+
+  _acceptLoop() {
+    if (this._closed || !this._serverId) {
+      return;
+    }
+    native.serverAccept(this._serverId).then(
+      (handle) => {
+        if (this._closed) {
+          native.close(handle);
+          return;
+        }
+        const socket = new TLSSocket(handle, { rejectUnauthorized: false });
+        socket.encrypted = true;
+        this._sockets.add(socket);
+        socket.once("close", () => this._sockets.delete(socket));
+        this.emit("secureConnection", socket);
+        this.emit("connection", socket);
+        this._acceptLoop();
+      },
+      (error) => {
+        if (!this._closed) {
+          this.emit("error", error);
+        }
+      }
+    );
+  }
+
+  address() {
+    if (this._closed) {
+      return null;
+    }
+    return { address: this._host, family: "IPv4", port: this._port };
+  }
+
+  close(callback) {
+    if (this._closed) {
+      if (typeof callback === "function") {
+        process.nextTick(callback);
+      }
+      return this;
+    }
+    this._closed = true;
+    if (this._serverId) {
+      native.serverClose(this._serverId);
+      this._serverId = 0;
+    }
+    for (const socket of this._sockets) {
+      socket.destroy();
+    }
+    this._sockets.clear();
+    process.nextTick(() => {
+      this.emit("close");
+      if (typeof callback === "function") {
+        callback();
+      }
+    });
+    return this;
+  }
+}
+
+function createServer(options, listener) {
+  if (typeof options === "function") {
+    listener = options;
+    options = {};
+  }
+  return new Server(options, listener);
+}
+
 module.exports = {
   connect: connect,
+  createServer: createServer,
+  Server: Server,
   TLSSocket: TLSSocket,
   createSecureContext: function () {
     return {};

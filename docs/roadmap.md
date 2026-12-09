@@ -75,7 +75,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
 | `http` | 🚧 | server: llhttp + net (http.Server, IncomingMessage, ServerResponse, chunked/Content-Length, keep-alive/pipelining, idle keep-alive timeout, malformed 400); client: OkHttp via JNI (http.request/get, buffered request/response, headers); http.Agent behaviour, streaming request bodies and http2 pending |
 | `https` | 🚧 | client through OkHttp (TLS handled by the JVM); https.createServer not implemented (server side is HTTP/1.1 llhttp only) |
-| `tls` | ⬜ | via OkHttp/JCA JNI |
+| `tls` | ✅ | client and server TLS through Java JSSE (JNI): tls.connect/TLSSocket with SNI, rejectUnauthorized, peer certificate, async handshake/write and polled reads; tls.createServer with PEM cert/key via SSLServerSocket, accept loop, secureConnection/connection events. Certificate verification policy follows the JVM trust store (no custom CA options yet) |
 | OkHttp bridge | ✅ | Java HttpBridge on OkHttp's dispatcher with daemon threads; results posted to the loop thread through jsrt_loop_post_threadsafe; runtime exit is not blocked |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
@@ -147,3 +147,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 48 | WebCrypto key APIs on top of the JNI crypto backends: AES-GCM encrypt/decrypt, HMAC/RSA sign/verify, generateKey/importKey/exportKey and PBKDF2 derivation; JVM tests exercise AES-GCM, HMAC and RSA. |
 | 49 | process.stdin is a real Readable fed by an epoll-watched fd, and POSIX signals are delivered through a self-pipe (epoll) with Node-style default actions; process.kill added; tests cover pipe stdin and SIGUSR1 delivery. |
 | 50 | fs residual APIs completed: symlink/readlink/link, utimes/lutimes, chown/lchown/fchown, fchmod/ftruncate (sync + IO-pool async + promises); tests for links, timestamps, fd metadata and truncation. |
+| 51 | TLS server support: Java SSLServerSocket bridge (PEM cert/key), tls.createServer with accept loop and secureConnection events, sharing the TLSSocket implementation; JVM test connects a client and echoes through the server. |
