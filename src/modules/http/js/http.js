@@ -274,7 +274,9 @@ class Server extends EventEmitter {
     this._options = options || {};
     this._connections = new Set();
     this.keepAliveTimeout = 5000;
-    this._server = net.createServer();
+    this._server = typeof this._options.serverFactory === "function"
+      ? this._options.serverFactory()
+      : net.createServer();
     this._server.on("listening", () => this.emit("listening"));
     this._server.on("close", () => {
       this._listening = false;

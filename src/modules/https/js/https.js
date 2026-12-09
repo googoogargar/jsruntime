@@ -27,18 +27,29 @@ function get() {
   return req;
 }
 
-function createServer() {
-  const error = new Error(
-    "https.createServer is not supported: the runtime provides the HTTP server over llhttp only"
-  );
-  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
-  throw error;
+function createServer(options, listener) {
+  options = options || {};
+  const tls = require("node:tls");
+  const tlsOptions = {
+    cert: options.cert,
+    key: options.key,
+    ciphers: options.ciphers,
+    minVersion: options.minVersion,
+    maxVersion: options.maxVersion,
+  };
+  const httpOptions = Object.assign({}, options, {
+    serverFactory: function () {
+      return tls.createServer(tlsOptions);
+    },
+  });
+  return new http.Server(httpOptions, listener);
 }
 
 module.exports = {
   request: request,
   get: get,
   createServer: createServer,
+  Server: http.Server,
   Agent: http.Agent,
   globalAgent: undefined,
 };

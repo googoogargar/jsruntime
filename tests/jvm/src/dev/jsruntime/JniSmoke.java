@@ -464,6 +464,65 @@ public final class JniSmoke {
             }
         }
 
+        // HTTPS server: TLS accept + llhttp HTTP parsing in one runtime.
+        try (JsRuntime httpsRuntime = new JsRuntime()) {
+            try {
+                String certsDirectory = System.getProperty("jsrt.test.certs")
+                        .replace("\\", "\\\\");
+                Path httpsMain = Files.createTempFile("jsrt-https-", ".js");
+                String httpsScript = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const https = require('node:https');",
+                        "const tls = require('node:tls');",
+                        "const fs = require('node:fs');",
+                        "const path = require('node:path');",
+                        "const assert = require('node:assert');",
+                        "const directory = '" + certsDirectory + "';",
+                        "const cert = fs.readFileSync(path.join(directory, 'cert.pem'), 'utf8');",
+                        "const key = fs.readFileSync(path.join(directory, 'key.pem'), 'utf8');",
+                        "const server = https.createServer({ cert: cert, key: key }, (request, response) => {",
+                        "  response.writeHead(200, { 'content-type': 'text/plain' });",
+                        "  response.end('https hello');",
+                        "});",
+                        "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",
+                        "const port = server.address().port;",
+                        "const client = await new Promise((resolve, reject) => {",
+                        "  const socket = tls.connect(port, '127.0.0.1', { rejectUnauthorized: false });",
+                        "  socket.once('secureConnect', () => resolve(socket));",
+                        "  socket.once('error', reject);",
+                        "});",
+                        "let responseText = '';",
+                        "const finished = new Promise((resolve, reject) => {",
+                        "  client.on('data', (chunk) => { responseText += chunk; });",
+                        "  client.on('end', resolve);",
+                        "  client.on('close', resolve);",
+                        "  client.on('error', reject);",
+                        "});",
+                        "client.write('GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n');",
+                        "await finished;",
+                        "assert.ok(responseText.indexOf(' 200 ') !== -1, responseText);",
+                        "assert.ok(responseText.indexOf('https hello') !== -1, responseText);",
+                        "client.end();",
+                        "await new Promise((resolve) => server.close(resolve));",
+                        "globalThis.__httpsDone = true;",
+                        "} catch (error) {",
+                        "  globalThis.__httpsError = String(error && error.message);",
+                        "}",
+                        "})();");
+                Files.write(httpsMain, httpsScript.getBytes(StandardCharsets.UTF_8));
+                check(httpsRuntime.runMain(httpsMain.toString()) == 0,
+                        "HTTPS server entry point ran");
+                check("true".equals(httpsRuntime.eval("globalThis.__httpsDone === true")),
+                        "HTTPS server TLS+llhttp request through JNI");
+                check("undefined".equals(httpsRuntime.eval("globalThis.__httpsError")),
+                        "HTTPS server reported no error");
+                Files.deleteIfExists(httpsMain);
+            } catch (IOException error) {
+                check(false, "HTTPS server test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);

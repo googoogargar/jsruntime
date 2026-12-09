@@ -148,3 +148,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 49 | process.stdin is a real Readable fed by an epoll-watched fd, and POSIX signals are delivered through a self-pipe (epoll) with Node-style default actions; process.kill added; tests cover pipe stdin and SIGUSR1 delivery. |
 | 50 | fs residual APIs completed: symlink/readlink/link, utimes/lutimes, chown/lchown/fchown, fchmod/ftruncate (sync + IO-pool async + promises); tests for links, timestamps, fd metadata and truncation. |
 | 51 | TLS server support: Java SSLServerSocket bridge (PEM cert/key), tls.createServer with accept loop and secureConnection events, sharing the TLSSocket implementation; JVM test connects a client and echoes through the server. |
+| 52 | https.createServer built by composing the TLS server with the llhttp HTTP server (serverFactory hook); JVM test performs a real TLS request and validates the HTTP response. |
