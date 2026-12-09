@@ -80,6 +80,54 @@ static JSValue native_cwd(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_NewString(ctx, buffer);
 }
 
+static JSValue native_read_file_buffer(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_NULL;
+  }
+  const char *path = JS_ToCString(ctx, argv[0]);
+  if (path == NULL) {
+    return JS_EXCEPTION;
+  }
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  JS_FreeCString(ctx, path);
+  if (fd < 0) {
+    return JS_NULL;
+  }
+  struct stat info;
+  if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
+    close(fd);
+    return JS_NULL;
+  }
+  size_t size = (size_t)info.st_size;
+  uint8_t *data = malloc(size != 0 ? size : 1);
+  if (data == NULL) {
+    close(fd);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  size_t done = 0;
+  while (done < size) {
+    ssize_t n = read(fd, data + done, size - done);
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      free(data);
+      close(fd);
+      return JS_NULL;
+    }
+    if (n == 0) {
+      break;
+    }
+    done += (size_t)n;
+  }
+  close(fd);
+  JSValue result = JS_NewArrayBufferCopy(ctx, data, done);
+  free(data);
+  return result;
+}
+
 static JSValue native_stat_kind(JSContext *ctx, JSValueConst this_val, int argc,
                                 JSValueConst *argv) {
   (void)this_val;
@@ -218,6 +266,8 @@ static JSValue make_native_object(JSContext *ctx) {
                 JS_NewCFunction(ctx, native_stat_kind, "statKind", 1));
   define_hidden(ctx, native, "readFile",
                 JS_NewCFunction(ctx, native_read_file, "readFile", 1));
+  define_hidden(ctx, native, "readFileBuffer",
+                JS_NewCFunction(ctx, native_read_file_buffer, "readFileBuffer", 1));
   define_hidden(ctx, native, "compileModule",
                 JS_NewCFunction(ctx, native_compile_module, "compileModule", 2));
   define_hidden(ctx, native, "isBuiltin",

@@ -91,7 +91,7 @@
     if (native.statKind(path) === 1) {
       return path;
     }
-    const extensions = [".js", ".json"];
+    const extensions = [".js", ".json", ".ts"];
     for (let i = 0; i < extensions.length; i++) {
       if (native.statKind(path + extensions[i]) === 1) {
         return path + extensions[i];
@@ -225,12 +225,21 @@
       return;
     }
     if (filename.slice(-5) === ".wasm") {
-      throw makeError(
-        "ERR_UNKNOWN_FILE_EXTENSION",
-        "module type not supported yet: " + filename
-      );
+      const bytes = native.readFileBuffer(filename);
+      if (bytes === null) {
+        throw notFound(filename, module.parent !== null ? module.parent.filename : null);
+      }
+      const { WebAssembly } = makeRequire(module)("node:wasm");
+      const wasmModule = new WebAssembly.Module(new Uint8Array(bytes));
+      const wasmInstance = new WebAssembly.Instance(wasmModule, {});
+      module.exports = wasmInstance.exports;
+      module.loaded = true;
+      return;
     }
-    const source = native.readFile(filename);
+    let source = native.readFile(filename);
+    if (source !== null && filename.slice(-3) === ".ts") {
+      source = makeRequire(module)("node:module_transform").stripTypes(source, filename);
+    }
     if (source === null) {
       throw notFound(
         filename,

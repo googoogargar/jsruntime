@@ -108,7 +108,9 @@ set(JSRT_BUILTIN_MODULES
     napi|napi
     async_hooks|async_hooks
     async_context|async_context
-    tls|tls)
+    tls|tls
+    acorn_typescript|acorn_typescript
+    module_transform|module_transform)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

@@ -137,3 +137,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 38 | `crypto` expansion through Java JCE: AES-CBC streaming, AES-GCM with auth tag, RSA key generation and sign/verify (PEM), getCiphers; JVM tests with AES vectors and RSA round trips. |
 | 39 | `tls` client through Java JSSE: TLSSocket (connect/secureConnect/data/close), SNI, trust-all option, peer certificate, async handshake/write and polled reads; JVM test with a local self-signed echo server. |
 | 40 | fs streams (createReadStream/createWriteStream) and fs.watch via inotify + the event loop, with async-iteration and change-event tests. |
+| 41 | Module system: TypeScript type stripping via bundled acorn-typescript (AST range blanking) and `.wasm` imports through the WebAssembly API; tests for typed modules and wasm exports/memory. |

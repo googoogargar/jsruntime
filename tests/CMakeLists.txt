@@ -442,3 +442,14 @@ jsrt_c_options(jsrt_test_async)
 
 add_test(NAME modules.async COMMAND jsrt_test_async)
 set_tests_properties(modules.async PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_module_ts module_ts/test_module_ts.c)
+target_include_directories(jsrt_test_module_ts PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_module_ts PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_module_ts)
+
+add_test(NAME modules.ts_wasm COMMAND jsrt_test_module_ts)
+set_tests_properties(modules.ts_wasm PROPERTIES TIMEOUT 60)

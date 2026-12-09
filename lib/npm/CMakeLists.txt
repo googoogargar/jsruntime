@@ -12,6 +12,7 @@ set(NPM_BUNDLE_SCRIPT "${RUNTIME_ROOT_DIR}/tools/npm/build-bundles.sh")
 set(NPM_BUNDLES
   "${NPM_BUNDLE_DIR}/minimatch.js"
   "${NPM_BUNDLE_DIR}/acorn.js"
+  "${NPM_BUNDLE_DIR}/acorn_typescript.js"
   "${NPM_BUNDLE_DIR}/temporal.js"
   "${NPM_BUNDLE_DIR}/manifest.json")
 

@@ -1,0 +1,158 @@
+/*
+ * Module system: TypeScript type stripping (.ts) and wasm imports (.wasm).
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "context.h"
+#include "internal/module_system.h"
+#include "jsrt/loop.h"
+#include "quickjs.h"
+
+static int failures;
+
+static void check(bool condition, const char *what) {
+  if (condition) {
+    printf("ok - %s\n", what);
+  } else {
+    printf("not ok - %s\n", what);
+    failures++;
+  }
+}
+
+static void write_text(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    fprintf(stderr, "cannot create %s: %s\n", path, strerror(errno));
+    exit(2);
+  }
+  fputs(content, file);
+  fclose(file);
+}
+
+static void write_wasm(const char *path) {
+  static const unsigned char bytes[] = {
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x60,
+      0x02, 0x7f, 0x7f, 0x01, 0x7f, 0x03, 0x02, 0x01, 0x00, 0x05, 0x03, 0x01,
+      0x00, 0x01, 0x07, 0x10, 0x02, 0x03, 0x61, 0x64, 0x64, 0x00, 0x00, 0x06,
+      0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x02, 0x00, 0x0a, 0x09, 0x01, 0x07,
+      0x00, 0x20, 0x00, 0x20, 0x01, 0x6a, 0x0b};
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    fprintf(stderr, "cannot create %s: %s\n", path, strerror(errno));
+    exit(2);
+  }
+  fwrite(bytes, 1, sizeof(bytes), file);
+  fclose(file);
+}
+
+static const char *const typescript_source =
+    "interface Point { x: number; y: number }\n"
+    "type Numeric = number;\n"
+    "function clamp(value: number, min: number, max: number): number {\n"
+    "  return Math.min(Math.max(value, min), max);\n"
+    "}\n"
+    "const answer: number = 42 as number;\n"
+    "function distance(a: Point, b: Point): number {\n"
+    "  const dx: number = a.x - b.x;\n"
+    "  const dy: number = a.y - b.y;\n"
+    "  return Math.sqrt(dx * dx + dy * dy);\n"
+    "}\n"
+    "function identity<T>(value: T): T { return value; }\n"
+    "module.exports = { answer, distance, identity };\n";
+
+static const char *const main_source =
+    "const results = [];\n"
+    "globalThis.__moduleResults = results;\n"
+    "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "const math = require('./math.ts');\n"
+    "check('ts exports', math.answer === 42 && typeof math.distance === 'function');\n"
+    "check('ts annotations/generics', math.distance({ x: 0, y: 0 }, { x: 3, y: 4 }) === 5 && math.identity('value') === 'value');\n"
+    "const wasm = require('./addon.wasm');\n"
+    "check('wasm exports', typeof wasm.add === 'function' && wasm.add(2, 3) === 5);\n"
+    "const memory = wasm.memory;\n"
+    "check('wasm memory', memory !== undefined && memory.byteLength === 65536);\n";
+
+int main(void) {
+  char directory[] = "/tmp/jsrt-module-ts-XXXXXX";
+  if (mkdtemp(directory) == NULL) {
+    fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+    return 2;
+  }
+  char main_path[4096];
+  char ts_path[4096];
+  char wasm_path[4096];
+  snprintf(main_path, sizeof(main_path), "%s/main.js", directory);
+  snprintf(ts_path, sizeof(ts_path), "%s/math.ts", directory);
+  snprintf(wasm_path, sizeof(wasm_path), "%s/addon.wasm", directory);
+  write_text(main_path, main_source);
+  write_text(ts_path, typescript_source);
+  write_wasm(wasm_path);
+
+  char original_cwd[4096];
+  if (getcwd(original_cwd, sizeof(original_cwd)) == NULL) {
+    return 2;
+  }
+  if (chdir(directory) != 0) {
+    return 2;
+  }
+
+  jsrt_context_t *context = jsrt_context_new();
+  check(context != NULL, "context created");
+  if (context == NULL) {
+    return 1;
+  }
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_main(context, "main.js");
+  check(!JS_IsException(exports), "module test main loaded");
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+  } else {
+    JS_FreeValue(ctx, exports);
+  }
+  check(jsrt_context_run(context) == 0, "module test loop ran");
+
+  JSValue results = jsrt_context_eval_value(context, "results.js", "__moduleResults");
+  check(JS_IsArray(ctx, results), "module results collected");
+  if (JS_IsArray(ctx, results)) {
+    uint32_t length = 0;
+    JSValue length_value = JS_GetPropertyStr(ctx, results, "length");
+    JS_ToUint32(ctx, &length, length_value);
+    JS_FreeValue(ctx, length_value);
+    for (uint32_t i = 0; i < length; i++) {
+      JSValue item = JS_GetPropertyUint32(ctx, results, i);
+      const char *text = JS_ToCString(ctx, item);
+      if (text != NULL) {
+        printf("%s\n", text);
+        if (strncmp(text, "not ok", 6) == 0) {
+          failures++;
+        }
+        JS_FreeCString(ctx, text);
+      }
+      JS_FreeValue(ctx, item);
+    }
+  }
+  JS_FreeValue(ctx, results);
+  jsrt_context_free(context);
+
+  if (chdir(original_cwd) != 0) {
+    fprintf(stderr, "cannot restore cwd\n");
+  }
+  char command[4200];
+  snprintf(command, sizeof(command), "rm -rf '%s'", directory);
+  if (system(command) != 0) {
+    fprintf(stderr, "warning: could not remove %s\n", directory);
+  }
+
+  if (failures != 0) {
+    fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
+  printf("all TS/wasm module tests passed\n");
+  return 0;
+}
