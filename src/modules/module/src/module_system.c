@@ -21,6 +21,7 @@
 /* Precompiled js/loader.js. */
 extern const uint8_t jsrt_module_loader[];
 extern const uint32_t jsrt_module_loader_size;
+extern const uint32_t jsrt_module_loader_size;
 
 typedef struct {
   char *name; /* canonical, e.g. "node:events" */
@@ -342,6 +343,12 @@ int jsrt_module_install(jsrt_context_t *context) {
     return -1;
   }
   JS_FreeValue(ctx, result);
+  extern const uint8_t jsrt_module_builtin[];
+  extern const uint32_t jsrt_module_builtin_size;
+  if (jsrt_builtin_module_register(context, "node:module", jsrt_module_builtin,
+                                   jsrt_module_builtin_size) != 0) {
+    return -1;
+  }
   jsrt_context_add_cleanup(context, providers_cleanup, context);
   return 0;
 }

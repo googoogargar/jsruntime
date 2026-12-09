@@ -1,0 +1,119 @@
+// node:module — module utilities for the CommonJS runtime.
+"use strict";
+
+const native = globalThis.__jsrt_native;
+
+const BUILTIN_NAMES = [
+  "assert",
+  "async_context",
+  "async_hooks",
+  "buffer",
+  "child_process",
+  "crypto",
+  "dgram",
+  "diagnostic_channel",
+  "dns",
+  "domain",
+  "events",
+  "fs",
+  "http",
+  "http2",
+  "https",
+  "inspector",
+  "intl",
+  "module",
+  "napi",
+  "net",
+  "os",
+  "path",
+  "perf_hooks",
+  "process",
+  "punycode",
+  "querystring",
+  "readline",
+  "sqlite",
+  "stream",
+  "string_decoder",
+  "temporal",
+  "timers",
+  "tls",
+  "tty",
+  "url",
+  "util",
+  "v8",
+  "vm",
+  "wasm",
+  "webcrypto",
+  "worker_threads",
+  "zlib",
+];
+
+const builtinModules = BUILTIN_NAMES.map(function (name) {
+  return "node:" + name;
+});
+
+function isBuiltin(name) {
+  return native.isBuiltin(String(name));
+}
+
+function notFound(request) {
+  const error = new Error("Cannot find module '" + String(request) + "'");
+  error.code = "MODULE_NOT_FOUND";
+  return error;
+}
+
+function createRequire(filenameOrUrl) {
+  let filename = String(filenameOrUrl);
+  if (filename.slice(0, 7) === "file://") {
+    filename = decodeURIComponent(filename.slice(7));
+  }
+  function requireFrom(request) {
+    const specifier = String(request);
+    if (native.isBuiltin(specifier)) {
+      return native.loadBuiltin(specifier);
+    }
+    const resolved = globalThis.__jsrt_esm_resolve(specifier, filename);
+    if (resolved === null || resolved === undefined) {
+      throw notFound(specifier);
+    }
+    return globalThis.__jsrt_esm_require(resolved);
+  }
+  requireFrom.resolve = function resolve(request) {
+    const resolved = globalThis.__jsrt_esm_resolve(String(request), filename);
+    if (resolved === null || resolved === undefined) {
+      throw notFound(request);
+    }
+    return resolved;
+  };
+  requireFrom.cache = Object.create(null);
+  requireFrom.main = undefined;
+  return requireFrom;
+}
+
+class Module {
+  constructor(id) {
+    this.id = id === undefined ? "" : String(id);
+    this.path = "";
+    this.exports = {};
+    this.filename = this.id;
+    this.loaded = false;
+    this.children = [];
+    this.paths = [];
+  }
+
+  require(request) {
+    return createRequire(this.filename)(request);
+  }
+}
+
+function syncBuiltinESMExports() {
+  return undefined;
+}
+
+module.exports = {
+  Module: Module,
+  builtinModules: builtinModules,
+  isBuiltin: isBuiltin,
+  createRequire: createRequire,
+  syncBuiltinESMExports: syncBuiltinESMExports,
+};

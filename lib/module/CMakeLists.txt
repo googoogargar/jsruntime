@@ -13,10 +13,13 @@ jsrt_fail_if_missing("${MODULE_SRC}/js/loader.js" "Module system sources are mis
 
 jsrt_precompile_js(MODULE_LOADER_QBC_C jsrt_module_loader
   "${MODULE_SRC}/js/loader.js")
+jsrt_precompile_cjs_js(MODULE_BUILTIN_QBC_C jsrt_module_builtin
+  "${MODULE_SRC}/js/module_builtin.js")
 
 add_library(jsrt_module STATIC
   "${MODULE_SRC}/src/module_system.c"
-  "${MODULE_LOADER_QBC_C}")
+  "${MODULE_LOADER_QBC_C}"
+  "${MODULE_BUILTIN_QBC_C}")
 set_target_properties(jsrt_module PROPERTIES OUTPUT_NAME jsrt_module)
 target_include_directories(jsrt_module
   PUBLIC
