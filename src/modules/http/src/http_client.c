@@ -36,6 +36,9 @@ typedef struct {
   char **names;
   char **values;
   size_t header_count;
+  char **trailer_names;
+  char **trailer_values;
+  size_t trailer_count;
   unsigned char *body;
   size_t body_len;
   char *error;
@@ -83,6 +86,12 @@ static void free_result(http_result_t *result) {
   }
   free(result->names);
   free(result->values);
+  for (size_t i = 0; i < result->trailer_count; i++) {
+    free(result->trailer_names[i]);
+    free(result->trailer_values[i]);
+  }
+  free(result->trailer_names);
+  free(result->trailer_values);
   free(result->body);
   free(result->error);
   free(result);
@@ -128,6 +137,20 @@ static void deliver(void *arg) {
       JS_SetPropertyUint32(ctx, headers, (uint32_t)i, pair);
     }
     JS_SetPropertyStr(ctx, response, "headers", headers);
+    JSValue trailers = JS_NewArray(ctx);
+    for (size_t i = 0; i < result->trailer_count; i++) {
+      JSValue pair = JS_NewArray(ctx);
+      JS_SetPropertyUint32(ctx, pair, 0,
+                           JS_NewString(ctx, result->trailer_names[i] != NULL
+                                               ? result->trailer_names[i]
+                                               : ""));
+      JS_SetPropertyUint32(ctx, pair, 1,
+                           JS_NewString(ctx, result->trailer_values[i] != NULL
+                                               ? result->trailer_values[i]
+                                               : ""));
+      JS_SetPropertyUint32(ctx, trailers, (uint32_t)i, pair);
+    }
+    JS_SetPropertyStr(ctx, response, "trailers", trailers);
     JS_SetPropertyStr(ctx, response, "body",
                       JS_NewArrayBufferCopy(ctx, result->body, result->body_len));
     JSValue resolved = JS_Call(ctx, token->resolve, JS_UNDEFINED, 1, &response);
@@ -160,7 +183,8 @@ static void post_result(http_result_t *result) {
 
 JNIEXPORT void JNICALL Java_dev_jsruntime_HttpBridge_nativeComplete(
     JNIEnv *env, jclass clazz, jlong token_id, jint status, jstring message,
-    jobjectArray names, jobjectArray values, jbyteArray body) {
+    jobjectArray names, jobjectArray values, jbyteArray body,
+    jobjectArray trailer_names, jobjectArray trailer_values) {
   (void)clazz;
   http_token_t *token = take_token((uint64_t)token_id);
   if (token == NULL) {
@@ -194,6 +218,27 @@ JNIEXPORT void JNICALL Java_dev_jsruntime_HttpBridge_nativeComplete(
           if (value != NULL) (*env)->DeleteLocalRef(env, value);
         }
         result->header_count = (size_t)count;
+      }
+    }
+  }
+  if (trailer_names != NULL && trailer_values != NULL) {
+    jsize count = (*env)->GetArrayLength(env, trailer_names);
+    if ((*env)->GetArrayLength(env, trailer_values) < count) {
+      count = (*env)->GetArrayLength(env, trailer_values);
+    }
+    if (count > 0) {
+      result->trailer_names = calloc((size_t)count, sizeof(char *));
+      result->trailer_values = calloc((size_t)count, sizeof(char *));
+      if (result->trailer_names != NULL && result->trailer_values != NULL) {
+        for (jsize i = 0; i < count; i++) {
+          jstring name = (jstring)(*env)->GetObjectArrayElement(env, trailer_names, i);
+          jstring value = (jstring)(*env)->GetObjectArrayElement(env, trailer_values, i);
+          result->trailer_names[i] = jstring_copy(env, name);
+          result->trailer_values[i] = jstring_copy(env, value);
+          if (name != NULL) (*env)->DeleteLocalRef(env, name);
+          if (value != NULL) (*env)->DeleteLocalRef(env, value);
+        }
+        result->trailer_count = (size_t)count;
       }
     }
   }

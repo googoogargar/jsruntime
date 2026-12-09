@@ -121,16 +121,26 @@ public final class HttpBridge {
                         headerNames.add(headers.name(i));
                         headerValues.add(headers.value(i));
                     }
+                    Headers trailers = response.trailers();
+                    List<String> trailerNames = new ArrayList<>();
+                    List<String> trailerValues = new ArrayList<>();
+                    for (int i = 0; i < trailers.size(); i++) {
+                        trailerNames.add(trailers.name(i));
+                        trailerValues.add(trailers.value(i));
+                    }
                     nativeComplete(callToken, response.code(), response.message(),
                             headerNames.toArray(new String[0]),
-                            headerValues.toArray(new String[0]), data);
+                            headerValues.toArray(new String[0]), data,
+                            trailerNames.toArray(new String[0]),
+                            trailerValues.toArray(new String[0]));
                 }
             }
         });
     }
 
     private static native void nativeComplete(long token, int status,
-            String message, String[] names, String[] values, byte[] body);
+            String message, String[] names, String[] values, byte[] body,
+            String[] trailerNames, String[] trailerValues);
 
     private static native void nativeError(long token, String message);
 }

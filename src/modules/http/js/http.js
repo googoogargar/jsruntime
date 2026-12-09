@@ -456,9 +456,23 @@ class ClientResponse extends Readable {
     this.httpVersionMinor = 1;
     this.headers = {};
     this.rawHeaders = [];
+    this.trailers = {};
+    this.rawTrailers = [];
     this.socket = null;
     this.complete = true;
     const pairs = result.headers || [];
+    const trailerPairs = result.trailers || [];
+    for (let i = 0; i < trailerPairs.length; i++) {
+      const name = trailerPairs[i][0];
+      const value = trailerPairs[i][1];
+      this.rawTrailers.push(name, value);
+      const key = name.toLowerCase();
+      if (this.trailers[key] === undefined) {
+        this.trailers[key] = value;
+      } else {
+        this.trailers[key] += ", " + value;
+      }
+    }
     for (let i = 0; i < pairs.length; i++) {
       const name = pairs[i][0];
       const value = pairs[i][1];

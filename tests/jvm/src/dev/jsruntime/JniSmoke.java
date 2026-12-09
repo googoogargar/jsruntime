@@ -286,6 +286,65 @@ public final class JniSmoke {
             }
         }
 
+        // HTTP response trailers through OkHttp.
+        try (JsRuntime trailersRuntime = new JsRuntime()) {
+            try {
+                Path trailersMain = Files.createTempFile("jsrt-http-trailers-", ".js");
+                String trailersScript = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const net = require('node:net');",
+                        "const http = require('node:http');",
+                        "const assert = require('node:assert');",
+                        "const server = net.createServer((socket) => {",
+                        "  let received = '';",
+                        "  let sent = false;",
+                        "  socket.on('data', (chunk) => {",
+                        "    received += chunk;",
+                        "    if (!sent && received.indexOf('\\r\\n\\r\\n') !== -1) {",
+                        "      sent = true;",
+                        "      socket.write('HTTP/1.1 200 OK\\r\\nContent-Type: text/plain\\r\\nTransfer-Encoding: chunked\\r\\nTrailer: x-checksum\\r\\nConnection: close\\r\\n\\r\\n5\\r\\nhello\\r\\n0\\r\\nx-checksum: abc\\r\\n\\r\\n');",
+                        "    }",
+                        "  });",
+                        "});",
+                        "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",
+                        "const port = server.address().port;",
+                        "await new Promise((resolve, reject) => {",
+                        "  const request = http.request('http://127.0.0.1:' + port + '/', (response) => {",
+                        "    let body = '';",
+                        "    response.on('data', (chunk) => { body += chunk; });",
+                        "    response.on('end', () => {",
+                        "      try {",
+                        "        assert.strictEqual(response.statusCode, 200);",
+                        "        assert.strictEqual(body, 'hello');",
+                        "        assert.strictEqual(response.trailers['x-checksum'], 'abc');",
+                        "        resolve();",
+                        "      } catch (error) { reject(error); }",
+                        "    });",
+                        "    response.on('error', reject);",
+                        "  });",
+                        "  request.on('error', reject);",
+                        "  request.end();",
+                        "});",
+                        "server.close();",
+                        "globalThis.__trailersDone = true;",
+                        "} catch (error) {",
+                        "  globalThis.__trailersError = String(error && error.message);",
+                        "}",
+                        "})();");
+                Files.write(trailersMain, trailersScript.getBytes(StandardCharsets.UTF_8));
+                check(trailersRuntime.runMain(trailersMain.toString()) == 0,
+                        "HTTP trailers entry point ran");
+                check("true".equals(trailersRuntime.eval("globalThis.__trailersDone === true")),
+                        "HTTP response trailers through OkHttp");
+                check("undefined".equals(trailersRuntime.eval("globalThis.__trailersError")),
+                        "HTTP trailers reported no error");
+                Files.deleteIfExists(trailersMain);
+            } catch (IOException error) {
+                check(false, "HTTP trailers test file: " + error.getMessage());
+            }
+        }
+
         // Internationalisation through JNI (Java/ART CLDR data).
         try (JsRuntime intlRuntime = new JsRuntime()) {
             try {

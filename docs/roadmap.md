@@ -174,3 +174,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 75 | WebCrypto symmetric JWK: importKey/exportKey for oct keys (AES-GCM/HMAC) with base64url material; JVM test round-trips an AES-GCM key through JWK. |
 | 76 | WebCrypto RSA/EC JWK: Java JWK<->PEM conversion (RSA CRT fields, EC coordinates with private-key public-point derivation) wired through crypto.jwkExport/jwkImport; JVM tests sign/verify after JWK round trips for RSA and EC. |
 | 77 | HTTP server upgrade events: llhttp upgrade flag surfaces as parsed.upgrade, the server emits upgrade(request, socket, head) and stops HTTP parsing so protocols like WebSocket can take over; test performs a raw upgrade handshake and echo. |
+| 78 | HTTP client response trailers: OkHttp response.trailers() is marshalled through JNI into ClientResponse.trailers/rawTrailers; JVM test reads a chunked response trailer. |
