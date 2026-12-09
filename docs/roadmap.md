@@ -204,3 +204,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 105 | Legacy url APIs: url.parse (fields + query parsing), url.format, url.resolve and url.resolveObject; tests cover field extraction, formatting and relative resolution. |
 | 106 | process.cpuUsage/resourceUsage: getrusage-backed user/system CPU usage (with delta form) and full resource usage fields; tests cover both APIs. |
 | 107 | zlib.crc32: native crc32 over Buffer/string/ArrayBuffer with an optional previous value; test checks the CRC of "hello". |
+| 108 | sqlite metadata APIs: StatementSync.columns()/expandedSQL and DatabaseSync.location()/isTransaction (sqlite3 column metadata + autocommit state); tests cover columns, expanded SQL and transaction state. |

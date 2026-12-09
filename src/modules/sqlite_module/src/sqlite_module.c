@@ -752,6 +752,68 @@ static JSValue run_statement(JSContext *ctx, sqlite_stmt_t *stmt,
   return result;
 }
 
+static JSValue native_columns(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid statement handle");
+  }
+  sqlite_stmt_t *stmt = find_statement((uint64_t)id);
+  if (stmt == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid statement handle");
+  }
+  int count = sqlite3_column_count(stmt->stmt);
+  JSValue columns = JS_NewArray(ctx);
+  for (int i = 0; i < count; i++) {
+    JSValue column = JS_NewObject(ctx);
+    const char *name = sqlite3_column_name(stmt->stmt, i);
+    const char *type = sqlite3_column_decltype(stmt->stmt, i);
+    JS_SetPropertyStr(ctx, column, "name",
+                      JS_NewString(ctx, name != NULL ? name : ""));
+    JS_SetPropertyStr(ctx, column, "column", JS_NewInt32(ctx, i));
+    JS_SetPropertyStr(ctx, column, "table", JS_NULL);
+    JS_SetPropertyStr(ctx, column, "database", JS_NULL);
+    JS_SetPropertyStr(ctx, column, "type",
+                      JS_NewString(ctx, type != NULL ? type : ""));
+    JS_SetPropertyUint32(ctx, columns, (uint32_t)i, column);
+  }
+  return columns;
+}
+
+static JSValue native_expanded_sql(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid statement handle");
+  }
+  sqlite_stmt_t *stmt = find_statement((uint64_t)id);
+  if (stmt == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid statement handle");
+  }
+  char *expanded = sqlite3_expanded_sql(stmt->stmt);
+  JSValue result = JS_NewString(ctx, expanded != NULL ? expanded : "");
+  if (expanded != NULL) {
+    sqlite3_free(expanded);
+  }
+  return result;
+}
+
+static JSValue native_is_transaction(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid database handle");
+  }
+  sqlite_db_t *database = find_database((uint64_t)id);
+  if (database == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid database handle");
+  }
+  return JS_NewBool(ctx, sqlite3_get_autocommit(database->db) == 0);
+}
+
 static JSValue native_run(JSContext *ctx, JSValueConst this_val, int argc,
                           JSValueConst *argv) {
   (void)this_val;
@@ -931,6 +993,9 @@ int jsrt_sqlite_module_install(jsrt_context_t *context) {
   DEFINE("prepare", native_prepare, 2);
   DEFINE("finalize", native_finalize, 1);
   DEFINE("run", native_run, 2);
+  DEFINE("columns", native_columns, 1);
+  DEFINE("expandedSql", native_expanded_sql, 1);
+  DEFINE("isTransaction", native_is_transaction, 1);
   DEFINE("get", native_get, 2);
   DEFINE("all", native_all, 2);
   DEFINE("execAsync", native_exec_async, 2);
