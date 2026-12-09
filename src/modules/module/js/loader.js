@@ -333,6 +333,9 @@
   defineLazyGlobal("Buffer", "node:buffer", function (exports) {
     return exports.Buffer;
   });
+  defineLazyGlobal("console", "node:console", function (exports) {
+    return exports;
+  });
   const timerGlobals = [
     "setTimeout",
     "clearTimeout",

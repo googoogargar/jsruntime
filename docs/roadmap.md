@@ -56,11 +56,12 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
 | `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
-| `url` | ⬜ | ada-url |
+| `url` | 🚧 | WHATWG URL (ada-backed parse/components/setters), URLSearchParams (live linkage, encoding, sorting), urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode; legacy url.parse/format/resolve pending |
 | `util` | 🚧 | format/formatWithOptions, inspect (+custom symbol), inherits, promisify/callbackify, isDeepStrictEqual, types, deprecate, debuglog stub; TextDecoder/TextEncoder via intl pending |
 | `vm` | ⬜ | |
 | web streams | ⬜ | |
-| `console`, `readline`, `tty` | ⬜ | internal behaviour only |
+| `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
+| `readline`, `tty` | ⬜ | internal behaviour only |
 | `os`, `process` | 🚧 | `process`: cwd/env/pid/platform/arch/hrtime/uptime/nextTick/stdout/stderr/exit + EventEmitter (`exit`); `os` and stdin/signals pending |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
@@ -96,3 +97,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 8 | `buffer` (encodings, views, numeric accessors, iterators) and `assert` (deep equality, throws/rejects); `jsrt_builtin_module` CMake helper; buffer/assert test suites. |
 | 9 | Cold-start refactor: all builtin modules load lazily on first import (lazy providers + lazy global accessors for process/Buffer/timers), per-context provider lifecycle, laziness test suite; JNI startup unaffected. |
 | 10 | Text modules: string_decoder, querystring, punycode and util; UTF-8 replacement handling aligned with Node (maximal subparts); text module test suite; all four verified against Node behavior. |
+| 11 | `url` on ada (C++ bridge, WHATWG URL/URLSearchParams, helpers) and `console` (internal behaviour, lazy global); URL/console test suites; ada now exercised on both host and Android. |

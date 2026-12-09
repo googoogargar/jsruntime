@@ -1,0 +1,154 @@
+// node:console — Console implementation (internal observable behaviour).
+"use strict";
+
+const util = require("node:util");
+
+function formatArgs(indent, args) {
+  if (args.length === 0) {
+    return indent;
+  }
+  return indent + util.format.apply(util, args);
+}
+
+class Console {
+  constructor(stdout, stderr, ignoreErrors) {
+    if (stdout === undefined || stdout === null || typeof stdout.write !== "function") {
+      throw new TypeError('The "stdout" option must be a writable stream');
+    }
+    this._stdout = stdout;
+    this._stderr =
+      stderr !== undefined && stderr !== null && typeof stderr.write === "function"
+        ? stderr
+        : stdout;
+    this._ignoreErrors = ignoreErrors === true;
+    this._indent = "";
+    this._times = Object.create(null);
+    this._counts = Object.create(null);
+  }
+
+  _write(stream, text) {
+    try {
+      stream.write(text + "\n");
+    } catch (error) {
+      if (!this._ignoreErrors) {
+        throw error;
+      }
+    }
+  }
+
+  log() {
+    this._write(this._stdout, formatArgs(this._indent, arguments));
+  }
+
+  info() {
+    this.log.apply(this, arguments);
+  }
+
+  debug() {
+    this.log.apply(this, arguments);
+  }
+
+  warn() {
+    this._write(this._stderr, formatArgs(this._indent, arguments));
+  }
+
+  error() {
+    this._write(this._stderr, formatArgs(this._indent, arguments));
+  }
+
+  dir(object, options) {
+    this._write(this._stdout, this._indent + util.inspect(object, options));
+  }
+
+  trace() {
+    const message = util.format.apply(util, arguments);
+    const error = new Error(message === "" ? "Trace" : "Trace: " + message);
+    /* QuickJS stack traces contain only frames, so print the message first. */
+    const header = error.name + ": " + error.message;
+    this._write(
+      this._stderr,
+      this._indent + header + (error.stack ? "\n" + error.stack : "")
+    );
+  }
+
+  assert(value) {
+    if (value) {
+      return;
+    }
+    const args = Array.prototype.slice.call(arguments, 1);
+    const message = args.length > 0 ? ": " + util.format.apply(util, args) : "";
+    this._write(this._stderr, this._indent + "Assertion failed" + message);
+  }
+
+  count(label) {
+    const key = label === undefined ? "default" : String(label);
+    this._counts[key] = (this._counts[key] || 0) + 1;
+    this._write(this._stdout, this._indent + key + ": " + this._counts[key]);
+  }
+
+  countReset(label) {
+    const key = label === undefined ? "default" : String(label);
+    delete this._counts[key];
+  }
+
+  time(label) {
+    const key = label === undefined ? "default" : String(label);
+    this._times[key] = Date.now();
+  }
+
+  timeLog(label) {
+    const key = label === undefined ? "default" : String(label);
+    if (this._times[key] === undefined) {
+      return;
+    }
+    const elapsed = Date.now() - this._times[key];
+    const args = Array.prototype.slice.call(arguments, 1);
+    this._write(
+      this._stdout,
+      this._indent + key + ": " + elapsed + "ms" + (args.length ? " " + util.format.apply(util, args) : "")
+    );
+  }
+
+  timeEnd(label) {
+    const key = label === undefined ? "default" : String(label);
+    if (this._times[key] === undefined) {
+      return;
+    }
+    const elapsed = Date.now() - this._times[key];
+    delete this._times[key];
+    this._write(this._stdout, this._indent + key + ": " + elapsed + "ms");
+  }
+
+  group() {
+    if (arguments.length > 0) {
+      this.log.apply(this, arguments);
+    }
+    this._indent += "  ";
+  }
+
+  groupCollapsed() {
+    this.group.apply(this, arguments);
+  }
+
+  groupEnd() {
+    if (this._indent.length >= 2) {
+      this._indent = this._indent.slice(0, this._indent.length - 2);
+    }
+  }
+
+  table(data) {
+    this._write(this._stdout, this._indent + util.inspect(data));
+  }
+}
+
+const consoleInstance = new Console(process.stdout, process.stderr, false);
+consoleInstance.Console = Console;
+
+Object.defineProperty(globalThis, "console", {
+  value: consoleInstance,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});
+
+module.exports = consoleInstance;

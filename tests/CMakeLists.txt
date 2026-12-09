@@ -168,3 +168,25 @@ jsrt_c_options(jsrt_test_text_modules)
 
 add_test(NAME modules.text COMMAND jsrt_test_text_modules)
 set_tests_properties(modules.text PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_url url/test_url.c)
+target_include_directories(jsrt_test_url PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_url PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_url)
+
+add_test(NAME modules.url COMMAND jsrt_test_url)
+set_tests_properties(modules.url PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_console console/test_console.c)
+target_include_directories(jsrt_test_console PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_console PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_console)
+
+add_test(NAME modules.console COMMAND jsrt_test_console)
+set_tests_properties(modules.console PROPERTIES TIMEOUT 60)

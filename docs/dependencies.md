@@ -42,7 +42,7 @@ and never modify the upstream sources.
 | Dependency | Status | Notes |
 | --- | --- | --- |
 | sqlite | ✅ built | local amalgamation (configure + make out of tree, host tools), `-DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION` |
-| ada-url | ✅ built | `singleheader/amalgamate.py` → `ada.h`/`ada.cpp`, C++20, verified by the dependency smoke test |
+| ada-url | ✅ in use | local `singleheader/amalgamate.py`; C++20 static lib powering the WHATWG `url` module (parse/components/setters) |
 | node-api-headers | ✅ shipped | `node_api.h`, `node_api_types.h`, `js_native_api*.h` staged into `build/runtime/include` (N-API implementation itself lands with the `napi` subproject) |
 | llhttp | planned (networking milestone) | server-side HTTP parsing |
 | nghttp2 | planned (networking milestone) | HTTP/2 server |

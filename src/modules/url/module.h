@@ -1,0 +1,17 @@
+/* node:url builtin module (internal install hook). */
+#ifndef JSRT_MODULES_URL_H
+#define JSRT_MODULES_URL_H
+
+#include "context.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+JSRT_INTERNAL_API int jsrt_url_install(jsrt_context_t *context);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* JSRT_MODULES_URL_H */

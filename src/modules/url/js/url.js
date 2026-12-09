@@ -1,0 +1,513 @@
+// node:url — WHATWG URL, URLSearchParams and related helpers.
+//
+// Parsing and component updates are performed by ada (through __jsrt_url) so
+// the URL parser follows the WHATWG specification exactly.
+"use strict";
+
+const native = globalThis.__jsrt_url;
+const punycode = require("node:punycode");
+const { Buffer } = require("node:buffer");
+
+const FIELDS = {
+  href: 1,
+  protocol: 2,
+  username: 3,
+  password: 4,
+  host: 5,
+  hostname: 6,
+  port: 7,
+  pathname: 8,
+  search: 9,
+  hash: 10,
+  origin: 11,
+};
+
+function encodeQueryComponent(value) {
+  return encodeURIComponent(String(value))
+    .replace(/[!'()~]/g, function (character) {
+      return "%" + character.charCodeAt(0).toString(16).toUpperCase();
+    })
+    .replace(/%20/g, "+");
+}
+
+function decodeQueryComponent(value) {
+  const text = String(value).replace(/\+/g, " ");
+  try {
+    return decodeURIComponent(text);
+  } catch (ignored) {
+    /* WHATWG "percent-decode then UTF-8 decode": invalid sequences become
+     * U+FFFD while valid escapes are still decoded. */
+    let out = "";
+    let bytes = [];
+    function flush() {
+      if (bytes.length !== 0) {
+        out += Buffer.from(bytes).toString("utf8");
+        bytes = [];
+      }
+    }
+    for (let i = 0; i < text.length; i++) {
+      if (
+        text[i] === "%" &&
+        i + 2 < text.length &&
+        /^[0-9a-fA-F]{2}$/.test(text.slice(i + 1, i + 3))
+      ) {
+        bytes.push(parseInt(text.slice(i + 1, i + 3), 16));
+        i += 2;
+      } else {
+        flush();
+        out += text[i];
+      }
+    }
+    flush();
+    return out;
+  }
+}
+
+class URLSearchParams {
+  constructor(init, onChange) {
+    this._list = [];
+    this._onChange = typeof onChange === "function" ? onChange : null;
+    if (init === undefined || init === null) {
+      return;
+    }
+    if (typeof init === "string") {
+      this._parse(init);
+      return;
+    }
+    if (init instanceof URLSearchParams) {
+      for (let i = 0; i < init._list.length; i++) {
+        this._list.push([init._list[i][0], init._list[i][1]]);
+      }
+      return;
+    }
+    if (typeof init[Symbol.iterator] === "function") {
+      for (const pair of init) {
+        if (pair === null || typeof pair !== "object") {
+          throw new TypeError("Each query pair must be an iterable [name, value] tuple");
+        }
+        this.append(pair[0], pair[1]);
+      }
+      return;
+    }
+    if (typeof init === "object") {
+      const keys = Object.keys(init);
+      for (let i = 0; i < keys.length; i++) {
+        this.append(keys[i], init[keys[i]]);
+      }
+      return;
+    }
+    throw new TypeError("Cannot initialize URLSearchParams from this value");
+  }
+
+  _parse(input) {
+    let text = String(input);
+    if (text.length > 0 && text[0] === "?") {
+      text = text.slice(1);
+    }
+    if (text.length === 0) {
+      return;
+    }
+    const parts = text.split("&");
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part.length === 0) {
+        continue;
+      }
+      const equals = part.indexOf("=");
+      const name = equals === -1 ? part : part.slice(0, equals);
+      const value = equals === -1 ? "" : part.slice(equals + 1);
+      this._list.push([decodeQueryComponent(name), decodeQueryComponent(value)]);
+    }
+  }
+
+  _resetFromString(input) {
+    this._list = [];
+    this._parse(input);
+  }
+
+  _changed() {
+    if (this._onChange !== null) {
+      this._onChange();
+    }
+  }
+
+  append(name, value) {
+    this._list.push([String(name), String(value)]);
+    this._changed();
+  }
+
+  delete(name, value) {
+    const target = String(name);
+    const hasValue = arguments.length > 1;
+    const valueText = hasValue ? String(value) : undefined;
+    const kept = [];
+    for (let i = 0; i < this._list.length; i++) {
+      const entry = this._list[i];
+      if (entry[0] === target && (!hasValue || entry[1] === valueText)) {
+        continue;
+      }
+      kept.push(entry);
+    }
+    this._list = kept;
+    this._changed();
+  }
+
+  get(name) {
+    const target = String(name);
+    for (let i = 0; i < this._list.length; i++) {
+      if (this._list[i][0] === target) {
+        return this._list[i][1];
+      }
+    }
+    return null;
+  }
+
+  getAll(name) {
+    const target = String(name);
+    const values = [];
+    for (let i = 0; i < this._list.length; i++) {
+      if (this._list[i][0] === target) {
+        values.push(this._list[i][1]);
+      }
+    }
+    return values;
+  }
+
+  has(name, value) {
+    const target = String(name);
+    const hasValue = arguments.length > 1;
+    const valueText = hasValue ? String(value) : undefined;
+    for (let i = 0; i < this._list.length; i++) {
+      if (this._list[i][0] === target && (!hasValue || this._list[i][1] === valueText)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  set(name, value) {
+    const target = String(name);
+    const valueText = String(value);
+    let found = false;
+    const kept = [];
+    for (let i = 0; i < this._list.length; i++) {
+      const entry = this._list[i];
+      if (entry[0] !== target) {
+        kept.push(entry);
+      } else if (!found) {
+        kept.push([target, valueText]);
+        found = true;
+      }
+    }
+    if (!found) {
+      kept.push([target, valueText]);
+    }
+    this._list = kept;
+    this._changed();
+  }
+
+  sort() {
+    /* Stable sort by code units of the names. */
+    const indexed = this._list.map(function (entry, index) {
+      return { entry: entry, index: index };
+    });
+    indexed.sort(function (a, b) {
+      const nameA = a.entry[0];
+      const nameB = b.entry[0];
+      if (nameA < nameB) return -1;
+      if (nameA > nameB) return 1;
+      return a.index - b.index;
+    });
+    this._list = indexed.map(function (item) {
+      return item.entry;
+    });
+    this._changed();
+  }
+
+  forEach(callback, thisArg) {
+    if (typeof callback !== "function") {
+      throw new TypeError("The callback argument must be a function");
+    }
+    const snapshot = this._list.slice();
+    for (let i = 0; i < snapshot.length; i++) {
+      callback.call(thisArg, snapshot[i][1], snapshot[i][0], this);
+    }
+  }
+
+  *keys() {
+    for (let i = 0; i < this._list.length; i++) {
+      yield this._list[i][0];
+    }
+  }
+
+  *values() {
+    for (let i = 0; i < this._list.length; i++) {
+      yield this._list[i][1];
+    }
+  }
+
+  *entries() {
+    for (let i = 0; i < this._list.length; i++) {
+      yield [this._list[i][0], this._list[i][1]];
+    }
+  }
+
+  [Symbol.iterator]() {
+    return this.entries();
+  }
+
+  get size() {
+    return this._list.length;
+  }
+
+  toString() {
+    const parts = [];
+    for (let i = 0; i < this._list.length; i++) {
+      parts.push(
+        encodeQueryComponent(this._list[i][0]) +
+          "=" +
+          encodeQueryComponent(this._list[i][1])
+      );
+    }
+    return parts.join("&");
+  }
+}
+
+class URL {
+  constructor(input, base) {
+    const baseArgument = base === undefined ? undefined : String(base);
+    const handle = native.parse(String(input), baseArgument);
+    if (handle === null) {
+      const error = new TypeError("Invalid URL");
+      error.code = "ERR_INVALID_URL";
+      error.input = String(input);
+      throw error;
+    }
+    this._handle = handle;
+    this._searchParams = null;
+  }
+
+  static canParse(input, base) {
+    return native.canParse(
+      String(input),
+      base === undefined ? undefined : String(base)
+    );
+  }
+
+  static parse(input, base) {
+    try {
+      return new URL(input, base);
+    } catch (ignored) {
+      return null;
+    }
+  }
+
+  _resetSearchParams() {
+    if (this._searchParams !== null) {
+      this._searchParams._resetFromString(this.search);
+    }
+  }
+
+  get href() {
+    return native.get(this._handle, FIELDS.href);
+  }
+  set href(value) {
+    if (native.set(this._handle, FIELDS.href, String(value))) {
+      this._resetSearchParams();
+    }
+  }
+
+  get origin() {
+    return native.get(this._handle, FIELDS.origin);
+  }
+
+  get protocol() {
+    return native.get(this._handle, FIELDS.protocol);
+  }
+  set protocol(value) {
+    native.set(this._handle, FIELDS.protocol, String(value));
+  }
+
+  get username() {
+    return native.get(this._handle, FIELDS.username);
+  }
+  set username(value) {
+    native.set(this._handle, FIELDS.username, String(value));
+  }
+
+  get password() {
+    return native.get(this._handle, FIELDS.password);
+  }
+  set password(value) {
+    native.set(this._handle, FIELDS.password, String(value));
+  }
+
+  get host() {
+    return native.get(this._handle, FIELDS.host);
+  }
+  set host(value) {
+    native.set(this._handle, FIELDS.host, String(value));
+  }
+
+  get hostname() {
+    return native.get(this._handle, FIELDS.hostname);
+  }
+  set hostname(value) {
+    native.set(this._handle, FIELDS.hostname, String(value));
+  }
+
+  get port() {
+    return native.get(this._handle, FIELDS.port);
+  }
+  set port(value) {
+    native.set(this._handle, FIELDS.port, String(value));
+  }
+
+  get pathname() {
+    return native.get(this._handle, FIELDS.pathname);
+  }
+  set pathname(value) {
+    native.set(this._handle, FIELDS.pathname, String(value));
+  }
+
+  get search() {
+    return native.get(this._handle, FIELDS.search);
+  }
+  set search(value) {
+    native.set(this._handle, FIELDS.search, String(value));
+    this._resetSearchParams();
+  }
+
+  get searchParams() {
+    if (this._searchParams === null) {
+      const self = this;
+      this._searchParams = new URLSearchParams(this.search, function () {
+        const text = self._searchParams.toString();
+        native.set(self._handle, FIELDS.search, text.length === 0 ? "" : "?" + text);
+      });
+    }
+    return this._searchParams;
+  }
+
+  get hash() {
+    return native.get(this._handle, FIELDS.hash);
+  }
+  set hash(value) {
+    native.set(this._handle, FIELDS.hash, String(value));
+  }
+
+  toJSON() {
+    return this.href;
+  }
+
+  toString() {
+    return this.href;
+  }
+
+  get [Symbol.toStringTag]() {
+    return "URL";
+  }
+}
+
+function urlToHttpOptions(url) {
+  if (url === null || typeof url !== "object" || typeof url.href !== "string") {
+    throw new TypeError('The "url" argument must be an instance of URL');
+  }
+  const options = {
+    protocol: url.protocol,
+    hostname: url.hostname,
+    hash: url.hash,
+    search: url.search,
+    pathname: url.pathname,
+    path: url.pathname + url.search,
+    href: url.href,
+  };
+  if (url.port !== "") {
+    options.port = Number(url.port);
+  }
+  if (url.username !== "" || url.password !== "") {
+    options.auth =
+      decodeURIComponent(url.username) + ":" + decodeURIComponent(url.password);
+  }
+  return options;
+}
+
+function pathToFileURL(filepath) {
+  const path = String(filepath);
+  if (path.length === 0) {
+    throw new TypeError('The "path" argument must not be empty');
+  }
+  let resolved = path;
+  if (resolved[0] !== "/") {
+    resolved = process.cwd() + "/" + resolved;
+  }
+  let encoded = "";
+  for (let i = 0; i < resolved.length; i++) {
+    const char = resolved[i];
+    if (char === "/") {
+      encoded += "/";
+    } else if (char === "%") {
+      encoded += "%25";
+    } else if (char === "#") {
+      encoded += "%23";
+    } else if (char === "?") {
+      encoded += "%3F";
+    } else {
+      encoded += encodeURIComponent(char);
+    }
+  }
+  return new URL("file://" + encoded);
+}
+
+function fileURLToPath(input) {
+  let url;
+  if (typeof input === "string") {
+    url = new URL(input);
+  } else if (input instanceof URL) {
+    url = input;
+  } else {
+    throw new TypeError('The "path" argument must be of type string or an instance of URL');
+  }
+  if (url.protocol !== "file:") {
+    const error = new TypeError("The URL must be of scheme file");
+    error.code = "ERR_INVALID_URL_SCHEME";
+    throw error;
+  }
+  if (url.hostname !== "" && url.hostname !== "localhost") {
+    const error = new TypeError("File URL host must be empty or localhost");
+    error.code = "ERR_INVALID_FILE_URL_HOST";
+    throw error;
+  }
+  if (url.pathname.indexOf("%2F") !== -1 || url.pathname.indexOf("%2f") !== -1) {
+    const error = new TypeError("File URL path must not include encoded / characters");
+    error.code = "ERR_INVALID_FILE_URL_PATH";
+    throw error;
+  }
+  return decodeURIComponent(url.pathname);
+}
+
+function domainToASCII(domain) {
+  try {
+    return punycode.toASCII(String(domain));
+  } catch (ignored) {
+    return "";
+  }
+}
+
+function domainToUnicode(domain) {
+  try {
+    return punycode.toUnicode(String(domain));
+  } catch (ignored) {
+    return "";
+  }
+}
+
+module.exports = {
+  URL: URL,
+  URLSearchParams: URLSearchParams,
+  urlToHttpOptions: urlToHttpOptions,
+  pathToFileURL: pathToFileURL,
+  fileURLToPath: fileURLToPath,
+  domainToASCII: domainToASCII,
+  domainToUnicode: domainToUnicode,
+};
