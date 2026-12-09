@@ -161,3 +161,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 62 | async_hooks integration for dns callback APIs: DNSREQ resources around lookup/reverse/resolve callbacks with the same lifecycle and ALS restoration; tested through dns.lookup. |
 | 63 | async_hooks integration for net sockets: TCPWRAP/TCPSERVERWRAP resources with listener wrapping (before/after around user callbacks) and destroy on socket/server close; tested through a connect/echo/close flow. |
 | 64 | CommonJS package.json `imports` maps: `#` specifiers with conditional targets, wildcard patterns and ERR_PACKAGE_IMPORT_NOT_DEFINED; tests cover direct and wildcard imports. |
+| 65 | ESM bare package imports: scanner resolves bare specifiers through the CJS resolver, records per-parent aliases and normalizes module names with QuickJS's allocator; tests import a CJS package from ESM. |

@@ -127,6 +127,18 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     configurable: true,
     enumerable: false,
   });
+  Object.defineProperty(globalThis, "__jsrt_esm_resolve", {
+    value: function (request, parentFilename) {
+      try {
+        return resolveRequest(String(request), String(parentFilename));
+      } catch (error) {
+        return null;
+      }
+    },
+    writable: false,
+    configurable: true,
+    enumerable: false,
+  });
   Object.defineProperty(globalThis, "__jsrt_esm_require", {
     value: function (filename) {
       return loadModule(filename, null);

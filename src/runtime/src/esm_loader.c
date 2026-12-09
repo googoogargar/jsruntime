@@ -37,6 +37,16 @@ static char **scanned_files;
 static size_t scanned_count;
 static bool scan_evaluating;
 
+typedef struct {
+  uint64_t context;
+  char *base;
+  char *spec;
+  char *resolved;
+} esm_alias;
+
+static esm_alias *aliases;
+static size_t alias_count;
+
 static esm_builtin_entry *builtin_entries;
 static size_t builtin_count;
 
@@ -99,20 +109,55 @@ static char *normalize_path(const char *base_name, const char *name) {
   return strdup(joined);
 }
 
+static char *js_strdup_ctx(JSContext *ctx, const char *text) {
+  size_t length = strlen(text) + 1;
+  char *copy = js_malloc(ctx, length);
+  if (copy != NULL) {
+    memcpy(copy, text, length);
+  }
+  return copy;
+}
+
 static char *module_normalize(JSContext *ctx, const char *base_name,
                               const char *name, void *opaque) {
-  (void)ctx;
   (void)opaque;
   if (name == NULL) {
     return NULL;
   }
   if (strncmp(name, "node:", 5) == 0) {
-    return strdup(name);
+    return js_strdup_ctx(ctx, name);
   }
   if (name[0] == '.' || name[0] == '/') {
-    return normalize_path(base_name != NULL ? base_name : "", name);
+    char *resolved = normalize_path(base_name != NULL ? base_name : "", name);
+    if (resolved == NULL) {
+      return NULL;
+    }
+    char *copy = js_strdup_ctx(ctx, resolved);
+    free(resolved);
+    return copy;
   }
-  return strdup(name);
+  {
+    char base_directory[PATH_MAX];
+    snprintf(base_directory, sizeof(base_directory), "%s", base_name != NULL ? base_name : "");
+    char *slash = strrchr(base_directory, '/');
+    if (slash != NULL) {
+      if (slash == base_directory) {
+        base_directory[1] = '\0';
+      } else {
+        *slash = '\0';
+      }
+    } else {
+      base_directory[0] = '\0';
+    }
+    for (size_t i = 0; i < alias_count; i++) {
+      if (aliases[i].context == (uint64_t)(uintptr_t)opaque &&
+          strcmp(aliases[i].spec, name) == 0 &&
+          strcmp(aliases[i].base, base_directory) == 0) {
+        return js_strdup_ctx(ctx, aliases[i].resolved);
+      }
+    }
+  }
+  return js_strdup_ctx(ctx, name);
 }
 
 static JSValue call_hidden(JSContext *ctx, const char *function_name,
@@ -244,6 +289,31 @@ static JSModuleDef *create_builtin_module(JSContext *ctx, const char *name) {
   return module;
 }
 
+static void record_alias(jsrt_context_t *context, const char *parent,
+                         const char *spec, const char *resolved) {
+  char base_directory[PATH_MAX];
+  snprintf(base_directory, sizeof(base_directory), "%s", parent);
+  char *slash = strrchr(base_directory, '/');
+  if (slash != NULL) {
+    if (slash == base_directory) {
+      base_directory[1] = '\0';
+    } else {
+      *slash = '\0';
+    }
+  } else {
+    base_directory[0] = '\0';
+  }
+  aliases = realloc(aliases, (alias_count + 1) * sizeof(*aliases));
+  if (aliases == NULL) {
+    return;
+  }
+  aliases[alias_count].context = (uint64_t)(uintptr_t)context;
+  aliases[alias_count].base = strdup(base_directory);
+  aliases[alias_count].spec = strdup(spec);
+  aliases[alias_count].resolved = strdup(resolved);
+  alias_count++;
+}
+
 static bool already_scanned(const char *filename) {
   for (size_t i = 0; i < scanned_count; i++) {
     if (strcmp(scanned_files[i], filename) == 0) {
@@ -251,6 +321,31 @@ static bool already_scanned(const char *filename) {
     }
   }
   return false;
+}
+
+static void preload_resolved(jsrt_context_t *context, JSContext *ctx,
+                             const char *resolved) {
+  JSValue name_value = JS_NewString(ctx, resolved);
+  JSValue is_module = call_hidden(ctx, "__jsrt_esm_is_module", 1, &name_value);
+  JS_FreeValue(ctx, name_value);
+  bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
+  JS_FreeValue(ctx, is_module);
+  if (module_file) {
+    bool previous_scanning = scan_evaluating;
+    scan_evaluating = true;
+    JSValue r = jsrt_esm_load(context, resolved);
+    scan_evaluating = previous_scanning;
+    JS_FreeValue(ctx, r);
+  } else {
+    JSValue path_value = JS_NewString(ctx, resolved);
+    JSValue exports = call_hidden(ctx, "__jsrt_esm_require", 1, &path_value);
+    JS_FreeValue(ctx, path_value);
+    if (!JS_IsException(exports) && !JS_IsUndefined(exports)) {
+      preload_external(ctx, resolved, exports);
+    } else {
+      JS_FreeValue(ctx, exports);
+    }
+  }
 }
 
 /* Pre-scan the module graph before evaluation: QuickJS resolves imports
@@ -293,24 +388,25 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
             JS_FreeValue(ctx, name_value);
             bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
             JS_FreeValue(ctx, is_module);
-            if (module_file) {
-              bool previous_scanning = scan_evaluating;
-              scan_evaluating = true;
-              JSValue r = jsrt_esm_load(context, resolved);
-              scan_evaluating = previous_scanning;
-              JS_FreeValue(ctx, r);
-            } else {
-              JSValue path_value = JS_NewString(ctx, resolved);
-              JSValue exports = call_hidden(ctx, "__jsrt_esm_require", 1, &path_value);
-              JS_FreeValue(ctx, path_value);
-              if (!JS_IsException(exports) && !JS_IsUndefined(exports)) {
-                preload_external(ctx, resolved, exports);
-              } else {
-                JS_FreeValue(ctx, exports);
-              }
-            }
+            preload_resolved(context, ctx, resolved);
             free(resolved);
           }
+        } else {
+          JSValue spec_value = JS_NewString(ctx, spec);
+          JSValue base_value = JS_NewString(ctx, filename);
+          JSValue resolved_value = call_hidden(ctx, "__jsrt_esm_resolve", 2,
+                                               (JSValueConst[]){spec_value, base_value});
+          JS_FreeValue(ctx, spec_value);
+          JS_FreeValue(ctx, base_value);
+          if (JS_IsString(resolved_value)) {
+            const char *resolved = JS_ToCString(ctx, resolved_value);
+            if (resolved != NULL) {
+              record_alias(context, filename, spec, resolved);
+              preload_resolved(context, ctx, resolved);
+              JS_FreeCString(ctx, resolved);
+            }
+          }
+          JS_FreeValue(ctx, resolved_value);
         }
       }
       cursor += matches[0].rm_eo;
@@ -372,6 +468,15 @@ static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
 
 static void esm_cleanup(void *arg) {
   jsrt_context_t *context = arg;
+  for (size_t i = alias_count; i > 0; i--) {
+    if (aliases[i - 1].context != (uint64_t)(uintptr_t)context) {
+      continue;
+    }
+    free(aliases[i - 1].base);
+    free(aliases[i - 1].spec);
+    free(aliases[i - 1].resolved);
+    aliases[i - 1] = aliases[--alias_count];
+  }
   JSContext *ctx = jsrt_context_js(context);
   uint64_t marker = (uint64_t)(uintptr_t)context;
   size_t write = 0;
@@ -419,8 +524,8 @@ void jsrt_esm_install(jsrt_context_t *context) {
   jsrt_context_add_cleanup(context, esm_cleanup, context);
   /* Use QuickJS' own name normalization (js_malloc-allocated), and our
    * loader for file/builtin modules. */
-  JS_SetModuleLoaderFunc(jsrt_context_runtime(context), NULL, module_loader,
-                         context);
+  JS_SetModuleLoaderFunc(jsrt_context_runtime(context), module_normalize,
+                         module_loader, context);
 }
 
 JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {

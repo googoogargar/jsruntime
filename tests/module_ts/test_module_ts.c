@@ -87,6 +87,10 @@ static const char *const esm_source =
 
 static const char *const package_json_source = "{ \"type\": \"module\" }\n";
 
+static const char *const bare_import_source =
+    "import pkg, { value } from 'bare-pkg';\n"
+    "export const total = value + pkg.value;\n";
+
 static const char *const tla_dep_source =
     "export const value = await Promise.resolve(40);\n";
 
@@ -124,6 +128,8 @@ static const char *const main_source =
     "check('esm import.meta', esm.meta === 'string');\n"
     "const pkg = require('./esm_pkg/pkg.js');\n"
     "check('package type=module', pkg.fromPackage === 'module' && pkg.default === 9);\n"
+    "const bareEsm = require('./bare_import.mjs');\n"
+    "check('esm bare package import', bareEsm.total === 14);\n"
     "const importedInternal = require('#internal');\n"
     "const importedWild = require('#wild/thing');\n"
     "check('package imports map', importedInternal.internal === true && importedWild.wild === true);\n"
@@ -171,6 +177,21 @@ int main(void) {
   snprintf(tla_main_path, sizeof(tla_main_path), "%s/tla_main.mjs", directory);
   write_text(tla_dep_path, tla_dep_source);
   write_text(tla_main_path, tla_main_source);
+  char bare_import_path[4096];
+  snprintf(bare_import_path, sizeof(bare_import_path), "%s/bare_import.mjs", directory);
+  write_text(bare_import_path, bare_import_source);
+  char bare_pkg_dir[4096];
+  char bare_pkg_lib[4096];
+  char bare_pkg_manifest[4096];
+  snprintf(bare_pkg_dir, sizeof(bare_pkg_dir), "%s/node_modules/bare-pkg", directory);
+  snprintf(bare_pkg_lib, sizeof(bare_pkg_lib), "%s/node_modules/bare-pkg/lib.js", directory);
+  snprintf(bare_pkg_manifest, sizeof(bare_pkg_manifest), "%s/node_modules/bare-pkg/package.json", directory);
+  char bare_modules_dir[4096];
+  snprintf(bare_modules_dir, sizeof(bare_modules_dir), "%s/node_modules", directory);
+  mkdir(bare_modules_dir, 0755);
+  mkdir(bare_pkg_dir, 0755);
+  write_text(bare_pkg_manifest, "{\"name\":\"bare-pkg\",\"main\":\"lib.js\"}");
+  write_text(bare_pkg_lib, "module.exports = { value: 7 };\n");
   write_text(ts_path, typescript_source);
   char esm_path[4096];
   char esm_dep_path[4096];
