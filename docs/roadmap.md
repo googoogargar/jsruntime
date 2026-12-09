@@ -50,7 +50,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/subarray/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE byte lengths, BigInt64/BigUInt64 read/write, swap16/32/64, toJSON, transcode via intl |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
-| `stream` | 🚧 | core: Stream/Readable (flowing+paused, read/push/unshift, setEncoding, async iterator, pipe/unpipe)/Writable (backpressure, drain, cork/uncork, final)/Duplex/Transform/PassThrough, pipeline(), finished(); pending: full Node edge semantics, readline integration, `stream/promises`, consumers, addAbortSignal |
+| `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, **Readable.from** and **Node↔Web conversions (Readable.fromWeb/toWeb, Writable.fromWeb/toWeb)**; exotic stream helpers remain |
 | `stream/iter` | ✅ | runtime iterator helpers: iterate/values/collect/map over readable streams |
 | `stream/promises` | ✅ | promise pipeline() and finished() |
 | `stream/consumers` | ✅ | buffer/text/json/arrayBuffer consumers (blob explicitly unsupported) |
@@ -197,3 +197,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 98 | dgram socket options: broadcast, TTL, multicast TTL/loopback/interface, add/dropMembership (IPv4) and send/recv buffer sizes wired to POSIX setsockopt; tests cover the setters and IPv4 membership. |
 | 99 | TLS ALPN: client connect passes ALPNProtocols into SSLParameters and exposes socket.alpnProtocol (client and accepted server sockets); JVM test negotiates h2 between a TLS server and client. |
 | 100 | fs.opendir/Dir: sync/callback/promises constructors, readSync/read/close and async iteration over Dirent entries; tests cover sync read and promise iteration. |
+| 101 | Node/Web stream conversions: Readable.from, Readable.fromWeb/toWeb and Writable.fromWeb/toWeb; tests round-trip data through both directions. |

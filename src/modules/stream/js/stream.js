@@ -922,6 +922,147 @@ function finished(stream, options, callback) {
 Stream.Stream = Stream;
 Stream.Readable = Readable;
 Stream.Writable = Writable;
+
+Stream.Readable.from = function from(iterable, options) {
+  options = options || {};
+  const iterator = iterable !== null && typeof iterable === "object" &&
+    typeof iterable[Symbol.asyncIterator] === "function"
+    ? iterable[Symbol.asyncIterator]()
+    : iterable[Symbol.iterator]();
+  return new Stream.Readable({
+    objectMode: options.objectMode !== false,
+    read: function () {
+      const self = this;
+      const result = iterator.next();
+      if (result !== null && typeof result === "object" &&
+          typeof result.then === "function") {
+        result.then(
+          function (step) {
+            if (step.done) {
+              self.push(null);
+            } else {
+              self.push(step.value);
+            }
+          },
+          function (error) {
+            self.destroy(error);
+          }
+        );
+        return;
+      }
+      if (result.done) {
+        self.push(null);
+      } else {
+        self.push(result.value);
+      }
+    },
+  });
+};
+
+Stream.Readable.fromWeb = function fromWeb(webStream) {
+  const reader = webStream.getReader();
+  return new Stream.Readable({
+    read: function () {
+      const self = this;
+      reader.read().then(
+        function (result) {
+          if (result.done) {
+            self.push(null);
+            return;
+          }
+          self.push(Buffer.isBuffer(result.value) ? result.value
+                                                 : Buffer.from(result.value));
+        },
+        function (error) {
+          self.destroy(error);
+        }
+      );
+    },
+  });
+};
+
+Stream.Readable.toWeb = function toWeb(nodeStream) {
+  const web = require("node:stream/web");
+  return new web.ReadableStream({
+    start: function (controller) {
+      nodeStream.on("data", function (chunk) {
+        if (controller.desiredSize !== null) {
+          controller.enqueue(chunk);
+        }
+      });
+      nodeStream.on("end", function () {
+        controller.close();
+      });
+      nodeStream.on("error", function (error) {
+        controller.error(error);
+      });
+    },
+    cancel: function () {
+      if (typeof nodeStream.destroy === "function") {
+        nodeStream.destroy();
+      }
+    },
+  });
+};
+
+Stream.Writable.fromWeb = function fromWeb(webWritable) {
+  const writer = webWritable.getWriter();
+  return new Stream.Writable({
+    write: function (chunk, encoding, callback) {
+      writer.write(chunk).then(
+        function () {
+          callback();
+        },
+        function (error) {
+          callback(error);
+        }
+      );
+    },
+    final: function (callback) {
+      writer.close().then(
+        function () {
+          callback();
+        },
+        function (error) {
+          callback(error);
+        }
+      );
+    },
+  });
+};
+
+Stream.Writable.toWeb = function toWeb(nodeWritable) {
+  const web = require("node:stream/web");
+  return new web.WritableStream({
+    write: function (chunk) {
+      return new Promise(function (resolve, reject) {
+        nodeWritable.write(chunk, function (error) {
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        });
+      });
+    },
+    close: function () {
+      return new Promise(function (resolve, reject) {
+        nodeWritable.end(function (error) {
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        });
+      });
+    },
+    abort: function (reason) {
+      if (typeof nodeWritable.destroy === "function") {
+        nodeWritable.destroy(reason);
+      }
+    },
+  });
+};
 Stream.Duplex = Duplex;
 Stream.Transform = Transform;
 Stream.PassThrough = PassThrough;
