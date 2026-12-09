@@ -188,3 +188,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 89 | util.parseEnv and process.loadEnvFile: .env parsing (comments, export prefix, quotes/inline comments) and loading into process.env; tests cover both. |
 | 90 | child_process.fork approximated with spawn per spec: execPath/execArgv overrides, module path as first argument and IPC stdio slot stripped; JVM test forks /bin/echo through the JNI spawn path. |
 | 91 | events statics: getEventListeners/listenerCount/getMaxListeners, events.on async iterator, errorMonitor/captureRejectionSymbol and addAbortListener; dedicated modules.events test covers each helper. |
+| 92 | Dynamic import() from CommonJS: CJS sources are scanned for literal import() specifiers before execution and their targets preloaded (ESM via the native loader, CJS via the internal require), which also enables CJS dynamic imports of top-level-await modules; test covers a TLA target. |

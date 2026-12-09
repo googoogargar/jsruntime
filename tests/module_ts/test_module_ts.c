@@ -93,6 +93,16 @@ static const char *const bare_import_source =
     "import pkg, { value } from 'bare-pkg';\n"
     "export const total = value + pkg.value;\n";
 
+static const char *const cjs_dynamic_source =
+    "(async () => {\n"
+    "  try {\n"
+    "    const loaded = await import('./tla_dep.mjs');\n"
+    "    globalThis.__cjsDynamic = loaded.value;\n"
+    "  } catch (error) {\n"
+    "    globalThis.__cjsDynamicError = String(error && error.message);\n"
+    "  }\n"
+    "})();\n";
+
 static const char *const tla_dep_source =
     "export const value = await Promise.resolve(40);\n";
 
@@ -116,6 +126,8 @@ static const char *const main_source =
     "const results = [];\n"
     "globalThis.__moduleResults = results;\n"
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "require('./cjs_dynamic.js');\n"
+    "setTimeout(() => { check('cjs dynamic import tla', globalThis.__cjsDynamic === 40 && globalThis.__cjsDynamicError === undefined); }, 100);\n"
     "const moduleBuiltin = require('node:module');\n"
     "check('module builtin exports', moduleBuiltin.isBuiltin('node:fs') === true && moduleBuiltin.builtinModules.indexOf('node:fs') !== -1 && require('module') === moduleBuiltin);\n"
     "const customRequire = moduleBuiltin.createRequire(__filename);\n"
@@ -186,6 +198,9 @@ int main(void) {
   snprintf(tla_main_path, sizeof(tla_main_path), "%s/tla_main.mjs", directory);
   write_text(tla_dep_path, tla_dep_source);
   write_text(tla_main_path, tla_main_source);
+  char cjs_dynamic_path[4096];
+  snprintf(cjs_dynamic_path, sizeof(cjs_dynamic_path), "%s/cjs_dynamic.js", directory);
+  write_text(cjs_dynamic_path, cjs_dynamic_source);
   char bare_import_path[4096];
   snprintf(bare_import_path, sizeof(bare_import_path), "%s/bare_import.mjs", directory);
   write_text(bare_import_path, bare_import_source);

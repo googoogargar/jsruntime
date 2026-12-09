@@ -507,6 +507,33 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return require;
   }
 
+  function preloadDynamicImports(source, filename) {
+    if (source === null || source === undefined || source.indexOf("import(") === -1) {
+      return;
+    }
+    const pattern = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+    let match;
+    while ((match = pattern.exec(source)) !== null) {
+      const specifier = match[1];
+      try {
+        if (native.isBuiltin(specifier)) {
+          native.loadBuiltin(specifier);
+          continue;
+        }
+        const resolved = globalThis.__jsrt_esm_resolve(specifier, filename);
+        if (resolved !== null && resolved !== undefined) {
+          if (globalThis.__jsrt_esm_is_module(resolved)) {
+            native.loadEsm(resolved);
+          } else {
+            globalThis.__jsrt_esm_require(resolved);
+          }
+        }
+      } catch (ignored) {
+        /* The import() call itself will report the error. */
+      }
+    }
+  }
+
   function executeModule(module) {
     const filename = module.filename;
     if (filename.slice(-5) === ".json") {
@@ -541,6 +568,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       return;
     }
     let source = native.readFile(filename);
+    preloadDynamicImports(source, filename);
     if (source !== null && filename.slice(-3) === ".ts") {
       const stripped = makeRequire(module)("node:module_transform").stripTypes(
         source,
