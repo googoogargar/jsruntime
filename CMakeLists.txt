@@ -21,8 +21,13 @@ else()
     "(use cmake/toolchains/android.cmake) and Linux hosts (for tests).")
 endif()
 
+set(RUNTIME_OUTPUT_VARIANT "" CACHE STRING
+    "Optional product-path variant, e.g. 'debug' or 'asan' (dev presets only)")
+
 if(RUNTIME_ABI)
   message(STATUS "JSRuntime ${PROJECT_VERSION}: platform=${RUNTIME_PLATFORM} abi=${RUNTIME_ABI}")
+elseif(RUNTIME_OUTPUT_VARIANT)
+  message(STATUS "JSRuntime ${PROJECT_VERSION}: platform=${RUNTIME_PLATFORM} variant=${RUNTIME_OUTPUT_VARIANT}")
 else()
   message(STATUS "JSRuntime ${PROJECT_VERSION}: platform=${RUNTIME_PLATFORM}")
 endif()
@@ -49,8 +54,11 @@ find_package(Threads REQUIRED)
 # its build system under lib/<name>.
 # ---------------------------------------------------------------------------
 jsrt_add_component(quickjs)
+jsrt_add_component(sqlite)
+jsrt_add_component(ada)
 
 if(NOT JSRT_BUILD_HOST_TOOLS)
+  jsrt_add_component(threadpool)
   jsrt_add_component(runtime)
 endif()
 

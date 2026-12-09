@@ -64,7 +64,7 @@ target_include_directories(jsrt_runtime
   PRIVATE
     "${RUNTIME_SRC}"
     "${RUNTIME_SRC}/internal")
-target_link_libraries(jsrt_runtime PRIVATE jsrt::quickjs)
+target_link_libraries(jsrt_runtime PRIVATE jsrt::quickjs jsrt::threadpool)
 jsrt_link_system_libs(jsrt_runtime)
 jsrt_c_options(jsrt_runtime)
 

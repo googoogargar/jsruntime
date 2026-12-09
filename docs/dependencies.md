@@ -40,13 +40,13 @@ and never modify the upstream sources.
 
 | Dependency | Status | Notes |
 | --- | --- | --- |
-| sqlite | planned (round 2) | local amalgamation with `tclsh8.6`, compile `-DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION` |
-| ada-url | planned (round 2) | generate `ada.h`/`ada.cpp` via upstream singleheader generator, C++20 |
-| llhttp | planned (round 5) | server-side HTTP parsing |
-| nghttp2 | planned (round 5) | HTTP/2 server |
-| wasm3 | planned (round 7) | JIT/interpreter selection: interpreter only |
-| zstd | planned (round 6) | zlib/iter streams |
-| brotli | planned (round 6) | zlib/iter streams |
+| sqlite | ✅ built | local amalgamation (configure + make out of tree, host tools), `-DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION` |
+| ada-url | ✅ built | `singleheader/amalgamate.py` → `ada.h`/`ada.cpp`, C++20, verified by the dependency smoke test |
+| llhttp | planned (networking milestone) | server-side HTTP parsing |
+| nghttp2 | planned (networking milestone) | HTTP/2 server |
+| wasm3 | planned (ecosystem milestone) | interpreter only, no JIT |
+| zstd | planned (platform services) | zlib/iter streams |
+| brotli | planned (platform services) | zlib/iter streams |
 
 ## npm dependencies (bundled at build time)
 

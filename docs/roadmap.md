@@ -11,7 +11,8 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 1. **Foundation** — monorepo, pinned dependencies, build system for host and
    Android, event loop core with tests. ✅
 2. **Concurrency and Java bridge** — general thread pool (size 2, self-pipe,
-   per-thread JNIEnv), JNI runtime bootstrap, module system skeleton, ShadowRealm.
+   per-thread JNIEnv) ✅ done; JNI runtime bootstrap, module system skeleton and
+   ShadowRealm still pending.
 3. **Core modules wave 1** — path, url, querystring, punycode, string_decoder,
    assert, events, buffer, timers, utils.
 4. **Streams and fs** — stream, stream/iter, web streams, fs with its own
@@ -35,7 +36,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | Event loop (`jsrt/loop.h`) | ✅ | epoll, timers, nextTick, microtasks, self-pipe, rejection tracking |
 | Runtime context + qbc bootstrap | ✅ | `JS_ReadObject` bootstrap, max stack, error reporting |
 | Host test suite | ✅ | event-loop semantics (6 scenarios) |
-| General thread pool (size 2) | ⬜ | next milestone |
+| General thread pool (size 2) | ✅ | self-pipe in epoll, per-worker JNIEnv, shutdown drains queue |
 | JNI runtime bootstrap (`JNI_OnLoad`, Java API) | ⬜ | |
 | ShadowRealm | ⬜ | |
 | Module system (CJS/ESM, TS strip, wasm imports) | ⬜ | |
@@ -62,7 +63,9 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `fs` + 8-thread I/O pool | ⬜ | |
 | `net`, `dgram` | ⬜ | |
 | `http`, `https`, `http2` | ⬜ | |
-| `sqlite` | ⬜ | local amalgamation |
+| sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
+| ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
+| `sqlite` JS module | ⬜ | general pool |
 | `zlib`, `zlib/iter` | ⬜ | |
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
@@ -79,3 +82,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | Round | Outcome |
 | --- | --- |
 | 1 | Monorepo, 8 pinned submodules, host/Android build system, event loop with tests, qbc bootstrap pipeline, architecture docs. |
+| 2 | General thread pool (2 workers, self-pipe, JNIEnv, shutdown), sqlite + ada local amalgamation with smoke tests, output variants for dev presets. |

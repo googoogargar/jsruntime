@@ -22,7 +22,10 @@
       "name": "host-debug",
       "displayName": "Linux host (Debug, tests)",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "RUNTIME_OUTPUT_VARIANT": "debug"
+      }
     },
     {
       "name": "host-asan",
@@ -30,6 +33,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
+        "RUNTIME_OUTPUT_VARIANT": "asan",
         "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",

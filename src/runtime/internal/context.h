@@ -32,6 +32,7 @@ extern "C" {
 #endif
 
 typedef struct jsrt_context jsrt_context_t;
+typedef struct jsrt_threadpool jsrt_threadpool_t;
 
 /* Create a context: QuickJS runtime + context, event loop, and the precompiled
  * JavaScript bootstrap. Returns NULL on failure. */
@@ -41,6 +42,9 @@ JSRT_INTERNAL_API void jsrt_context_free(jsrt_context_t *context);
 JSRT_INTERNAL_API JSRuntime *jsrt_context_runtime(const jsrt_context_t *context);
 JSRT_INTERNAL_API JSContext *jsrt_context_js(const jsrt_context_t *context);
 JSRT_INTERNAL_API jsrt_loop_t *jsrt_context_loop(jsrt_context_t *context);
+
+/* The context-owned general thread pool (2 workers), created on first use. */
+JSRT_INTERNAL_API jsrt_threadpool_t *jsrt_context_threadpool(jsrt_context_t *context);
 
 /* Evaluate a classic script in the global scope. Returns 0 on success and -1
  * on failure; a thrown exception is printed to stderr. */

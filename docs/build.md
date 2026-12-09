@@ -12,6 +12,7 @@
 | Python 3 | ≥ 3.9 (3.13 used) | dependency amalgamation and tooling |
 | Android NDK | r29 (`29.0.14206865`) | Android cross builds; set `ANDROID_NDK_ROOT` |
 | Android SDK | API 36/37 platforms | `ANDROID_SDK_ROOT`; only needed for the Java layer |
+| GNU make | 4.x | sqlite's own amalgamation recipe (the generated sources are consolidated by its build system) |
 
 Host builds require Linux: the event loop is epoll-based. Android builds use the
 NDK's own CMake toolchain (`cmake/toolchains/android.cmake`), which locates the
@@ -65,6 +66,23 @@ build/
 
 CMake object files live under `build/<preset>/obj/` (`RUNTIME_OBJ_DIR`), never
 inside the product directories.
+
+Development builds that must not clobber the default host products set
+`RUNTIME_OUTPUT_VARIANT` (`debug`, `asan`), which inserts an extra path segment:
+`build/runtime/asan/lib/libjsruntime.so`. Android builds use the ABI segment
+instead. The default `host` preset uses the plain `build/<name>/{bin,include,lib}`
+layout.
+
+### Amalgamated dependencies
+
+`sqlite` and `ada` are amalgamated locally by their own build systems, out of
+tree, during the build (no prebuilt amalgamation artifacts are downloaded):
+
+- `sqlite`: `configure` + `make sqlite3.c sqlite3.h` in
+  `build/.cmake/.../amalgamation/`, using a host compiler for sqlite's own
+  jimsh/lemon tools; the generated `sqlite3.c` is then compiled for the target.
+- `ada`: `singleheader/amalgamate.py` writes `ada.h`/`ada.cpp` into the component
+  build directory before the C++20 library is compiled.
 
 ## JavaScript bytecode pipeline
 

@@ -27,10 +27,14 @@ set(RUNTIME_OBJ_DIR "${CMAKE_BINARY_DIR}/obj" CACHE INTERNAL
 # jsrt_out_dir(<name> <out_var>)
 #
 # Compute the product root of a component: build/<name>, or
-# build/<name>/<abi> for Android multi-ABI builds.
+# build/<name>/<abi> for Android multi-ABI builds. Development-only builds
+# (Debug, sanitizers) set RUNTIME_OUTPUT_VARIANT so that they never overwrite
+# the products of the default host build.
 function(jsrt_out_dir name out_var)
   if(RUNTIME_ABI)
     set(_dir "${RUNTIME_ROOT_DIR}/build/${name}/${RUNTIME_ABI}")
+  elseif(RUNTIME_OUTPUT_VARIANT)
+    set(_dir "${RUNTIME_ROOT_DIR}/build/${name}/${RUNTIME_OUTPUT_VARIANT}")
   else()
     set(_dir "${RUNTIME_ROOT_DIR}/build/${name}")
   endif()

@@ -28,6 +28,9 @@ add_library(jsrt_quickjs STATIC
   "${QJS_SRC}/libregexp.c"
   "${QJS_SRC}/libunicode.c")
 set_target_properties(jsrt_quickjs PROPERTIES OUTPUT_NAME quickjs)
+# Usage requirements of the engine: consumers must link these *after* the
+# archive, which target-level dependencies guarantee.
+target_link_libraries(jsrt_quickjs PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
 target_include_directories(jsrt_quickjs PUBLIC
   "$<BUILD_INTERFACE:${QJS_SRC}>"
   "$<INSTALL_INTERFACE:include>")
@@ -59,8 +62,7 @@ jsrt_stage_headers(jsrt_quickjs_libc HEADERS "${QJS_SRC}/quickjs-libc.h")
 if(RUNTIME_PLATFORM STREQUAL "host")
   add_executable(jsrt_qjsc "${QJS_SRC}/qjsc.c")
   set_target_properties(jsrt_qjsc PROPERTIES OUTPUT_NAME qjsc)
-  target_link_libraries(jsrt_qjsc PRIVATE jsrt::quickjs jsrt::quickjs_libc)
-  target_link_libraries(jsrt_qjsc PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+  target_link_libraries(jsrt_qjsc PRIVATE jsrt::quickjs_libc)
   target_compile_definitions(jsrt_qjsc PRIVATE "CONFIG_VERSION=\"${QJS_VERSION}\"")
   target_compile_options(jsrt_qjsc PRIVATE -w)
   add_executable(jsrt::qjsc ALIAS jsrt_qjsc)
