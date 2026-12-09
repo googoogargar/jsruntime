@@ -70,7 +70,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
 | `fs` + 8-thread I/O pool | 🚧 | dedicated 8-worker pool (self-pipe, loop refs): readFile/writeFile/appendFile/stat/lstat/mkdir(recursive)/readdir(withFileTypes)/unlink/rename/access/realpath/existsSync, fd APIs (open/close/read/write/fstat/fsync), copyFile/chmod/truncate/mkdtemp, FileHandle, `fs/promises`, encodings, Stats/Dirent, Node error mapping; fs streams, watch, symlink/link/utimes pending |
-| `net`, `dgram` | ⬜ | |
+| `net` | 🚧 | TCP: Socket (Duplex over epoll, connect/read/write concurrent, half-close, setNoDelay/setKeepAlive/setTimeout), Server (listen/accept/address/close, connection events), createServer/connect/createConnection, isIP helpers; TLS wrapping and dgram pending |
 | `http`, `https`, `http2` | ⬜ | |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
@@ -109,3 +109,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 17 | `fs` with its dedicated 8-thread I/O pool and core sync/callback/promises APIs; encodings, Stats/Dirent, error mapping, concurrent async I/O test suite. |
 | 18 | fs completion: descriptor APIs, copyFile/chmod/truncate/mkdtemp, FileHandle and the `fs/promises` specifier; fd/async/promise test coverage. |
 | 19 | `dns` (POSIX lookup/reverse/lookupService) on the general thread pool, promises API and error mapping; concurrent lookup tests. |
+| 20 | `net` (TCP client/server) on POSIX sockets + epoll with independent read/write pending state, half-close semantics and echo/concurrency/refused-error tests. |

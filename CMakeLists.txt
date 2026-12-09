@@ -79,7 +79,8 @@ set(JSRT_BUILTIN_MODULES
     vm|vm
     fs|fs
     fs_promises|fs/promises
-    dns|dns)
+    dns|dns
+    net|net)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(sqlite)
