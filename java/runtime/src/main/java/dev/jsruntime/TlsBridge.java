@@ -14,6 +14,7 @@ import java.util.Collections;
 
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
@@ -100,6 +101,11 @@ public final class TlsBridge {
         output.write(data);
         output.flush();
         return data.length;
+    }
+
+    public static String[] sessionInfo(SSLSocket socket) {
+        SSLSession session = socket.getSession();
+        return new String[] { session.getProtocol(), session.getCipherSuite() };
     }
 
     public static String alpnProtocol(SSLSocket socket) {

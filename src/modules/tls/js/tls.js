@@ -93,11 +93,24 @@ class TLSSocket extends Duplex {
   }
 
   getProtocol() {
+    if (this._handle !== null && this._handle !== undefined &&
+        typeof native.sessionInfo === "function") {
+      return native.sessionInfo(this._handle).protocol || null;
+    }
     const certificate = this.getPeerCertificate();
     return certificate.protocol || null;
   }
 
   getCipher() {
+    if (this._handle !== null && this._handle !== undefined &&
+        typeof native.sessionInfo === "function") {
+      const info = native.sessionInfo(this._handle);
+      return {
+        name: info.cipher || "TLS",
+        standardName: info.cipher || null,
+        version: info.protocol || "TLS",
+      };
+    }
     return { name: "TLS", version: this.getProtocol() || "TLS" };
   }
 

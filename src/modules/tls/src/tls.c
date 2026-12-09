@@ -357,6 +357,50 @@ static JSValue start_task(JSContext *ctx, tls_task_t *task) {
   return promise;
 }
 
+static JSValue native_session_info(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "invalid TLS handle");
+  }
+  tls_handle_t *handle = find_handle((uint64_t)id);
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid TLS handle");
+  }
+  JNIEnv *env = tls_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/TlsBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return tls_error(ctx, "ERR_JNI_UNAVAILABLE", "TlsBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "sessionInfo", "(Ljavax/net/ssl/SSLSocket;)[Ljava/lang/String;");
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, handle->socket);
+  (*env)->DeleteLocalRef(env, bridge);
+  JSValue info = JS_NewObject(ctx);
+  if (result != NULL) {
+    const char *names[2] = {"protocol", "cipher"};
+    for (int i = 0; i < 2; i++) {
+      jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+      const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+      JS_SetPropertyStr(ctx, info, names[i], JS_NewString(ctx, text != NULL ? text : ""));
+      if (text != NULL) {
+        (*env)->ReleaseStringUTFChars(env, value, text);
+      }
+      if (value != NULL) {
+        (*env)->DeleteLocalRef(env, value);
+      }
+    }
+    (*env)->DeleteLocalRef(env, result);
+  }
+  return info;
+}
+
 static JSValue native_alpn_protocol(JSContext *ctx, JSValueConst this_val,
                                     int argc, JSValueConst *argv) {
   (void)this_val;
@@ -874,6 +918,7 @@ int jsrt_tls_install(jsrt_context_t *context) {
   DEFINE("close", native_close, 1);
   DEFINE("peerCertificate", native_peer_certificate, 1);
   DEFINE("alpnProtocol", native_alpn_protocol, 1);
+  DEFINE("sessionInfo", native_session_info, 1);
   DEFINE("serverCreate", native_server_create, 5);
   DEFINE("serverPort", native_server_port, 1);
   DEFINE("serverAccept", native_server_accept, 1);

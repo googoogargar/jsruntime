@@ -584,6 +584,8 @@ public final class JniSmoke {
                         "  const socket = tls.connect(port, '127.0.0.1', { rejectUnauthorized: false, ALPNProtocols: ['h2'] });",
                         "  socket.once('secureConnect', () => {",
                         "    assert.strictEqual(socket.alpnProtocol, 'h2');",
+                        "    assert.ok(socket.getProtocol().indexOf('TLS') === 0, socket.getProtocol());",
+                        "    assert.ok(socket.getCipher().name.length > 0);",
                         "    resolve(socket);",
                         "  });",
                         "  socket.once('error', reject);",

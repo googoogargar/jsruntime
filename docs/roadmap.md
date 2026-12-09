@@ -75,7 +75,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
 | `http` | 🚧 | server: llhttp + net (http.Server, IncomingMessage, ServerResponse, chunked/Content-Length, keep-alive/pipelining, idle keep-alive timeout, malformed 400); client: OkHttp via JNI (http.request/get, buffered request/response, headers); http.Agent behaviour, streaming request bodies and http2 pending |
 | `https` | 🚧 | client through OkHttp (TLS handled by the JVM); https.createServer not implemented (server side is HTTP/1.1 llhttp only) |
-| `tls` | ✅ | client and server TLS through Java JSSE: tls.connect/TLSSocket with SNI, **ALPN (ALPNProtocols/socket.alpnProtocol)**, rejectUnauthorized, peer certificate, async handshake/write and polled reads; tls.createServer with PEM cert/key, ALPN, accept loop and secureConnection events |
+| `tls` | ✅ | client and server TLS through Java JSSE: tls.connect/TLSSocket with SNI, ALPN, rejectUnauthorized, peer certificate, **getProtocol/getCipher**; tls.createServer with PEM cert/key, ALPN, accept loop and secureConnection events |
 | OkHttp bridge | ✅ | Java HttpBridge on OkHttp's dispatcher with daemon threads; results posted to the loop thread through jsrt_loop_post_threadsafe; runtime exit is not blocked |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
@@ -215,3 +215,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 116 | WebCrypto wrapKey/unwrapKey: export+encrypt and decrypt+import for wrapped keys; JVM test wraps an AES-GCM key with another AES-GCM key and uses the unwrapped key. |
 | 117 | net.Server connection APIs: tracked accepted sockets with getConnections(callback), closeAllConnections and closeIdleConnections; tests check the initial connection count and API presence. |
 | 118 | HTTP server connection APIs: getConnections(callback), closeAllConnections and closeIdleConnections over the tracked connection states; test checks the initial count and APIs. |
+| 119 | TLS session info: Java SSLSession protocol/cipher exposed through native.sessionInfo, powering TLSSocket.getProtocol/getCipher (with certificate fallback); JVM test checks both. |
