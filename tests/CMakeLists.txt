@@ -475,3 +475,14 @@ jsrt_c_options(jsrt_test_util)
 
 add_test(NAME modules.util COMMAND jsrt_test_util)
 set_tests_properties(modules.util PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_events events/test_events.c)
+target_include_directories(jsrt_test_events PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_events PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_events)
+
+add_test(NAME modules.events COMMAND jsrt_test_events)
+set_tests_properties(modules.events PROPERTIES TIMEOUT 60)

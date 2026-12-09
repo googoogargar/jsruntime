@@ -42,7 +42,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | ShadowRealm | 🚧 | own realm context + intrinsics, `evaluate()` primitives, error propagation, safe realm-context reclamation; `importValue()` + wrapped callables pending module system |
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
 | `assert` | ✅ | AssertionError, ok/equal/notEqual/strict*/deep*/throws/doesNotThrow/rejects/doesNotReject/match/doesNotMatch/fail/ifError, strict mode; deep equality with prototypes, arrays, Map/Set, typed arrays |
-| `events` | 🚧 | EventEmitter core: on/once/off/emit/prepend, meta events, error semantics, listeners/rawListeners, listenerCount, removeAllListeners, eventNames, `events.once`; static `events.on` async iterator pending |
+| `events` | ✅ | EventEmitter (on/once/prepend/remove/off/emit/listeners/rawListeners/newListener/removeListener/max listeners/captureRejections) plus static helpers once, **on (async iterator)**, **getEventListeners**, **listenerCount**, **getMaxListeners**, errorMonitor, captureRejectionSymbol and **addAbortListener** |
 | `path` | ✅ | POSIX implementation: normalize/join/resolve/relative/dirname/basename/extname/parse/format/isAbsolute/toNamespacedPath, sep/delimiter, `posix` self-reference; verified against Node |
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
@@ -187,3 +187,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 88 | Web Streams byte controllers: type:'bytes' sources get controller.byobRequest with view/respond, BYOB reads resolve directly from the request, and close/error settle pending requests; test writes two bytes through respond(). |
 | 89 | util.parseEnv and process.loadEnvFile: .env parsing (comments, export prefix, quotes/inline comments) and loading into process.env; tests cover both. |
 | 90 | child_process.fork approximated with spawn per spec: execPath/execArgv overrides, module path as first argument and IPC stdio slot stripped; JVM test forks /bin/echo through the JNI spawn path. |
+| 91 | events statics: getEventListeners/listenerCount/getMaxListeners, events.on async iterator, errorMonitor/captureRejectionSymbol and addAbortListener; dedicated modules.events test covers each helper. |

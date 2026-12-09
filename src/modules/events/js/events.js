@@ -306,6 +306,71 @@ EventEmitter.once = function once(emitter, name) {
   });
 };
 
+EventEmitter.on = function on(emitter, name) {
+  return (async function* () {
+    for (;;) {
+      const args = await new Promise(function (resolve, reject) {
+        function cleanup() {
+          emitter.removeListener(name, eventListener);
+          if (name !== "error") {
+            emitter.removeListener("error", errorListener);
+          }
+        }
+        function eventListener() {
+          cleanup();
+          resolve(Array.prototype.slice.call(arguments));
+        }
+        function errorListener(error) {
+          cleanup();
+          reject(error);
+        }
+        emitter.on(name, eventListener);
+        if (name !== "error") {
+          emitter.on("error", errorListener);
+        }
+      });
+      yield args;
+    }
+  })();
+};
+
+EventEmitter.getEventListeners = function getEventListeners(emitter, name) {
+  if (emitter === null || typeof emitter.listeners !== "function") {
+    return [];
+  }
+  return emitter.listeners(name);
+};
+
+EventEmitter.listenerCount = function listenerCount(emitter, name) {
+  if (emitter === null || typeof emitter.listenerCount !== "function") {
+    return 0;
+  }
+  return emitter.listenerCount(name);
+};
+
+EventEmitter.getMaxListeners = function getMaxListeners(emitter) {
+  if (emitter === null || typeof emitter.getMaxListeners !== "function") {
+    return 10;
+  }
+  return emitter.getMaxListeners();
+};
+
+EventEmitter.errorMonitor = Symbol("events.errorMonitor");
+EventEmitter.captureRejectionSymbol = Symbol.for("nodejs.rejection");
+
+EventEmitter.addAbortListener = function addAbortListener(signal, listener) {
+  if (signal.aborted) {
+    process.nextTick(listener);
+    return { dispose: function () {} };
+  }
+  signal.addEventListener("abort", listener, { once: true });
+  return {
+    dispose: function () {
+      signal.removeEventListener("abort", listener);
+    },
+  };
+};
+
 EventEmitter.EventEmitter = EventEmitter;
 
 module.exports = EventEmitter;
