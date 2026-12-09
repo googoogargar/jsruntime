@@ -61,7 +61,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
 | `url` | 🚧 | WHATWG URL (ada-backed parse/components/setters), URLSearchParams (live linkage, encoding, sorting), urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode; legacy url.parse/format/resolve pending |
 | `util` | 🚧 | format/formatWithOptions, inspect (+custom symbol), inherits, promisify/callbackify, isDeepStrictEqual, types, deprecate, debuglog stub; TextDecoder/TextEncoder via intl pending |
-| `vm` | ⬜ | |
+| `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
 | `readline`, `tty` | ⬜ | internal behaviour only |
@@ -105,3 +105,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 13 | `stream` core (Readable/Writable/Duplex/Transform/PassThrough, backpressure, encoding, async iterator, pipeline/finished); stream test suite. |
 | 14 | `stream/promises`, `stream/consumers`, `stream/iter`; slash-capable builtin registry; read() chunk granularity aligned with Node. |
 | 15 | Web Streams API (readable/writable/transform/text streams, queuing strategies, lazy globals) with its own test suite. |
+| 16 | `vm` module: realm contexts, current-context/realm evaluation, sandbox copy-in/out, Script, compileFunction, timeout enforcement; 42-assertion test suite. |

@@ -1,0 +1,457 @@
+/*
+ * node:vm C side.
+ *
+ * Provides realm contexts on the shared runtime (see the ShadowRealm design),
+ * evaluation in the current or a realm context, sandbox global copying and
+ * timeout enforcement through QuickJS' interrupt handler.
+ *
+ * Values crossing the realm boundary are copied: primitives are preserved and
+ * plain objects go through JSON. Functions and non-serialisable objects are
+ * reported as unsupported (documented difference from V8's live sandboxes).
+ */
+#define _GNU_SOURCE
+#include "vm/module.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "context.h"
+#include "internal/builtin_module.h"
+#include "jsrt/loop.h"
+#include "quickjs.h"
+
+extern const uint8_t jsrt_vm_qbc[];
+extern const uint32_t jsrt_vm_qbc_size;
+
+typedef struct {
+  jsrt_context_t *owner;
+  JSContext *realm;
+} vm_realm_t;
+
+static JSClassID g_realm_class_id;
+static bool g_realm_class_created;
+
+static void realm_finalizer(JSRuntime *rt, JSValue value) {
+  (void)rt;
+  vm_realm_t *realm = JS_GetOpaque(value, g_realm_class_id);
+  if (realm == NULL) {
+    return;
+  }
+  if (realm->realm != NULL && realm->owner != NULL) {
+    jsrt_context_queue_dead_realm(realm->owner, realm->realm);
+  }
+  free(realm);
+}
+
+static const JSClassDef kRealmClass = {
+    .class_name = "VMRealm",
+    .finalizer = realm_finalizer,
+};
+
+static void ensure_realm_class(JSContext *ctx) {
+  if (!g_realm_class_created) {
+    JS_NewClassID(&g_realm_class_id);
+    g_realm_class_created = true;
+  }
+  (void)JS_NewClass(JS_GetRuntime(ctx), g_realm_class_id, &kRealmClass);
+}
+
+static vm_realm_t *get_realm(JSContext *ctx, JSValueConst value) {
+  return JS_GetOpaque2(ctx, value, g_realm_class_id);
+}
+
+static int64_t now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+typedef struct {
+  int64_t deadline_ms;
+} interrupt_state_t;
+
+static int vm_interrupt_handler(JSRuntime *rt, void *opaque) {
+  (void)rt;
+  interrupt_state_t *state = opaque;
+  return now_ms() >= state->deadline_ms ? 1 : 0;
+}
+
+static JSValue make_error_with_code(JSContext *ctx, const char *code,
+                                    const char *message) {
+  JSValue error = JS_NewError(ctx);
+  if (JS_IsException(error)) {
+    return error;
+  }
+  JS_DefinePropertyValueStr(ctx, error, "message", JS_NewString(ctx, message),
+                            JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, error, "code", JS_NewString(ctx, code),
+                            JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  return JS_Throw(ctx, error);
+}
+
+/* Convert a value from the realm into the caller's context. Objects are
+ * JSON-serialised; unsupported values become { kind: "unsupported" }. */
+static JSValue export_value(JSContext *ctx, JSContext *realm_ctx,
+                            JSValueConst value) {
+  JSValue exported = JS_NewObject(ctx);
+  if (JS_IsUndefined(value)) {
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "undefined"));
+    return exported;
+  }
+  if (JS_IsNull(value)) {
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "null"));
+    return exported;
+  }
+  if (JS_IsBool(value)) {
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "boolean"));
+    JS_SetPropertyStr(ctx, exported, "value",
+                      JS_NewBool(ctx, JS_ToBool(realm_ctx, value)));
+    return exported;
+  }
+  if (JS_IsNumber(value)) {
+    double number = 0;
+    JS_ToFloat64(realm_ctx, &number, value);
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "number"));
+    JS_SetPropertyStr(ctx, exported, "value", JS_NewFloat64(ctx, number));
+    return exported;
+  }
+  if (JS_IsString(value)) {
+    const char *text = JS_ToCString(realm_ctx, value);
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "string"));
+    JS_SetPropertyStr(ctx, exported, "value",
+                      JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      JS_FreeCString(realm_ctx, text);
+    }
+    return exported;
+  }
+  JSValue json = JS_JSONStringify(realm_ctx, value, JS_UNDEFINED, JS_UNDEFINED);
+  if (JS_IsException(json)) {
+    JS_FreeValue(realm_ctx, json);
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "unsupported"));
+    return exported;
+  }
+  if (JS_IsUndefined(json)) {
+    JS_FreeValue(realm_ctx, json);
+    JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "unsupported"));
+    return exported;
+  }
+  const char *text = JS_ToCString(realm_ctx, json);
+  JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "json"));
+  JS_SetPropertyStr(ctx, exported, "value",
+                    JS_NewString(ctx, text != NULL ? text : "null"));
+  if (text != NULL) {
+    JS_FreeCString(realm_ctx, text);
+  }
+  JS_FreeValue(realm_ctx, json);
+  return exported;
+}
+
+/* Evaluate source, optionally with a timeout, and return an exported value. */
+static JSValue eval_source(JSContext *ctx, JSContext *target_ctx,
+                           const char *source, const char *filename,
+                           int64_t timeout_ms) {
+  JSRuntime *runtime = JS_GetRuntime(target_ctx);
+  interrupt_state_t state = {0};
+  bool timed = timeout_ms > 0;
+  if (timed) {
+    state.deadline_ms = now_ms() + timeout_ms;
+    JS_SetInterruptHandler(runtime, vm_interrupt_handler, &state);
+  }
+  JSValue result = JS_Eval(target_ctx, source, strlen(source),
+                           filename != NULL ? filename : "<vm>",
+                           JS_EVAL_TYPE_GLOBAL);
+  if (timed) {
+    JS_SetInterruptHandler(runtime, NULL, NULL);
+  }
+  if (JS_IsException(result)) {
+    if (timed && now_ms() >= state.deadline_ms) {
+      JSValue exception = JS_GetException(target_ctx);
+      JS_FreeValue(target_ctx, exception);
+      return make_error_with_code(ctx, "ERR_SCRIPT_EXECUTION_TIMEOUT",
+                                  "Script execution timed out");
+    }
+    /* Re-raise a copy of the realm error in the caller context. */
+    JSValue exception = JS_GetException(target_ctx);
+    const char *text = JS_ToCString(target_ctx, exception);
+    JSValue error = make_error_with_code(ctx, "ERR_SCRIPT_EXECUTION_FAILED",
+                                         text != NULL ? text : "script error");
+    if (text != NULL) {
+      JS_FreeCString(target_ctx, text);
+    }
+    JS_FreeValue(target_ctx, exception);
+    return error;
+  }
+  JSValue exported = export_value(ctx, target_ctx, result);
+  JS_FreeValue(target_ctx, result);
+  return exported;
+}
+
+/* ------------------------------------------------------------------------- */
+
+static JSValue native_eval_this(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "evalInThisContext requires source code");
+  }
+  const char *source = JS_ToCString(ctx, argv[0]);
+  const char *filename =
+      argc >= 2 && JS_IsString(argv[1]) ? JS_ToCString(ctx, argv[1]) : NULL;
+  int64_t timeout = 0;
+  if (argc >= 3 && JS_IsNumber(argv[2])) {
+    JS_ToInt64(ctx, &timeout, argv[2]);
+  }
+  if (source == NULL) {
+    if (filename != NULL) {
+      JS_FreeCString(ctx, filename);
+    }
+    return JS_EXCEPTION;
+  }
+  JSRuntime *runtime = JS_GetRuntime(ctx);
+  interrupt_state_t state = {0};
+  bool timed = timeout > 0;
+  if (timed) {
+    state.deadline_ms = now_ms() + timeout;
+    JS_SetInterruptHandler(runtime, vm_interrupt_handler, &state);
+  }
+  JSValue value = JS_Eval(ctx, source, strlen(source),
+                          filename != NULL ? filename : "<vm>",
+                          JS_EVAL_TYPE_GLOBAL);
+  if (timed) {
+    JS_SetInterruptHandler(runtime, NULL, NULL);
+  }
+  JS_FreeCString(ctx, source);
+  if (filename != NULL) {
+    JS_FreeCString(ctx, filename);
+  }
+  if (JS_IsException(value) && timed && now_ms() >= state.deadline_ms) {
+    JSValue exception = JS_GetException(ctx);
+    JS_FreeValue(ctx, exception);
+    return make_error_with_code(ctx, "ERR_SCRIPT_EXECUTION_TIMEOUT",
+                                "Script execution timed out");
+  }
+  return value;
+}
+
+static JSValue native_create_realm(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  jsrt_context_t *owner = jsrt_context_owner(ctx);
+  if (owner == NULL) {
+    return JS_ThrowInternalError(ctx, "vm realm created outside a runtime");
+  }
+  ensure_realm_class(ctx);
+  JSContext *realm_ctx = jsrt_context_create_realm(owner);
+  if (realm_ctx == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  vm_realm_t *realm = calloc(1, sizeof(*realm));
+  if (realm == NULL) {
+    jsrt_context_queue_dead_realm(owner, realm_ctx);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  realm->owner = owner;
+  realm->realm = realm_ctx;
+  JSValue object = JS_NewObjectClass(ctx, g_realm_class_id);
+  if (JS_IsException(object)) {
+    jsrt_context_queue_dead_realm(owner, realm_ctx);
+    free(realm);
+    return object;
+  }
+  JS_SetOpaque(object, realm);
+  return object;
+}
+
+static JSValue native_eval_realm(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "evalRealm requires (realm, source)");
+  }
+  vm_realm_t *realm = get_realm(ctx, argv[0]);
+  if (realm == NULL || realm->realm == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid vm realm");
+  }
+  const char *source = JS_ToCString(ctx, argv[1]);
+  const char *filename =
+      argc >= 3 && JS_IsString(argv[2]) ? JS_ToCString(ctx, argv[2]) : NULL;
+  int64_t timeout = 0;
+  if (argc >= 4 && JS_IsNumber(argv[3])) {
+    JS_ToInt64(ctx, &timeout, argv[3]);
+  }
+  if (source == NULL) {
+    if (filename != NULL) {
+      JS_FreeCString(ctx, filename);
+    }
+    return JS_EXCEPTION;
+  }
+  JSValue result = eval_source(ctx, realm->realm, source,
+                               filename != NULL ? filename : "<vm>", timeout);
+  JS_FreeCString(ctx, source);
+  if (filename != NULL) {
+    JS_FreeCString(ctx, filename);
+  }
+  return result;
+}
+
+static JSValue native_set_global(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 3) {
+    return JS_ThrowTypeError(ctx, "setGlobal requires (realm, name, value)");
+  }
+  vm_realm_t *realm = get_realm(ctx, argv[0]);
+  if (realm == NULL || realm->realm == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid vm realm");
+  }
+  const char *name = JS_ToCString(ctx, argv[1]);
+  if (name == NULL) {
+    return JS_EXCEPTION;
+  }
+  JSContext *realm_ctx = realm->realm;
+  JSValue global = JS_GetGlobalObject(realm_ctx);
+  JSValue copy = JS_UNDEFINED;
+  if (JS_IsUndefined(argv[2])) {
+    copy = JS_UNDEFINED;
+  } else if (JS_IsNull(argv[2])) {
+    copy = JS_NULL;
+  } else if (JS_IsBool(argv[2])) {
+    copy = JS_NewBool(realm_ctx, JS_ToBool(ctx, argv[2]));
+  } else if (JS_IsNumber(argv[2])) {
+    double number = 0;
+    JS_ToFloat64(ctx, &number, argv[2]);
+    copy = JS_NewFloat64(realm_ctx, number);
+  } else if (JS_IsString(argv[2])) {
+    const char *text = JS_ToCString(ctx, argv[2]);
+    copy = JS_NewString(realm_ctx, text != NULL ? text : "");
+    if (text != NULL) {
+      JS_FreeCString(ctx, text);
+    }
+  } else {
+    JS_FreeValue(realm_ctx, global);
+    JS_FreeCString(ctx, name);
+    return JS_ThrowTypeError(ctx, "sandbox value is not directly copyable");
+  }
+  JS_SetPropertyStr(realm_ctx, global, name, copy);
+  JS_FreeValue(realm_ctx, global);
+  JS_FreeCString(ctx, name);
+  return JS_UNDEFINED;
+}
+
+static JSValue native_set_global_json(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 3) {
+    return JS_ThrowTypeError(ctx, "setGlobalJson requires (realm, name, json)");
+  }
+  vm_realm_t *realm = get_realm(ctx, argv[0]);
+  if (realm == NULL || realm->realm == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid vm realm");
+  }
+  const char *name = JS_ToCString(ctx, argv[1]);
+  const char *json = JS_ToCString(ctx, argv[2]);
+  if (name == NULL || json == NULL) {
+    if (name != NULL) {
+      JS_FreeCString(ctx, name);
+    }
+    return JS_EXCEPTION;
+  }
+  JSContext *realm_ctx = realm->realm;
+  JSValue global = JS_GetGlobalObject(realm_ctx);
+  JSValue parsed = JS_ParseJSON(realm_ctx, json, strlen(json), "<vm-sandbox>");
+  if (JS_IsException(parsed)) {
+    JS_FreeValue(realm_ctx, global);
+    JS_FreeCString(ctx, name);
+    JS_FreeCString(ctx, json);
+    return JS_ThrowTypeError(ctx, "could not copy sandbox value for '%s'", name);
+  }
+  JS_SetPropertyStr(realm_ctx, global, name, parsed);
+  JS_FreeValue(realm_ctx, global);
+  JS_FreeCString(ctx, name);
+  JS_FreeCString(ctx, json);
+  return JS_UNDEFINED;
+}
+
+static JSValue native_snapshot(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "snapshot requires a realm");
+  }
+  vm_realm_t *realm = get_realm(ctx, argv[0]);
+  if (realm == NULL || realm->realm == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid vm realm");
+  }
+  JSContext *realm_ctx = realm->realm;
+  JSValue global = JS_GetGlobalObject(realm_ctx);
+  JSPropertyEnum *properties = NULL;
+  uint32_t count = 0;
+  JSValue snapshot = JS_NewObject(ctx);
+  if (JS_GetOwnPropertyNames(realm_ctx, &properties, &count, global,
+                             JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) == 0) {
+    for (uint32_t i = 0; i < count; i++) {
+      const char *name = JS_AtomToCString(realm_ctx, properties[i].atom);
+      if (name == NULL) {
+        continue;
+      }
+      JSValue value = JS_GetPropertyStr(realm_ctx, global, name);
+      if (!JS_IsFunction(realm_ctx, value)) {
+        JS_SetPropertyStr(ctx, snapshot, name,
+                          export_value(ctx, realm_ctx, value));
+      }
+      JS_FreeValue(realm_ctx, value);
+      JS_FreeCString(realm_ctx, name);
+      JS_FreeAtom(realm_ctx, properties[i].atom);
+    }
+    js_free(realm_ctx, properties);
+  }
+  JS_FreeValue(realm_ctx, global);
+  return snapshot;
+}
+
+int jsrt_vm_install(jsrt_context_t *context) {
+  JSContext *ctx = jsrt_context_js(context);
+  ensure_realm_class(ctx);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue native = JS_NewObject(ctx);
+  if (JS_IsException(native)) {
+    JS_FreeValue(ctx, global);
+    return -1;
+  }
+  JS_DefinePropertyValueStr(
+      ctx, native, "evalThis",
+      JS_NewCFunction(ctx, native_eval_this, "evalThis", 3),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "createRealm",
+      JS_NewCFunction(ctx, native_create_realm, "createRealm", 0),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "evalRealm",
+      JS_NewCFunction(ctx, native_eval_realm, "evalRealm", 4),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "setGlobal",
+      JS_NewCFunction(ctx, native_set_global, "setGlobal", 3),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "setGlobalJson",
+      JS_NewCFunction(ctx, native_set_global_json, "setGlobalJson", 3),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "snapshot",
+      JS_NewCFunction(ctx, native_snapshot, "snapshot", 1),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, global, "__jsrt_vm", native,
+                            JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_FreeValue(ctx, global);
+
+  return jsrt_builtin_module_register(context, "node:vm", jsrt_vm_qbc,
+                                      jsrt_vm_qbc_size);
+}

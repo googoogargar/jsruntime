@@ -141,6 +141,19 @@ void jsrt_context_queue_dead_realm(jsrt_context_t *context,
   context->dead_realm_contexts[context->dead_realm_count++] = realm_ctx;
 }
 
+JSContext *jsrt_context_create_realm(jsrt_context_t *context) {
+  if (context == NULL || context->rt == NULL) {
+    return NULL;
+  }
+  JSContext *realm = JS_NewContext(context->rt);
+  if (realm == NULL) {
+    return NULL;
+  }
+  JS_SetContextOpaque(realm, context);
+  jsrt_context_track_realm(context, realm);
+  return realm;
+}
+
 void jsrt_context_collect_realms(jsrt_context_t *context) {
   if (context == NULL || context->dead_realm_count == 0) {
     return;

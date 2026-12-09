@@ -1,0 +1,177 @@
+/*
+ * node:vm tests: current-context evaluation, realm sandboxes, Script,
+ * compileFunction, cross-realm copying and timeouts.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "context.h"
+#include "internal/module_system.h"
+#include "jsrt/loop.h"
+#include "quickjs.h"
+
+static int failures;
+
+static void check(bool condition, const char *what) {
+  if (condition) {
+    printf("ok - %s\n", what);
+  } else {
+    printf("not ok - %s\n", what);
+    failures++;
+  }
+}
+
+static void write_file(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    fprintf(stderr, "cannot create %s: %s\n", path, strerror(errno));
+    exit(2);
+  }
+  fputs(content, file);
+  fclose(file);
+}
+
+static const char *const main_source =
+    "const results = [];\n"
+    "globalThis.__vmResults = results;\n"
+    "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "const vm = require('node:vm');\n"
+    "check('exports', typeof vm.runInThisContext === 'function' && typeof vm.Script === 'function' && typeof vm.createContext === 'function' && typeof vm.compileFunction === 'function');\n"
+    "\n"
+    "check('runInThisContext primitives', vm.runInThisContext('1 + 2') === 3);\n"
+    "check('runInThisContext sees the current global', vm.runInThisContext('typeof process') === 'object');\n"
+    "globalThis.__vmSecret = 11;\n"
+    "check('runInThisContext shares globals', vm.runInThisContext('__vmSecret + 1') === 12);\n"
+    "check('runInThisContext object result', vm.runInThisContext('({ a: 1 })').a === 1);\n"
+    "const script = new vm.Script('6 * 7', { filename: 'answer.js' });\n"
+    "check('Script.runInThisContext', script.runInThisContext() === 42);\n"
+    "\n"
+    "const sandbox = { x: 1, data: { a: 5 } };\n"
+    "check('isContext false before', vm.isContext(sandbox) === false);\n"
+    "vm.createContext(sandbox);\n"
+    "check('isContext true after', vm.isContext(sandbox) === true);\n"
+    "check('sandbox globals visible', vm.runInContext('x + 1', sandbox) === 2);\n"
+    "check('realm is isolated from caller globals', vm.runInContext('typeof __vmSecret', sandbox) === 'undefined');\n"
+    "check('realm has its own intrinsics', vm.runInContext('Object.prototype.toString.call([])', sandbox) === '[object Array]');\n"
+    "check('realm has no process global', vm.runInContext('typeof process', sandbox) === 'undefined');\n"
+    "check('sandbox object values copied in', vm.runInContext('data.a', sandbox) === 5);\n"
+    "vm.runInContext('data.a = 9;', sandbox);\n"
+    "check('sandbox object values copied out', sandbox.data.a === 9);\n"
+    "vm.runInContext('x = 7; globalThis.y = 13;', sandbox);\n"
+    "check('primitive updates copied out', sandbox.x === 7 && sandbox.y === 13);\n"
+    "check('result primitives returned', vm.runInContext('x + y', sandbox) === 20);\n"
+    "check('nested context reuse', vm.createContext(sandbox) === sandbox);\n"
+    "let notContext = null;\n"
+    "try { vm.runInContext('1', {}); } catch (error) { notContext = error; }\n"
+    "check('runInContext requires a context', notContext instanceof TypeError);\n"
+    "check('Script.runInContext', script.runInContext(sandbox) === 42);\n"
+    "\n"
+    "const fresh = vm.runInNewContext('x * 2', { x: 21 });\n"
+    "check('runInNewContext result', fresh === 42);\n"
+    "const clone = vm.runInNewContext('({ value: 3, nested: { ok: true } })');\n"
+    "check('runInNewContext object cloned', clone.value === 3 && clone.nested.ok === true);\n"
+    "const newSandbox = {};\n"
+    "vm.runInNewContext('globalThis.created = 4;', newSandbox);\n"
+    "check('runInNewContext contextifies the sandbox', newSandbox.created === 4 && vm.isContext(newSandbox));\n"
+    "\n"
+    "const doubled = vm.compileFunction('return a * 2;', ['a']);\n"
+    "check('compileFunction', doubled(21) === 42);\n"
+    "\n"
+    "let realmError = null;\n"
+    "try { vm.runInContext('throw new Error(\\'boom\\')', sandbox); } catch (error) { realmError = error; }\n"
+    "check('realm errors propagate', realmError !== null && String(realmError.message).indexOf('boom') !== -1);\n"
+    "\n"
+    "let timeoutError = null;\n"
+    "try {\n"
+    "  vm.runInThisContext('while (true) {}', { timeout: 25 });\n"
+    "} catch (error) { timeoutError = error; }\n"
+    "check('timeout aborts execution', timeoutError !== null && timeoutError.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT');\n"
+    "\n"
+    "let realmTimeout = null;\n"
+    "try {\n"
+    "  vm.runInContext('while (true) {}', sandbox, { timeout: 25 });\n"
+    "} catch (error) { realmTimeout = error; }\n"
+    "check('realm timeout aborts execution', realmTimeout !== null && realmTimeout.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT');\n"
+    "\n"
+    "for (let i = 0; i < 10; i++) { const context = { i }; vm.createContext(context); check('realm ' + i + ' evaluates', vm.runInContext('i + 1', context) === i + 1); }\n";
+
+int main(void) {
+  char directory[] = "/tmp/jsrt-vm-XXXXXX";
+  if (mkdtemp(directory) == NULL) {
+    fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+    return 2;
+  }
+  char main_path[4096];
+  snprintf(main_path, sizeof(main_path), "%s/main.js", directory);
+  write_file(main_path, main_source);
+
+  char original_cwd[4096];
+  if (getcwd(original_cwd, sizeof(original_cwd)) == NULL) {
+    return 2;
+  }
+  if (chdir(directory) != 0) {
+    fprintf(stderr, "chdir failed: %s\n", strerror(errno));
+    return 2;
+  }
+
+  jsrt_context_t *context = jsrt_context_new();
+  check(context != NULL, "context created");
+  if (context == NULL) {
+    return 1;
+  }
+  check(!jsrt_module_is_builtin_loaded(context, "node:vm"), "vm starts unloaded");
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_main(context, "main.js");
+  check(!JS_IsException(exports), "vm test main loaded");
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+  } else {
+    JS_FreeValue(ctx, exports);
+  }
+  check(jsrt_module_is_builtin_loaded(context, "node:vm"), "vm loaded on demand");
+
+  check(jsrt_context_run(context) == 0, "vm test loop ran");
+  JSValue results = jsrt_context_eval_value(context, "results.js", "__vmResults");
+  check(JS_IsArray(ctx, results), "vm results collected");
+  if (JS_IsArray(ctx, results)) {
+    uint32_t length = 0;
+    JSValue length_value = JS_GetPropertyStr(ctx, results, "length");
+    JS_ToUint32(ctx, &length, length_value);
+    JS_FreeValue(ctx, length_value);
+    for (uint32_t i = 0; i < length; i++) {
+      JSValue item = JS_GetPropertyUint32(ctx, results, i);
+      const char *text = JS_ToCString(ctx, item);
+      if (text != NULL) {
+        printf("%s\n", text);
+        if (strncmp(text, "not ok", 6) == 0) {
+          failures++;
+        }
+        JS_FreeCString(ctx, text);
+      }
+      JS_FreeValue(ctx, item);
+    }
+  }
+  JS_FreeValue(ctx, results);
+  jsrt_context_free(context);
+
+  if (chdir(original_cwd) != 0) {
+    fprintf(stderr, "cannot restore cwd\n");
+  }
+  char command[4200];
+  snprintf(command, sizeof(command), "rm -rf '%s'", directory);
+  if (system(command) != 0) {
+    fprintf(stderr, "warning: could not remove %s\n", directory);
+  }
+
+  if (failures != 0) {
+    fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
+  printf("all vm tests passed\n");
+  return 0;
+}

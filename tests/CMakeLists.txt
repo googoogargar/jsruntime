@@ -245,3 +245,14 @@ jsrt_c_options(jsrt_test_web_streams)
 
 add_test(NAME modules.web_streams COMMAND jsrt_test_web_streams)
 set_tests_properties(modules.web_streams PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_vm vm/test_vm.c)
+target_include_directories(jsrt_test_vm PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_vm PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_vm)
+
+add_test(NAME modules.vm COMMAND jsrt_test_vm)
+set_tests_properties(modules.vm PROPERTIES TIMEOUT 60)

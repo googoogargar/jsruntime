@@ -95,6 +95,10 @@ JSRT_INTERNAL_API void jsrt_context_queue_dead_realm(jsrt_context_t *context,
 /* Free queued realm contexts and detach them from the live set. */
 JSRT_INTERNAL_API void jsrt_context_collect_realms(jsrt_context_t *context);
 
+/* Create and track a new realm JSContext on the same runtime (used by
+ * ShadowRealm and vm). Returns NULL on failure. */
+JSRT_INTERNAL_API JSContext *jsrt_context_create_realm(jsrt_context_t *context);
+
 /* --- Cleanup hooks ------------------------------------------------------- */
 
 typedef void (*jsrt_cleanup_fn)(void *arg);
