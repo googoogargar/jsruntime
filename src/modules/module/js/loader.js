@@ -91,7 +91,7 @@
     if (native.statKind(path) === 1) {
       return path;
     }
-    const extensions = [".js", ".json", ".ts"];
+    const extensions = [".js", ".json", ".ts", ".mjs", ".cjs"];
     for (let i = 0; i < extensions.length; i++) {
       if (native.statKind(path + extensions[i]) === 1) {
         return path + extensions[i];
@@ -238,7 +238,13 @@
     }
     let source = native.readFile(filename);
     if (source !== null && filename.slice(-3) === ".ts") {
-      source = makeRequire(module)("node:module_transform").stripTypes(source, filename);
+      const transform = makeRequire(module)("node:module_transform");
+      source = transform.stripTypes(source, filename);
+      if (/\b(import|export)\b/.test(source)) {
+        source = transform.esmToCjs(source, filename);
+      }
+    } else if (source !== null && filename.slice(-4) === ".mjs") {
+      source = makeRequire(module)("node:module_transform").esmToCjs(source, filename);
     }
     if (source === null) {
       throw notFound(

@@ -66,6 +66,24 @@ static const char *const typescript_source =
     "function identity<T>(value: T): T { return value; }\n"
     "module.exports = { answer, distance, identity };\n";
 
+static const char *const esm_dep_source =
+    "export const value = 40;\n"
+    "export default 'dep-default';\n"
+    "export function helper() { return 'helper'; }\n";
+
+static const char *const esm_source =
+    "import defaultExport, { value, helper as renamed } from './esm_dep.mjs';\n"
+    "import { join } from 'node:path';\n"
+    "export const sum = (a, b) => a + b + value;\n"
+    "export default { name: 'main', joined: join('a', 'b'), dep: defaultExport, renamed: renamed() };\n"
+    "export { sum as total };\n"
+    "export * from './esm_dep.mjs';\n"
+    "export async function dynamic() {\n"
+    "  const loaded = await import('./esm_dep.mjs');\n"
+    "  return loaded.value;\n"
+    "}\n"
+    "export const meta = typeof import.meta.url;\n";
+
 static const char *const main_source =
     "const results = [];\n"
     "globalThis.__moduleResults = results;\n"
@@ -76,7 +94,21 @@ static const char *const main_source =
     "const wasm = require('./addon.wasm');\n"
     "check('wasm exports', typeof wasm.add === 'function' && wasm.add(2, 3) === 5);\n"
     "const memory = wasm.memory;\n"
-    "check('wasm memory', memory !== undefined && memory.byteLength === 65536);\n";
+    "check('wasm memory', memory !== undefined && memory.byteLength === 65536);\n"
+    "const esm = require('./esm.mjs');\n"
+    "check('esm imports/exports', esm.sum(1, 1) === 42 && esm.total(1, 1) === 42);\n"
+    "check('esm default export', esm.default.name === 'main' && esm.default.joined === 'a/b' && esm.default.dep === 'dep-default' && esm.default.renamed === 'helper');\n"
+    "check('esm re-exports', esm.value === 40 && esm.helper() === 'helper');\n"
+    "check('esm import.meta', esm.meta === 'string');\n"
+    "(async () => {\n"
+    "  try {\n"
+    "    check('esm dynamic import', (await esm.dynamic()) === 40);\n"
+    "  } catch (error) {\n"
+    "    results.push('not ok - esm dynamic crashed: ' + error.message);\n"
+    "  } finally {\n"
+    "    globalThis.__esmDone = true;\n"
+    "  }\n"
+    "})();\n";
 
 int main(void) {
   char directory[] = "/tmp/jsrt-module-ts-XXXXXX";
@@ -92,6 +124,12 @@ int main(void) {
   snprintf(wasm_path, sizeof(wasm_path), "%s/addon.wasm", directory);
   write_text(main_path, main_source);
   write_text(ts_path, typescript_source);
+  char esm_path[4096];
+  char esm_dep_path[4096];
+  snprintf(esm_path, sizeof(esm_path), "%s/esm.mjs", directory);
+  snprintf(esm_dep_path, sizeof(esm_dep_path), "%s/esm_dep.mjs", directory);
+  write_text(esm_path, esm_source);
+  write_text(esm_dep_path, esm_dep_source);
   write_wasm(wasm_path);
 
   char original_cwd[4096];
@@ -116,6 +154,9 @@ int main(void) {
     JS_FreeValue(ctx, exports);
   }
   check(jsrt_context_run(context) == 0, "module test loop ran");
+  JSValue esmDone = jsrt_context_eval_value(context, "done.js", "__esmDone");
+  check(JS_ToBool(ctx, esmDone) == 1, "esm dynamic import completed");
+  JS_FreeValue(ctx, esmDone);
 
   JSValue results = jsrt_context_eval_value(context, "results.js", "__moduleResults");
   check(JS_IsArray(ctx, results), "module results collected");
