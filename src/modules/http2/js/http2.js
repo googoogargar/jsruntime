@@ -315,16 +315,151 @@ function createSecureServer() {
   throw error;
 }
 
-function connect() {
-  const error = new Error("HTTP/2 clients are not implemented yet (use https)");
-  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
-  throw error;
+class ClientHttp2Stream extends Duplex {
+  constructor(session, headers, options) {
+    super();
+    this.session = session;
+    this._headers = Object.assign({}, headers || {});
+    this._options = options || {};
+    this._chunks = [];
+    this._dispatched = false;
+  }
+
+  _write(chunk, encoding, callback) {
+    this._chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    callback();
+  }
+
+  _final(callback) {
+    this._dispatch();
+    callback();
+  }
+
+  _dispatch() {
+    if (this._dispatched) {
+      return;
+    }
+    this._dispatched = true;
+    const headers = this._headers;
+    const method = headers[":method"] || "GET";
+    const path = headers[":path"] || "/";
+    const authority = headers[":authority"] || this.session.authority;
+    const protocol = headers[":scheme"] || this.session.protocol;
+    const requestHeaders = {};
+    for (const name of Object.keys(headers)) {
+      if (name.slice(0, 1) !== ":") {
+        requestHeaders[name] = headers[name];
+      }
+    }
+    requestHeaders.host = authority;
+    const body = Buffer.concat(this._chunks);
+    const transport = protocol === "https" ? require("node:https") : require("node:http");
+    const session = this.session;
+    let request;
+    try {
+      request = transport.request(
+        {
+          protocol: protocol + ":",
+          hostname: session.hostname,
+          port: session.port,
+          path: path,
+          method: method,
+          headers: requestHeaders,
+          rejectUnauthorized: this._options.rejectUnauthorized,
+        },
+        (response) => {
+          const responseHeaders = { ":status": response.statusCode };
+          const raw = response.rawHeaders || [];
+          for (let i = 0; i + 1 < raw.length; i += 2) {
+            responseHeaders[raw[i].toLowerCase()] = raw[i + 1];
+          }
+          this.emit("response", responseHeaders);
+          response.on("data", (chunk) => this.push(chunk));
+          response.on("end", () => {
+            this.push(null);
+            this.emit("end");
+          });
+          response.on("error", (error) => this.destroy(error));
+        }
+      );
+    } catch (error) {
+      this.destroy(error);
+      return;
+    }
+    request.on("error", (error) => this.destroy(error));
+    if (body.length > 0) {
+      request.write(body);
+    }
+    request.end();
+  }
+}
+
+class ClientHttp2Session extends EventEmitter {
+  constructor(authority, options) {
+    super();
+    this._options = options || {};
+    const parsed = new URL(
+      authority.indexOf("://") !== -1 ? authority : "https://" + authority
+    );
+    this.protocol = parsed.protocol === "http:" ? "http" : "https";
+    this.hostname = parsed.hostname;
+    this.port = parsed.port ? Number(parsed.port) : this.protocol === "https" ? 443 : 80;
+    this.authority = parsed.host;
+    this.closed = false;
+    this.destroyed = false;
+  }
+
+  request(headers, options) {
+    return new ClientHttp2Stream(this, headers, options);
+  }
+
+  ping(payload, callback) {
+    if (typeof callback === "function") {
+      process.nextTick(callback);
+    }
+    return true;
+  }
+
+  close(callback) {
+    this.closed = true;
+    if (typeof callback === "function") {
+      process.nextTick(callback);
+    }
+    this.emit("close");
+  }
+
+  destroy() {
+    this.destroyed = true;
+    this.close();
+  }
+
+  ref() {
+    return this;
+  }
+
+  unref() {
+    return this;
+  }
+}
+
+function connect(authority, options, listener) {
+  if (typeof options === "function") {
+    listener = options;
+    options = {};
+  }
+  const session = new ClientHttp2Session(String(authority), options || {});
+  if (typeof listener === "function") {
+    process.nextTick(() => listener(session));
+  }
+  return session;
 }
 
 module.exports = {
   createServer: createServer,
   createSecureServer: createSecureServer,
   connect: connect,
+  ClientHttp2Session: ClientHttp2Session,
+  ClientHttp2Stream: ClientHttp2Stream,
   Http2Server: Http2Server,
   Http2Stream: Http2Stream,
   Http2ServerRequest: Http2ServerRequest,

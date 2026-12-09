@@ -523,6 +523,59 @@ public final class JniSmoke {
             }
         }
 
+        // HTTP/2 client API transported through OkHttp.
+        try (JsRuntime http2ClientRuntime = new JsRuntime()) {
+            try {
+                Path http2Main = Files.createTempFile("jsrt-http2-client-", ".js");
+                String http2Script = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const http = require('node:http');",
+                        "const http2 = require('node:http2');",
+                        "const assert = require('node:assert');",
+                        "const server = http.createServer((request, response) => {",
+                        "  response.writeHead(200, { 'content-type': 'text/plain' });",
+                        "  response.end('h2c client ' + request.url);",
+                        "});",
+                        "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",
+                        "const port = server.address().port;",
+                        "const session = http2.connect('http://127.0.0.1:' + port);",
+                        "const stream = session.request({ ':path': '/hello', ':method': 'GET' });",
+                        "const responsePromise = new Promise((resolve, reject) => {",
+                        "  stream.on('response', resolve);",
+                        "  stream.on('error', reject);",
+                        "});",
+                        "let body = '';",
+                        "const endPromise = new Promise((resolve, reject) => {",
+                        "  stream.on('data', (chunk) => { body += chunk; });",
+                        "  stream.on('end', resolve);",
+                        "  stream.on('error', reject);",
+                        "});",
+                        "stream.end();",
+                        "const headers = await responsePromise;",
+                        "assert.strictEqual(headers[':status'], 200);",
+                        "await endPromise;",
+                        "assert.strictEqual(body, 'h2c client /hello');",
+                        "session.close();",
+                        "await new Promise((resolve) => server.close(resolve));",
+                        "globalThis.__http2ClientDone = true;",
+                        "} catch (error) {",
+                        "  globalThis.__http2ClientError = String(error && error.message);",
+                        "}",
+                        "})();");
+                Files.write(http2Main, http2Script.getBytes(StandardCharsets.UTF_8));
+                check(http2ClientRuntime.runMain(http2Main.toString()) == 0,
+                        "HTTP/2 client entry point ran");
+                check("true".equals(http2ClientRuntime.eval("globalThis.__http2ClientDone === true")),
+                        "HTTP/2 client request/response through OkHttp");
+                check("undefined".equals(http2ClientRuntime.eval("globalThis.__http2ClientError")),
+                        "HTTP/2 client reported no error");
+                Files.deleteIfExists(http2Main);
+            } catch (IOException error) {
+                check(false, "HTTP/2 client test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);
