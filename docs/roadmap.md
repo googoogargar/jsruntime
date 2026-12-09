@@ -192,3 +192,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 93 | worker_threads messaging surface: BroadcastChannel (same-name in-process fan-out) and lazy global MessageChannel/MessagePort/BroadcastChannel; tests cover broadcast delivery and global availability. |
 | 94 | Global completeness: queueMicrotask, lazy performance (perf_hooks), crypto (webcrypto module) and navigator (userAgent/platform/hardwareConcurrency/language) globals; tests cover existence and microtask execution (fixed the performance getter returning the whole module). |
 | 95 | WebAssembly.Module.imports/exports: import/export sections are parsed into {module,name,kind} descriptors; tests check function/memory descriptors of the sample modules. |
+| 96 | ESM cycle handling: the scanner tracks the in-progress module stack and raises ERR_ESM_CYCLE_NOT_SUPPORTED instead of failing with a cryptic "not preloaded" error; test covers a two-module cycle. |

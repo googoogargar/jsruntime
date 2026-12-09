@@ -93,6 +93,16 @@ static const char *const bare_import_source =
     "import pkg, { value } from 'bare-pkg';\n"
     "export const total = value + pkg.value;\n";
 
+static const char *const cycle_a_source =
+    "import { b } from './cyc_b.mjs';\n"
+    "export const a = 'a';\n"
+    "export function getB() { return b; }\n";
+
+static const char *const cycle_b_source =
+    "import { a } from './cyc_a.mjs';\n"
+    "export const b = 'b';\n"
+    "export function getA() { return a; }\n";
+
 static const char *const cjs_dynamic_source =
     "(async () => {\n"
     "  try {\n"
@@ -126,6 +136,9 @@ static const char *const main_source =
     "const results = [];\n"
     "globalThis.__moduleResults = results;\n"
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "let cycleError = null;\n"
+    "try { require('./cyc_a.mjs'); } catch (error) { cycleError = error; }\n"
+    "check('esm cycle explicit error', cycleError !== null && cycleError.code === 'ERR_ESM_CYCLE_NOT_SUPPORTED');\n"
     "require('./cjs_dynamic.js');\n"
     "setTimeout(() => { check('cjs dynamic import tla', globalThis.__cjsDynamic === 40 && globalThis.__cjsDynamicError === undefined); }, 100);\n"
     "const moduleBuiltin = require('node:module');\n"
@@ -201,6 +214,12 @@ int main(void) {
   char cjs_dynamic_path[4096];
   snprintf(cjs_dynamic_path, sizeof(cjs_dynamic_path), "%s/cjs_dynamic.js", directory);
   write_text(cjs_dynamic_path, cjs_dynamic_source);
+  char cyc_a_path[4096];
+  char cyc_b_path[4096];
+  snprintf(cyc_a_path, sizeof(cyc_a_path), "%s/cyc_a.mjs", directory);
+  snprintf(cyc_b_path, sizeof(cyc_b_path), "%s/cyc_b.mjs", directory);
+  write_text(cyc_a_path, cycle_a_source);
+  write_text(cyc_b_path, cycle_b_source);
   char bare_import_path[4096];
   snprintf(bare_import_path, sizeof(bare_import_path), "%s/bare_import.mjs", directory);
   write_text(bare_import_path, bare_import_source);

@@ -36,6 +36,9 @@ static size_t preloaded_count;
 static char **scanned_files;
 static size_t scanned_count;
 static bool scan_evaluating;
+static bool cycle_detected;
+static char **scanning_files;
+static size_t scanning_count;
 
 typedef struct {
   uint64_t context;
@@ -398,9 +401,23 @@ static void preload_resolved(jsrt_context_t *context, JSContext *ctx,
  * safe, so builtin exports are loaded up-front here. */
 static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
                               const char *filename, int depth) {
-  if (depth > 32 || already_scanned(filename)) {
+  if (depth > 32) {
     return;
   }
+  for (size_t i = 0; i < scanning_count; i++) {
+    if (strcmp(scanning_files[i], filename) == 0) {
+      cycle_detected = true;
+      return;
+    }
+  }
+  if (already_scanned(filename)) {
+    return;
+  }
+  scanning_files = realloc(scanning_files, (scanning_count + 1) * sizeof(char *));
+  if (scanning_files == NULL) {
+    return;
+  }
+  scanning_files[scanning_count++] = strdup(filename);
   scanned_files = realloc(scanned_files, (scanned_count + 1) * sizeof(char *));
   if (scanned_files != NULL) {
     scanned_files[scanned_count++] = strdup(filename);
@@ -408,6 +425,7 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
   size_t length = 0;
   char *source = read_file_text(filename, &length);
   if (source == NULL) {
+    free(scanning_files[--scanning_count]);
     return;
   }
   regex_t spec_regex;
@@ -480,6 +498,7 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
     }
   }
   free(source);
+  free(scanning_files[--scanning_count]);
 }
 
 static JSValue get_namespace_for(JSContext *ctx, const char *name,
@@ -610,7 +629,20 @@ JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {
       return JS_EXCEPTION;
     }
   }
+  if (!scan_evaluating) {
+    cycle_detected = false;
+  }
   scan_module_graph(context, ctx, filename, 0);
+  if (cycle_detected) {
+    free(source);
+    JSValue error = JS_NewError(ctx);
+    JS_SetPropertyStr(ctx, error, "message",
+                      JS_NewString(ctx,
+                          "ES module cycles are not supported by this runtime yet"));
+    JS_SetPropertyStr(ctx, error, "code",
+                      JS_NewString(ctx, "ERR_ESM_CYCLE_NOT_SUPPORTED"));
+    return JS_Throw(ctx, error);
+  }
   JSValue compiled = JS_Eval(ctx, source, length, filename,
                              JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
   free(source);
