@@ -212,3 +212,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 113 | tty.WriteStream helpers: getWindowSize/getColorDepth/hasColors with Android non-TTY semantics; test covers window size and color capability. |
 | 114 | assert.partialDeepStrictEqual: recursive subset comparison for objects/arrays/Maps/Sets/Date/RegExp/Error with operator-tagged AssertionError; tests cover success and mismatch. |
 | 115 | crypto.generateKeyPair (async): callback form over the RSA/EC generators returning public/private keys; JVM test signs/verifies with the generated pair. |
+| 116 | WebCrypto wrapKey/unwrapKey: export+encrypt and decrypt+import for wrapped keys; JVM test wraps an AES-GCM key with another AES-GCM key and uses the unwrapped key. |

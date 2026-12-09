@@ -346,6 +346,20 @@ const subtle = {
                            "NotSupportedError");
   },
 
+  wrapKey: async function wrapKey(format, key, wrappingKey, wrapAlgorithm) {
+    const exported = await subtle.exportKey(format, key);
+    return subtle.encrypt(wrapAlgorithm, wrappingKey, exported);
+  },
+
+  unwrapKey: async function unwrapKey(format, wrappedKey, unwrappingKey,
+                                      unwrapAlgorithm, unwrappedKeyAlgorithm,
+                                      extractable, keyUsages) {
+    const plaintext = await subtle.decrypt(unwrapAlgorithm, unwrappingKey,
+                                           wrappedKey);
+    return subtle.importKey(format, plaintext, unwrappedKeyAlgorithm,
+                            extractable, keyUsages || []);
+  },
+
   deriveBits: async function deriveBits(algorithm, baseKey, length) {
     const normalized = normalizeAlgorithm(algorithm);
     if (String(normalized.name).toUpperCase() !== "PBKDF2") {
