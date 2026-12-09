@@ -14,6 +14,8 @@
 #include <string.h>
 
 #include "context.h"
+#include "internal/jni_env.h"
+#include "internal/module_system.h"
 #include "internal/threadpool.h"
 #include "jsrt/loop.h"
 
@@ -33,6 +35,33 @@ JNIEXPORT void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved) {
   (void)vm;
   (void)reserved;
   jsrt_java_vm = NULL;
+}
+
+JavaVM *jsrt_java_vm_get(void) { return jsrt_java_vm; }
+
+JNIEnv *jsrt_jni_env_get(void) {
+  if (jsrt_java_vm == NULL) {
+    return NULL;
+  }
+  JNIEnv *env = NULL;
+  jint status = (*jsrt_java_vm)->GetEnv(jsrt_java_vm, (void **)&env,
+                                        JNI_VERSION_1_6);
+  if (status == JNI_EDETACHED) {
+    if ((*jsrt_java_vm)->AttachCurrentThread(jsrt_java_vm, (void **)&env, NULL) !=
+        JNI_OK) {
+      return NULL;
+    }
+  } else if (status != JNI_OK) {
+    return NULL;
+  }
+  return env;
+}
+
+void jsrt_jni_env_detach(void) {
+  if (jsrt_java_vm == NULL) {
+    return;
+  }
+  (void)(*jsrt_java_vm)->DetachCurrentThread(jsrt_java_vm);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -190,6 +219,34 @@ Java_dev_jsruntime_JsRuntime_nativeEval(JNIEnv *env, jclass clazz, jlong handle,
   jstring result = jsvalue_to_jstring(env, ctx, value);
   JS_FreeValue(ctx, value);
   return result;
+}
+
+JNIEXPORT jint JNICALL Java_dev_jsruntime_JsRuntime_nativeRunMain(
+    JNIEnv *env, jclass clazz, jlong handle, jstring path) {
+  jsrt_context_t *context = context_from_handle(handle);
+  char *path_utf8 = jstring_to_utf8(env, path, NULL);
+  if (path_utf8 == NULL) {
+    throw_exception(env, "java/lang/IllegalArgumentException", "path is null");
+    return -1;
+  }
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_main(context, path_utf8);
+  free(path_utf8);
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+    throw_exception(env, "java/lang/RuntimeException",
+                    jsrt_context_last_error(context));
+    return -1;
+  }
+  JS_FreeValue(ctx, exports);
+  jsrt_context_clear_error(context);
+  if (jsrt_context_run(context) != 0) {
+    throw_exception(env, "java/lang/RuntimeException",
+                    jsrt_context_last_error(context));
+    return -1;
+  }
+  return jsrt_context_exit_requested(context) ? jsrt_context_exit_code(context)
+                                              : 0;
 }
 
 JNIEXPORT jint JNICALL Java_dev_jsruntime_JsRuntime_nativeRun(JNIEnv *env,

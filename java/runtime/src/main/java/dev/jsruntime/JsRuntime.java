@@ -50,6 +50,19 @@ public final class JsRuntime implements AutoCloseable {
         return nativeRun(handle);
     }
 
+    /**
+     * Loads a CommonJS main module and runs the event loop.
+     *
+     * @param path absolute or relative path to the entry module
+     * @return the process exit code (0 unless process.exit() was called)
+     * @throws RuntimeException on load errors, uncaught exceptions or
+     *         unhandled rejections
+     */
+    public int runMain(String path) {
+        ensureOpen();
+        return nativeRunMain(handle, path);
+    }
+
     /** Version of the runtime library, e.g. {@code 0.1.0}. */
     public static String version() {
         return nativeVersion();
@@ -78,6 +91,8 @@ public final class JsRuntime implements AutoCloseable {
     private static native String nativeEval(long handle, String source, String filename);
 
     private static native int nativeRun(long handle);
+
+    private static native int nativeRunMain(long handle, String path);
 
     private static native String nativeVersion();
 }

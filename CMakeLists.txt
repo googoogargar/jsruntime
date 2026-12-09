@@ -82,10 +82,13 @@ set(JSRT_BUILTIN_MODULES
     dns|dns
     net|net
     dgram|dgram
-    http|http)
+    http|http
+    crypto|crypto
+    webcrypto|webcrypto)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)
+jsrt_add_component(okhttp)
 jsrt_add_component(sqlite)
 jsrt_add_component(ada)
 

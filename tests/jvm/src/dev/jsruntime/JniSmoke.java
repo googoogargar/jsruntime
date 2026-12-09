@@ -1,5 +1,10 @@
 package dev.jsruntime;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * Host-side JNI smoke test: creates a runtime through the Java API, evaluates
  * scripts, runs the event loop and checks error propagation.
@@ -62,6 +67,38 @@ public final class JniSmoke {
 
             runtime.eval("process.exit(3);");
             check(runtime.run() == 3, "run() returns the process exit code");
+        }
+
+        // Cryptography through JNI: Java providers, plus a CommonJS entry point.
+        try (JsRuntime cryptoRuntime = new JsRuntime()) {
+            try {
+            Path cryptoMain = Files.createTempFile("jsrt-crypto-", ".js");
+            String script = String.join("\n",
+                    "const crypto = require('node:crypto');",
+                    "const assert = require('node:assert');",
+                    "const sha = crypto.createHash('sha256').update('abc').digest('hex');",
+                    "assert.strictEqual(sha, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');",
+                    "const hmac = crypto.createHmac('sha256', 'key').update('data').digest('hex');",
+                    "assert.strictEqual(hmac.length, 64);",
+                    "assert.strictEqual(crypto.randomBytes(16).length, 16);",
+                    "const derived = crypto.pbkdf2Sync('password', 'salt', 1, 32, 'sha256').toString('hex');",
+                    "assert.strictEqual(derived, '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b');",
+                    "assert.strictEqual(crypto.timingSafeEqual(Buffer.from('abc'), Buffer.from('abc')), true);",
+                    "assert.ok(crypto.getHashes().indexOf('sha256') !== -1);",
+                    "const webcrypto = require('node:webcrypto');",
+                    "webcrypto.subtle.digest('SHA-256', Buffer.from('abc')).then((buffer) => {",
+                    "  assert.strictEqual(Buffer.from(buffer).toString('hex'), sha);",
+                    "  globalThis.__cryptoDone = true;",
+                    "});");
+            Files.write(cryptoMain, script.getBytes(StandardCharsets.UTF_8));
+            check(cryptoRuntime.runMain(cryptoMain.toString()) == 0,
+                    "runMain executes a CommonJS entry point");
+            check("true".equals(cryptoRuntime.eval("globalThis.__cryptoDone === true")),
+                    "crypto async digest completed");
+            Files.deleteIfExists(cryptoMain);
+            } catch (IOException error) {
+                check(false, "crypto test file: " + error.getMessage());
+            }
         }
 
         if (failures != 0) {

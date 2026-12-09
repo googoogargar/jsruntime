@@ -114,3 +114,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 20 | `net` (TCP client/server) on POSIX sockets + epoll with independent read/write pending state, half-close semantics and echo/concurrency/refused-error tests. |
 | 21 | `dgram` (UDP bind/send/recv, implicit bind, rinfo) and the llhttp static library build staged for the HTTP server side. |
 | 22 | `http` server: llhttp parser bridge (incremental feed, pipelined consumption), http.Server/IncomingMessage/ServerResponse, chunked + content-length responses, keep-alive/pipelining and malformed-request handling; raw-socket server test suite. |
+| 23 | Java platform layer: bundled OkHttp single jar, JNIEnv helpers, JsRuntime.runMain(); `crypto` (JCA hash/HMAC/random/PBKDF2, async pool) and `webcrypto` (digest/getRandomValues/randomUUID); crypto verified under the JVM. |
