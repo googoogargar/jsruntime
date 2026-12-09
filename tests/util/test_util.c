@@ -54,7 +54,10 @@ static const char *const main_source =
     "try { util.parseArgs({ args: ['--foo'], options: { foo: { type: 'string' } } }); } catch (error) { missing = error; }\n"
     "check('parseArgs missing value', missing !== null && missing.code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE');\n"
     "const tokenized = util.parseArgs({ args: ['--x', '1', 'pos'], options: { x: { type: 'string' } }, allowPositionals: true, tokens: true });\n"
-    "check('parseArgs tokens', tokenized.tokens.length === 2 && tokenized.tokens[0].kind === 'option' && tokenized.tokens[1].kind === 'positional');\n";
+    "check('parseArgs tokens', tokenized.tokens.length === 2 && tokenized.tokens[0].kind === 'option' && tokenized.tokens[1].kind === 'positional');\n"
+    "const envLines = ['# comment', 'FOO=bar', 'export PLAIN=simple', 'INLINE=value # comment'];\n"
+    "const parsedEnv = util.parseEnv(envLines.join(String.fromCharCode(10)));\n"
+    "check('parseEnv', parsedEnv.FOO === 'bar' && parsedEnv.PLAIN === 'simple' && parsedEnv.INLINE === 'value');\n";
 
 int main(void) {
   jsrt_context_t *context = jsrt_context_new();

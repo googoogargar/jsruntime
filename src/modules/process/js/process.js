@@ -246,6 +246,16 @@ process.kill = function kill(pid, signal) {
   native.kill(Number(pid) || 0, number);
 };
 
+process.loadEnvFile = function loadEnvFile(path) {
+  const fs = require("node:fs");
+  const util = require("node:util");
+  const target = path === undefined ? ".env" : String(path);
+  const parsed = util.parseEnv(fs.readFileSync(target, "utf8"));
+  for (const key of Object.keys(parsed)) {
+    process.env[key] = parsed[key];
+  }
+};
+
 process.umask = function umask() {
   return 0;
 };

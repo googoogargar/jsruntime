@@ -106,6 +106,10 @@ static const char *const main_source =
     "  check('process signal self-pipe', signalSeen === true);\n"
     "  globalThis.__processAsyncDone = true;\n"
     "}, 10);\n"
+    "const fsModule = require('node:fs');\n"
+    "fsModule.writeFileSync('.env', 'JSRT_ENV_TEST=loaded\\n#comment\\nexport JSRT_ENV_EXPORT=\"yes\"\\n');\n"
+    "process.loadEnvFile();\n"
+    "check('process.loadEnvFile', process.env.JSRT_ENV_TEST === 'loaded' && process.env.JSRT_ENV_EXPORT === 'yes');\n"
     "let exitCode = null;\n"
     "process.on('exit', (code) => { exitCode = code; });\n"
     "globalThis.__processExitListener = () => exitCode;\n";

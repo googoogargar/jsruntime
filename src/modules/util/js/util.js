@@ -608,6 +608,52 @@ function parseArgs(config) {
   return result;
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* util.parseEnv                                                             */
+/* ------------------------------------------------------------------------- */
+
+function parseEnv(content) {
+  const values = Object.create(null);
+  const lines = String(content).split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    let text = lines[i].trim();
+    if (text === "" || text.slice(0, 1) === "#") {
+      continue;
+    }
+    if (text.slice(0, 7) === "export ") {
+      text = text.slice(7).trim();
+    }
+    const separator = text.indexOf("=");
+    if (separator <= 0) {
+      continue;
+    }
+    const key = text.slice(0, separator).trim();
+    let raw = text.slice(separator + 1).trim();
+    let value;
+    if (raw.length >= 2 && raw[0] === '"' && raw[raw.length - 1] === '"') {
+      value = raw.slice(1, -1)
+        .replace(/\\n/g, "\n")
+        .replace(/\\r/g, "\r")
+        .replace(/\\t/g, "\t")
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, "\\");
+    } else if (raw.length >= 2 && raw[0] === "'" && raw[raw.length - 1] === "'") {
+      value = raw.slice(1, -1);
+    } else {
+      const comment = raw.indexOf(" #");
+      if (comment !== -1) {
+        raw = raw.slice(0, comment).trim();
+      }
+      value = raw;
+    }
+    if (key.length > 0) {
+      values[key] = value;
+    }
+  }
+  return values;
+}
+
 module.exports = {
   format: format,
   formatWithOptions: formatWithOptions,
@@ -620,6 +666,7 @@ module.exports = {
   deprecate: deprecate,
   debuglog: debuglog,
   parseArgs: parseArgs,
+  parseEnv: parseEnv,
 };
 
 /* TextDecoder/TextEncoder live in the intl subproject (JNI-backed); the
