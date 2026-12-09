@@ -7,6 +7,60 @@
 let currentAsyncId = 1;
 let nextAsyncId = 1;
 const hooks = [];
+const contexts = new Map();
+const alsInstances = [];
+
+function captureStores() {
+  const stores = new Array(alsInstances.length);
+  for (let i = 0; i < alsInstances.length; i++) {
+    stores[i] = alsInstances[i]._store;
+  }
+  return stores;
+}
+
+function restoreStores(stores) {
+  for (let i = 0; i < alsInstances.length && i < stores.length; i++) {
+    alsInstances[i]._store = stores[i];
+  }
+}
+
+function internalInit(type, trigger) {
+  const id = ++nextAsyncId;
+  contexts.set(id, {
+    stores: captureStores(),
+    trigger: trigger === undefined ? currentAsyncId : trigger,
+    previousStores: null,
+    previousId: currentAsyncId,
+  });
+  notify("init", id, String(type), contexts.get(id).trigger);
+  return id;
+}
+
+function internalBefore(id) {
+  const context = contexts.get(id);
+  if (context !== undefined) {
+    context.previousStores = captureStores();
+    context.previousId = currentAsyncId;
+    restoreStores(context.stores);
+  }
+  currentAsyncId = id;
+  notify("before", id);
+}
+
+function internalAfter(id) {
+  notify("after", id);
+  const context = contexts.get(id);
+  if (context !== undefined && context.previousStores !== null) {
+    restoreStores(context.previousStores);
+    currentAsyncId = context.previousId;
+    context.previousStores = null;
+  }
+}
+
+function internalDestroy(id) {
+  notify("destroy", id);
+  contexts.delete(id);
+}
 
 function notify(name, ...args) {
   for (const hook of hooks) {
@@ -20,21 +74,17 @@ function notify(name, ...args) {
 class AsyncResource {
   constructor(type, options) {
     this.type = String(type);
-    this.asyncId = ++nextAsyncId;
-    this.triggerAsyncId = currentAsyncId;
+    this.asyncId = internalInit(this.type);
+    this.triggerAsyncId = contexts.get(this.asyncId).trigger;
     this._destroyed = false;
-    notify("init", this.asyncId, this.type, this.triggerAsyncId, options && options.requireManualDestroy ? this : undefined);
   }
 
   runInAsyncScope(fn, thisArg, ...args) {
-    const previous = currentAsyncId;
-    currentAsyncId = this.asyncId;
-    notify("before", this.asyncId);
+    internalBefore(this.asyncId);
     try {
       return fn.apply(thisArg, args);
     } finally {
-      notify("after", this.asyncId);
-      currentAsyncId = previous;
+      internalAfter(this.asyncId);
     }
   }
 
@@ -43,7 +93,7 @@ class AsyncResource {
       return this;
     }
     this._destroyed = true;
-    notify("destroy", this.asyncId);
+    internalDestroy(this.asyncId);
     return this;
   }
 
@@ -62,6 +112,7 @@ class AsyncResource {
 class AsyncLocalStorage {
   constructor() {
     this._store = undefined;
+    alsInstances.push(this);
   }
 
   run(store, callback, ...args) {
@@ -138,6 +189,21 @@ function triggerAsyncId() {
 function executionAsyncResource() {
   return {};
 }
+
+Object.defineProperty(globalThis, "__jsrt_async_hooks", {
+  value: {
+    init: internalInit,
+    before: internalBefore,
+    after: internalAfter,
+    destroy: internalDestroy,
+    executionAsyncId: function () {
+      return currentAsyncId;
+    },
+  },
+  writable: false,
+  configurable: true,
+  enumerable: false,
+});
 
 module.exports = {
   AsyncLocalStorage: AsyncLocalStorage,

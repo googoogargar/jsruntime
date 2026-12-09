@@ -134,7 +134,22 @@ process.nextTick = function nextTick(callback) {
     error.code = "ERR_INVALID_ARG_TYPE";
     throw error;
   }
-  native.nextTick(callback, Array.prototype.slice.call(arguments, 1));
+  const args = Array.prototype.slice.call(arguments, 1);
+  const asyncHooks = globalThis.__jsrt_async_hooks;
+  if (!asyncHooks) {
+    native.nextTick(callback, args);
+    return;
+  }
+  const asyncId = asyncHooks.init("TickObject");
+  native.nextTick(function tickCallback() {
+    asyncHooks.before(asyncId);
+    try {
+      callback.apply(this, args);
+    } finally {
+      asyncHooks.after(asyncId);
+      asyncHooks.destroy(asyncId);
+    }
+  }, []);
 };
 
 function write(stream, fd) {

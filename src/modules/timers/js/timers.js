@@ -41,6 +41,10 @@ class Timeout {
       throw error;
     }
     registry[this._handle] = this;
+    const asyncHooks = globalThis.__jsrt_async_hooks;
+    this._asyncId = asyncHooks
+      ? asyncHooks.init(repeat ? "Interval" : "Timeout")
+      : 0;
   }
 
   ref() {
@@ -86,6 +90,13 @@ class Timeout {
       native.cancelTimer(this._handle);
       delete registry[this._handle];
       this._handle = 0;
+    }
+    if (this._asyncId) {
+      const asyncHooks = globalThis.__jsrt_async_hooks;
+      if (asyncHooks) {
+        asyncHooks.destroy(this._asyncId);
+      }
+      this._asyncId = 0;
     }
     return this;
   }
@@ -137,13 +148,36 @@ globalThis.__jsrt_timer_dispatch = function dispatchTimer(handle) {
   if (timer === undefined) {
     return;
   }
-  if (timer._repeat === null) {
-    timer.close();
+  const oneShot = timer._repeat === null;
+  if (oneShot) {
+    timer._destroyed = true;
+    if (timer._handle) {
+      delete registry[timer._handle];
+      timer._handle = 0;
+    }
+  }
+  const asyncHooks = globalThis.__jsrt_async_hooks;
+  if (asyncHooks && !timer._asyncId) {
+    timer._asyncId = asyncHooks.init(oneShot ? "Timeout" : "Interval");
+  }
+  const asyncId = timer._asyncId;
+  if (asyncHooks && asyncId) {
+    asyncHooks.before(asyncId);
   }
   const callback = timer._callback;
   const args = timer._args;
-  if (typeof callback === "function") {
-    callback.apply(timer, args);
+  try {
+    if (typeof callback === "function") {
+      callback.apply(timer, args);
+    }
+  } finally {
+    if (asyncHooks && asyncId) {
+      asyncHooks.after(asyncId);
+    }
+    if (oneShot && asyncHooks && asyncId) {
+      asyncHooks.destroy(asyncId);
+      timer._asyncId = 0;
+    }
   }
 };
 

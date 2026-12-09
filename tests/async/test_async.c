@@ -73,7 +73,27 @@ static const char *const main_source =
     "check('AsyncResource async id', scopedId === resource.asyncId && resource.asyncId > 1);\n"
     "check('execution ids', typeof asyncHooks.executionAsyncId() === 'number' && typeof asyncHooks.triggerAsyncId() === 'number');\n"
     "const bound = resource.bind(() => asyncHooks.executionAsyncId());\n"
-    "check('AsyncResource.bind', bound() === resource.asyncId);\n";
+    "check('AsyncResource.bind', bound() === resource.asyncId);\n"
+    "const timerEvents = [];\n"
+    "const timerHook = asyncHooks.createHook({\n"
+    "  init(id, type) { if (type === 'Timeout' || type === 'TickObject') timerEvents.push('init:' + type); },\n"
+    "  before() { timerEvents.push('before'); },\n"
+    "  after() { timerEvents.push('after'); },\n"
+    "  destroy() { timerEvents.push('destroy'); },\n"
+    "});\n"
+    "timerHook.enable();\n"
+    "const timerStorage = new asyncHooks.AsyncLocalStorage();\n"
+    "let timerStore = null;\n"
+    "timerStorage.run('timer-store', () => {\n"
+    "  setTimeout(() => { timerStore = timerStorage.getStore(); }, 1);\n"
+    "});\n"
+    "process.nextTick(() => {});\n"
+    "setTimeout(() => {\n"
+    "  timerHook.disable();\n"
+    "  check('timer async id events', timerEvents.indexOf('init:Timeout') !== -1 && timerEvents.indexOf('init:TickObject') !== -1 && timerEvents.indexOf('before') !== -1 && timerEvents.indexOf('after') !== -1 && timerEvents.indexOf('destroy') !== -1);\n"
+    "  check('ALS timer propagation', timerStore === 'timer-store');\n"
+    "  globalThis.__asyncAsyncDone = true;\n"
+    "}, 20);\n";
 
 int main(void) {
   char directory[] = "/tmp/jsrt-async-XXXXXX";
@@ -111,6 +131,10 @@ int main(void) {
     JS_FreeValue(ctx, exports);
   }
   check(jsrt_context_run(context) == 0, "async test loop ran");
+  JSValue asyncDone =
+      jsrt_context_eval_value(context, "done.js", "__asyncAsyncDone");
+  check(JS_ToBool(ctx, asyncDone) == 1, "async timer/ALS checks completed");
+  JS_FreeValue(ctx, asyncDone);
 
   JSValue results = jsrt_context_eval_value(context, "results.js", "__asyncResults");
   check(JS_IsArray(ctx, results), "async results collected");
