@@ -194,7 +194,8 @@ class Server extends EventEmitter {
       String(this._options.cert || ""),
       String(this._options.key || ""),
       Number(port) || 0,
-      this._host
+      this._host,
+      this._options.ALPNProtocols
     );
     this._port = native.serverPort(this._serverId);
     this._closed = false;

@@ -576,6 +576,65 @@ public final class JniSmoke {
             }
         }
 
+        // HTTP/2 over TLS: nghttp2 server + OkHttp client with ALPN h2.
+        try (JsRuntime http2SecureRuntime = new JsRuntime()) {
+            try {
+                String certsDirectory = System.getProperty("jsrt.test.certs")
+                        .replace("\\", "\\\\");
+                Path http2SecureMain = Files.createTempFile("jsrt-http2-secure-", ".js");
+                String http2SecureScript = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const http2 = require('node:http2');",
+                        "const fs = require('node:fs');",
+                        "const path = require('node:path');",
+                        "const assert = require('node:assert');",
+                        "const directory = '" + certsDirectory + "';",
+                        "const cert = fs.readFileSync(path.join(directory, 'cert.pem'), 'utf8');",
+                        "const key = fs.readFileSync(path.join(directory, 'key.pem'), 'utf8');",
+                        "const server = http2.createSecureServer({ cert: cert, key: key }, (request, response) => {",
+                        "  response.writeHead(200, { 'content-type': 'text/plain' });",
+                        "  response.end('h2 secure ' + request.url);",
+                        "});",
+                        "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",
+                        "const port = server.address().port;",
+                        "const session = http2.connect('https://127.0.0.1:' + port, { rejectUnauthorized: false });",
+                        "const stream = session.request({ ':path': '/secure', ':method': 'GET' });",
+                        "const responsePromise = new Promise((resolve, reject) => {",
+                        "  stream.on('response', resolve);",
+                        "  stream.on('error', reject);",
+                        "});",
+                        "let body = '';",
+                        "const endPromise = new Promise((resolve, reject) => {",
+                        "  stream.on('data', (chunk) => { body += chunk; });",
+                        "  stream.on('end', resolve);",
+                        "  stream.on('error', reject);",
+                        "});",
+                        "stream.end();",
+                        "const headers = await responsePromise;",
+                        "assert.strictEqual(headers[':status'], 200);",
+                        "await endPromise;",
+                        "assert.strictEqual(body, 'h2 secure /secure');",
+                        "session.close();",
+                        "await new Promise((resolve) => server.close(resolve));",
+                        "globalThis.__http2SecureDone = true;",
+                        "} catch (error) {",
+                        "  globalThis.__http2SecureError = String(error && error.message);",
+                        "}",
+                        "})();");
+                Files.write(http2SecureMain, http2SecureScript.getBytes(StandardCharsets.UTF_8));
+                check(http2SecureRuntime.runMain(http2SecureMain.toString()) == 0,
+                        "HTTP/2 secure server entry point ran");
+                check("true".equals(http2SecureRuntime.eval("globalThis.__http2SecureDone === true")),
+                        "HTTP/2 over TLS with ALPN h2 through JNI/OkHttp");
+                check("undefined".equals(http2SecureRuntime.eval("globalThis.__http2SecureError")),
+                        "HTTP/2 secure server reported no error");
+                Files.deleteIfExists(http2SecureMain);
+            } catch (IOException error) {
+                check(false, "HTTP/2 secure test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);

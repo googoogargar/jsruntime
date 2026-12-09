@@ -208,8 +208,14 @@ class Http2Server extends EventEmitter {
       handler = options;
       options = {};
     }
+    this._options = options || {};
     this._handler = typeof handler === "function" ? handler : null;
-    this._server = net.createServer((socket) => this._connection(socket));
+    if (typeof this._options.serverFactory === "function") {
+      this._server = this._options.serverFactory();
+      this._server.on("connection", (socket) => this._connection(socket));
+    } else {
+      this._server = net.createServer((socket) => this._connection(socket));
+    }
     this._server.on("error", (error) => this.emit("error", error));
     this._server.on("listening", () => this.emit("listening"));
     this._server.on("close", () => this.emit("close"));
@@ -309,10 +315,27 @@ function createServer(options, handler) {
   return new Http2Server(options, handler);
 }
 
-function createSecureServer() {
-  const error = new Error("HTTP/2 TLS servers are not implemented yet");
-  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
-  throw error;
+function createSecureServer(options, handler) {
+  if (typeof options === "function") {
+    handler = options;
+    options = {};
+  }
+  options = options || {};
+  const tls = require("node:tls");
+  const tlsOptions = {
+    cert: options.cert,
+    key: options.key,
+    ALPNProtocols: ["h2"],
+    ciphers: options.ciphers,
+    minVersion: options.minVersion,
+    maxVersion: options.maxVersion,
+  };
+  const serverOptions = Object.assign({}, options, {
+    serverFactory: function () {
+      return tls.createServer(tlsOptions);
+    },
+  });
+  return new Http2Server(serverOptions, handler);
 }
 
 class ClientHttp2Stream extends Duplex {
@@ -365,7 +388,9 @@ class ClientHttp2Stream extends Duplex {
           path: path,
           method: method,
           headers: requestHeaders,
-          rejectUnauthorized: this._options.rejectUnauthorized,
+          rejectUnauthorized: this._options.rejectUnauthorized !== undefined
+            ? this._options.rejectUnauthorized
+            : session._options.rejectUnauthorized,
         },
         (response) => {
           const responseHeaders = { ":status": response.statusCode };

@@ -372,18 +372,42 @@ static JSValue native_server_create(JSContext *ctx, JSValueConst this_val, int a
   }
   jmethodID constructor = (*env)->GetMethodID(
       env, bridge, "<init>",
-      "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V");
+      "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;[Ljava/lang/String;)V");
   jstring jcert = (*env)->NewStringUTF(env, certificate);
   jstring jkey = (*env)->NewStringUTF(env, private_key);
   jstring jhost = (*env)->NewStringUTF(env, host != NULL ? host : "");
+  jobjectArray jprotocols = NULL;
+  if (argc >= 5 && JS_IsArray(ctx, argv[4])) {
+    uint32_t protocol_count = 0;
+    JSValue length_value = JS_GetPropertyStr(ctx, argv[4], "length");
+    JS_ToUint32(ctx, &protocol_count, length_value);
+    JS_FreeValue(ctx, length_value);
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    jprotocols = (*env)->NewObjectArray(env, (jsize)protocol_count, string_class, NULL);
+    (*env)->DeleteLocalRef(env, string_class);
+    for (uint32_t i = 0; i < protocol_count; i++) {
+      JSValue item = JS_GetPropertyUint32(ctx, argv[4], i);
+      const char *text = JS_ToCString(ctx, item);
+      if (text != NULL) {
+        jstring converted = (*env)->NewStringUTF(env, text);
+        (*env)->SetObjectArrayElement(env, jprotocols, (jsize)i, converted);
+        (*env)->DeleteLocalRef(env, converted);
+        JS_FreeCString(ctx, text);
+      }
+      JS_FreeValue(ctx, item);
+    }
+  }
   jobject server = (*env)->NewObject(env, bridge, constructor, jcert, jkey,
-                                     (jint)port, jhost);
+                                     (jint)port, jhost, jprotocols);
   JS_FreeCString(ctx, certificate);
   JS_FreeCString(ctx, private_key);
   if (argc >= 4 && host != NULL) JS_FreeCString(ctx, host);
   (*env)->DeleteLocalRef(env, jcert);
   (*env)->DeleteLocalRef(env, jkey);
   (*env)->DeleteLocalRef(env, jhost);
+  if (jprotocols != NULL) {
+    (*env)->DeleteLocalRef(env, jprotocols);
+  }
   (*env)->DeleteLocalRef(env, bridge);
   if (server == NULL || (*env)->ExceptionCheck(env)) {
     (*env)->ExceptionClear(env);
@@ -770,7 +794,7 @@ int jsrt_tls_install(jsrt_context_t *context) {
   DEFINE("write", native_write, 2);
   DEFINE("close", native_close, 1);
   DEFINE("peerCertificate", native_peer_certificate, 1);
-  DEFINE("serverCreate", native_server_create, 4);
+  DEFINE("serverCreate", native_server_create, 5);
   DEFINE("serverPort", native_server_port, 1);
   DEFINE("serverAccept", native_server_accept, 1);
   DEFINE("serverClose", native_server_close, 1);

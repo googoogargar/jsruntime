@@ -24,7 +24,7 @@ public final class TlsServerBridge {
     private final SSLServerSocket server;
 
     public TlsServerBridge(String certificatePem, String privateKeyPem, int port,
-            String host) throws Exception {
+            String host, String[] protocols) throws Exception {
         CertificateFactory factory = CertificateFactory.getInstance("X.509");
         X509Certificate certificate = (X509Certificate) factory.generateCertificate(
                 new ByteArrayInputStream(certificatePem.getBytes("UTF-8")));
@@ -40,6 +40,11 @@ public final class TlsServerBridge {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(managers.getKeyManagers(), null, null);
         server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket();
+        if (protocols != null && protocols.length > 0) {
+            javax.net.ssl.SSLParameters parameters = server.getSSLParameters();
+            parameters.setApplicationProtocols(protocols);
+            server.setSSLParameters(parameters);
+        }
         server.setReuseAddress(true);
         server.bind(new InetSocketAddress(
                 host == null || host.isEmpty() ? "0.0.0.0" : host, port), 16);

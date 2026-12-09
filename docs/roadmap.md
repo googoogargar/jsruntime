@@ -151,3 +151,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 52 | https.createServer built by composing the TLS server with the llhttp HTTP server (serverFactory hook); JVM test performs a real TLS request and validates the HTTP response. |
 | 53 | async_hooks integration for timers and process.nextTick: init/before/after/destroy events, execution ids and AsyncLocalStorage propagation across asynchronous resources; tests cover timer events and ALS store restoration. |
 | 54 | HTTP/2 client API (`http2.connect`, session.request, ClientHttp2Stream response/data/end) over the OkHttp transport; JVM test exercises request/response through a local server. |
+| 55 | HTTP/2 over TLS: createSecureServer (TLS server with ALPN h2 + nghttp2), ALPN protocols plumbed through the JNI TLS server, OkHttp insecure client option, and an end-to-end HTTP/2-over-TLS test. |

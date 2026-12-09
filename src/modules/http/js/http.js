@@ -551,6 +551,7 @@ class ClientRequest extends Writable {
     this.path = url.pathname + url.search;
     this.host = url.host;
     this._url = url.href;
+    this._insecure = opts.rejectUnauthorized === false;
     this._headerPairs = headerPairs(opts.headers, this.host);
     this._headersObject = Object.create(null);
     for (let i = 0; i < this._headerPairs.length; i++) {
@@ -606,7 +607,7 @@ class ClientRequest extends Writable {
     this._sent = true;
     const body = this._chunks.length > 0 ? Buffer.concat(this._chunks) : undefined;
     const self = this;
-    native.request(this.method, this._url, this._headerPairs, body).then(
+    native.request(this.method, this._url, this._headerPairs, body, this._insecure).then(
       function (result) {
         self.emit("response", new ClientResponse(result));
       },

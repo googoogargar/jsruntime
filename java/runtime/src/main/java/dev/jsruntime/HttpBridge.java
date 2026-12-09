@@ -45,8 +45,50 @@ public final class HttpBridge {
     private HttpBridge() {
     }
 
+    private static final OkHttpClient INSECURE_CLIENT = buildInsecureClient();
+
+    private static OkHttpClient buildInsecureClient() {
+        try {
+            final javax.net.ssl.X509TrustManager trustAll =
+                    new javax.net.ssl.X509TrustManager() {
+                        @Override
+                        public void checkClientTrusted(
+                                java.security.cert.X509Certificate[] chain, String authType) {
+                        }
+
+                        @Override
+                        public void checkServerTrusted(
+                                java.security.cert.X509Certificate[] chain, String authType) {
+                        }
+
+                        @Override
+                        public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                            return new java.security.cert.X509Certificate[0];
+                        }
+                    };
+            javax.net.ssl.SSLContext context = javax.net.ssl.SSLContext.getInstance("TLS");
+            context.init(null, new javax.net.ssl.TrustManager[] { trustAll }, null);
+            return CLIENT.newBuilder()
+                    .sslSocketFactory(context.getSocketFactory(), trustAll)
+                    .hostnameVerifier((hostname, session) -> true)
+                    .build();
+        } catch (Exception error) {
+            return CLIENT;
+        }
+    }
+
     public static void request(String method, String url, String[] names,
             String[] values, byte[] body, long token) {
+        requestWith(CLIENT, method, url, names, values, body, token);
+    }
+
+    public static void requestInsecure(String method, String url, String[] names,
+            String[] values, byte[] body, long token) {
+        requestWith(INSECURE_CLIENT, method, url, names, values, body, token);
+    }
+
+    private static void requestWith(OkHttpClient client, String method, String url,
+            String[] names, String[] values, byte[] body, long token) {
         Request.Builder builder = new Request.Builder().url(url);
         if (names != null && values != null) {
             for (int i = 0; i < names.length && i < values.length; i++) {
@@ -59,7 +101,7 @@ public final class HttpBridge {
         }
         builder.method(method, requestBody);
         final long callToken = token;
-        CLIENT.newCall(builder.build()).enqueue(new Callback() {
+        client.newCall(builder.build()).enqueue(new Callback() {
             @Override
             public void onFailure(Call call, IOException error) {
                 String message = error.getMessage() != null

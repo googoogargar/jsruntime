@@ -382,8 +382,9 @@ static JSValue native_request(JSContext *ctx, JSValueConst this_val, int argc,
     JS_FreeCString(ctx, url);
     return JS_ThrowInternalError(ctx, "HttpBridge class is not on the classpath");
   }
+  bool insecure = argc >= 5 && JS_ToBool(ctx, argv[4]) != 0;
   jmethodID request_method = (*env)->GetStaticMethodID(
-      env, bridge, "request",
+      env, bridge, insecure ? "requestInsecure" : "request",
       "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[BJ)V");
   jobjectArray names = NULL;
   jobjectArray values = NULL;
@@ -446,6 +447,6 @@ void jsrt_http_client_install(jsrt_context_t *context, JSContext *ctx,
   jsrt_context_add_cleanup(context, http_client_cleanup, context);
   JS_DefinePropertyValueStr(
       ctx, native, "request",
-      JS_NewCFunction(ctx, native_request, "request", 4),
+      JS_NewCFunction(ctx, native_request, "request", 5),
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
 }
