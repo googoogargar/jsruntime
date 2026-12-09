@@ -16,6 +16,7 @@ const BUILTIN_NAMES = [
   "domain",
   "events",
   "fs",
+  "fs/promises",
   "http",
   "http2",
   "https",
@@ -33,6 +34,10 @@ const BUILTIN_NAMES = [
   "readline",
   "sqlite",
   "stream",
+  "stream/consumers",
+  "stream/iter",
+  "stream/promises",
+  "stream/web",
   "string_decoder",
   "temporal",
   "timers",
@@ -48,9 +53,7 @@ const BUILTIN_NAMES = [
   "zlib",
 ];
 
-const builtinModules = BUILTIN_NAMES.map(function (name) {
-  return "node:" + name;
-});
+const builtinModules = BUILTIN_NAMES.slice();
 
 function isBuiltin(name) {
   return native.isBuiltin(String(name));
@@ -106,6 +109,15 @@ class Module {
   }
 }
 
+function stripTypeScriptTypes(code, options) {
+  const transform = require("node:module_transform");
+  const filename = options !== null && options !== undefined &&
+    typeof options.filename === "string"
+    ? options.filename
+    : "input.ts";
+  return transform.stripTypes(String(code), filename);
+}
+
 function syncBuiltinESMExports() {
   return undefined;
 }
@@ -116,4 +128,5 @@ module.exports = {
   isBuiltin: isBuiltin,
   createRequire: createRequire,
   syncBuiltinESMExports: syncBuiltinESMExports,
+  stripTypeScriptTypes: stripTypeScriptTypes,
 };

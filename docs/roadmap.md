@@ -198,3 +198,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 99 | TLS ALPN: client connect passes ALPNProtocols into SSLParameters and exposes socket.alpnProtocol (client and accepted server sockets); JVM test negotiates h2 between a TLS server and client. |
 | 100 | fs.opendir/Dir: sync/callback/promises constructors, readSync/read/close and async iteration over Dirent entries; tests cover sync read and promise iteration. |
 | 101 | Node/Web stream conversions: Readable.from, Readable.fromWeb/toWeb and Writable.fromWeb/toWeb; tests round-trip data through both directions. |
+| 102 | node:module fixes: builtinModules now lists Node-style names (no node: prefix, includes subpaths such as fs/promises) and module.stripTypeScriptTypes uses the bundled TS stripper; tests cover both. |
