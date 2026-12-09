@@ -396,6 +396,274 @@ const promises = {
   },
 };
 
+
+
+/* ------------------------------------------------------------------------- */
+/* File descriptors                                                          */
+/* ------------------------------------------------------------------------- */
+
+const FLAG_MAP = {
+  r: constants.O_RDONLY,
+  "r+": constants.O_RDWR,
+  rs: constants.O_RDONLY,
+  w: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC,
+  wx: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_EXCL,
+  "w+": constants.O_RDWR | constants.O_CREAT | constants.O_TRUNC,
+  a: constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND,
+  ax: constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_EXCL,
+  "a+": constants.O_RDWR | constants.O_CREAT | constants.O_APPEND,
+};
+
+function toFlags(flags) {
+  if (flags === undefined || flags === null) {
+    return constants.O_RDONLY;
+  }
+  if (typeof flags === "number") {
+    return flags;
+  }
+  const mapped = FLAG_MAP[String(flags)];
+  if (mapped === undefined) {
+    throw new TypeError('Unknown file open flag: ' + flags);
+  }
+  return mapped;
+}
+
+function openSync(path, flags, mode) {
+  return native.openSync(toPath(path), toFlags(flags), mode === undefined ? 0o666 : mode);
+}
+
+function open(path, flags, mode, callback) {
+  if (typeof flags === "function") {
+    callback = flags;
+    flags = undefined;
+    mode = undefined;
+  } else if (typeof mode === "function") {
+    callback = mode;
+    mode = undefined;
+  }
+  requireCallback(callback);
+  settle(
+    native.open(toPath(path), toFlags(flags), mode === undefined ? 0o666 : mode),
+    (fd) => fd,
+    callback
+  );
+}
+
+function closeSync(fd) {
+  native.closeSync(fd);
+}
+
+function close(fd, callback) {
+  requireCallback(callback);
+  settle(native.close(fd), () => undefined, callback);
+}
+
+function readSync(fd, buffer, offset, length, position) {
+  return native.readSync(
+    fd,
+    buffer,
+    offset === undefined ? 0 : offset,
+    length === undefined ? buffer.length - (offset || 0) : length,
+    position === undefined ? null : position
+  );
+}
+
+function read(fd, buffer, offset, length, position, callback) {
+  if (typeof offset === "function") {
+    callback = offset;
+    offset = 0;
+    length = buffer.length;
+    position = null;
+  } else if (typeof length === "function") {
+    callback = length;
+    length = buffer.length - offset;
+    position = null;
+  } else if (typeof position === "function") {
+    callback = position;
+    position = null;
+  }
+  requireCallback(callback);
+  const start = offset === undefined ? 0 : offset;
+  const count = length === undefined ? buffer.length - start : length;
+  settle(
+    native.read(fd, buffer, start, count, position === undefined ? null : position),
+    (bytesRead) => bytesRead,
+    callback
+  );
+}
+
+function writeSync(fd, buffer, offset, length, position) {
+  const data = typeof buffer === "string" ? Buffer.from(buffer) : buffer;
+  if (typeof buffer === "string") {
+    return native.writeSync(fd, data, 0, data.length, offset === undefined ? null : offset);
+  }
+  return native.writeSync(
+    fd,
+    data,
+    offset === undefined ? 0 : offset,
+    length === undefined ? data.length - (offset || 0) : length,
+    position === undefined ? null : position
+  );
+}
+
+function write(fd, buffer, offset, length, position, callback) {
+  if (typeof offset === "function") {
+    callback = offset;
+    offset = 0;
+    length = buffer.length;
+    position = null;
+  } else if (typeof length === "function") {
+    callback = length;
+    length = buffer.length - offset;
+    position = null;
+  } else if (typeof position === "function") {
+    callback = position;
+    position = null;
+  }
+  requireCallback(callback);
+  const data = typeof buffer === "string" ? Buffer.from(buffer) : buffer;
+  const start = typeof buffer === "string" ? 0 : offset === undefined ? 0 : offset;
+  const count = typeof buffer === "string" ? data.length : length === undefined ? data.length - start : length;
+  const positionValue = typeof buffer === "string" ? (offset === undefined ? null : offset) : position === undefined ? null : position;
+  settle(native.write(fd, data, start, count, positionValue), (written) => written, callback);
+}
+
+function fstatSync(fd) {
+  return wrapStats(native.fstatSync(fd));
+}
+
+function fstat(fd, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.fstat(fd), wrapStats, callback);
+}
+
+function fsyncSync(fd) {
+  native.fsyncSync(fd);
+}
+
+function fsync(fd, callback) {
+  requireCallback(callback);
+  settle(native.fsync(fd), () => undefined, callback);
+}
+
+/* ------------------------------------------------------------------------- */
+/* copyFile / chmod / truncate / mkdtemp                                     */
+/* ------------------------------------------------------------------------- */
+
+function copyFileSync(source, destination, mode) {
+  native.copyFileSync(toPath(source), toPath(destination), mode === undefined ? 0 : mode);
+}
+
+function copyFile(source, destination, mode, callback) {
+  if (typeof mode === "function") {
+    callback = mode;
+    mode = 0;
+  }
+  requireCallback(callback);
+  settle(native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode), () => undefined, callback);
+}
+
+function chmodSync(path, mode) {
+  native.chmodSync(toPath(path), mode);
+}
+
+function chmod(path, mode, callback) {
+  requireCallback(callback);
+  settle(native.chmod(toPath(path), mode), () => undefined, callback);
+}
+
+function truncateSync(path, length) {
+  native.truncateSync(toPath(path), length === undefined ? 0 : length);
+}
+
+function truncate(path, length, callback) {
+  if (typeof length === "function") {
+    callback = length;
+    length = 0;
+  }
+  requireCallback(callback);
+  settle(native.truncate(toPath(path), length === undefined ? 0 : length), () => undefined, callback);
+}
+
+function mkdtempSync(prefix) {
+  return native.mkdtempSync(toPath(prefix));
+}
+
+function mkdtemp(prefix, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.mkdtemp(toPath(prefix)), (value) => value, callback);
+}
+
+/* ------------------------------------------------------------------------- */
+/* FileHandle (promises API)                                                 */
+/* ------------------------------------------------------------------------- */
+
+class FileHandle {
+  constructor(fd) {
+    this.fd = fd;
+    this._closed = false;
+  }
+
+  async read(buffer, offset, length, position) {
+    const start = offset === undefined ? 0 : offset;
+    const count = length === undefined ? buffer.length - start : length;
+    return native.read(this.fd, buffer, start, count, position === undefined ? null : position);
+  }
+
+  async write(buffer, offset, length, position) {
+    const data = typeof buffer === "string" ? Buffer.from(buffer) : buffer;
+    const start = offset === undefined ? 0 : offset;
+    const count = length === undefined ? data.length - start : length;
+    return native.write(this.fd, data, start, count, position === undefined ? null : position);
+  }
+
+  async stat() {
+    return wrapStats(await native.fstat(this.fd));
+  }
+
+  async fsync() {
+    await native.fsync(this.fd);
+  }
+
+  async close() {
+    if (!this._closed) {
+      this._closed = true;
+      await native.close(this.fd);
+    }
+  }
+}
+
+promises.open = async function open(path, flags, mode) {
+  const fd = await native.open(toPath(path), toFlags(flags), mode === undefined ? 0o666 : mode);
+  return new FileHandle(fd);
+};
+promises.fsync = async function fsync(fd) {
+  await native.fsync(fd);
+};
+promises.close = async function close(fd) {
+  await native.close(fd);
+};
+promises.copyFile = async function copyFile(source, destination, mode) {
+  await native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode);
+};
+promises.chmod = async function chmod(path, mode) {
+  await native.chmod(toPath(path), mode);
+};
+promises.truncate = async function truncate(path, length) {
+  await native.truncate(toPath(path), length === undefined ? 0 : length);
+};
+promises.mkdtemp = async function mkdtemp(prefix) {
+  return native.mkdtemp(toPath(prefix));
+};
+
 module.exports = {
   constants: constants,
   Stats: Stats,
@@ -423,5 +691,26 @@ module.exports = {
   unlink: unlink,
   renameSync: renameSync,
   rename: rename,
+  openSync: openSync,
+  open: open,
+  closeSync: closeSync,
+  close: close,
+  readSync: readSync,
+  read: read,
+  writeSync: writeSync,
+  write: write,
+  fstatSync: fstatSync,
+  fstat: fstat,
+  fsyncSync: fsyncSync,
+  fsync: fsync,
+  copyFileSync: copyFileSync,
+  copyFile: copyFile,
+  chmodSync: chmodSync,
+  chmod: chmod,
+  truncateSync: truncateSync,
+  truncate: truncate,
+  mkdtempSync: mkdtempSync,
+  mkdtemp: mkdtemp,
+  FileHandle: FileHandle,
   promises: promises,
 };

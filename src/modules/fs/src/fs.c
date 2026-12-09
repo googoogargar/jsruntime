@@ -40,6 +40,16 @@ typedef enum {
   kOpRename,
   kOpAccess,
   kOpRealpath,
+  kOpOpen,
+  kOpClose,
+  kOpRead,
+  kOpWrite,
+  kOpFstat,
+  kOpFsync,
+  kOpCopyFile,
+  kOpChmod,
+  kOpTruncate,
+  kOpMkdtemp,
 } fs_op_t;
 
 typedef struct {
@@ -59,6 +69,13 @@ typedef struct {
   char *out_str;
   struct stat st;
   bool has_stat;
+  int fd;
+  int64_t position;
+  JSValue buffer;
+  size_t offset;
+  size_t length;
+  ssize_t result_size;
+  int result_fd;
   char **names;
   unsigned char *types;
   size_t name_count;
@@ -117,6 +134,26 @@ static const char *op_syscall(fs_op_t op) {
       return "access";
     case kOpRealpath:
       return "realpath";
+    case kOpOpen:
+      return "open";
+    case kOpClose:
+      return "close";
+    case kOpRead:
+      return "read";
+    case kOpWrite:
+      return "write";
+    case kOpFstat:
+      return "fstat";
+    case kOpFsync:
+      return "fsync";
+    case kOpCopyFile:
+      return "copyfile";
+    case kOpChmod:
+      return "chmod";
+    case kOpTruncate:
+      return "truncate";
+    case kOpMkdtemp:
+      return "mkdtemp";
   }
   return "fs";
 }
@@ -397,6 +434,25 @@ static void run_realpath(jsrt_fs_task_t *base) {
 /* Result construction (loop thread)                                         */
 /* ------------------------------------------------------------------------- */
 
+static JSValue stat_to_object(JSContext *ctx, const struct stat *st) {
+  JSValue stats = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, stats, "dev", JS_NewFloat64(ctx, (double)st->st_dev));
+  JS_SetPropertyStr(ctx, stats, "mode", JS_NewInt32(ctx, (int)st->st_mode));
+  JS_SetPropertyStr(ctx, stats, "nlink", JS_NewFloat64(ctx, (double)st->st_nlink));
+  JS_SetPropertyStr(ctx, stats, "uid", JS_NewInt32(ctx, (int)st->st_uid));
+  JS_SetPropertyStr(ctx, stats, "gid", JS_NewInt32(ctx, (int)st->st_gid));
+  JS_SetPropertyStr(ctx, stats, "rdev", JS_NewFloat64(ctx, (double)st->st_rdev));
+  JS_SetPropertyStr(ctx, stats, "ino", JS_NewFloat64(ctx, (double)st->st_ino));
+  JS_SetPropertyStr(ctx, stats, "size", JS_NewFloat64(ctx, (double)st->st_size));
+  JS_SetPropertyStr(ctx, stats, "blksize", JS_NewFloat64(ctx, (double)st->st_blksize));
+  JS_SetPropertyStr(ctx, stats, "blocks", JS_NewFloat64(ctx, (double)st->st_blocks));
+  JS_SetPropertyStr(ctx, stats, "atimeMs", JS_NewFloat64(ctx, (double)st->st_atim.tv_sec * 1000.0 + st->st_atim.tv_nsec / 1000000.0));
+  JS_SetPropertyStr(ctx, stats, "mtimeMs", JS_NewFloat64(ctx, (double)st->st_mtim.tv_sec * 1000.0 + st->st_mtim.tv_nsec / 1000000.0));
+  JS_SetPropertyStr(ctx, stats, "ctimeMs", JS_NewFloat64(ctx, (double)st->st_ctim.tv_sec * 1000.0 + st->st_ctim.tv_nsec / 1000000.0));
+  JS_SetPropertyStr(ctx, stats, "birthtimeMs", JS_NewFloat64(ctx, (double)st->st_ctim.tv_sec * 1000.0 + st->st_ctim.tv_nsec / 1000000.0));
+  return stats;
+}
+
 static JSValue build_result(JSContext *ctx, fs_task_t *task) {
   switch (task->op) {
     case kOpReadFile: {
@@ -409,24 +465,41 @@ static JSValue build_result(JSContext *ctx, fs_task_t *task) {
     case kOpRename:
     case kOpAccess:
       return JS_UNDEFINED;
-    case kOpStat: {
-      JSValue stats = JS_NewObject(ctx);
-      JS_SetPropertyStr(ctx, stats, "dev", JS_NewFloat64(ctx, (double)task->st.st_dev));
-      JS_SetPropertyStr(ctx, stats, "mode", JS_NewInt32(ctx, (int)task->st.st_mode));
-      JS_SetPropertyStr(ctx, stats, "nlink", JS_NewFloat64(ctx, (double)task->st.st_nlink));
-      JS_SetPropertyStr(ctx, stats, "uid", JS_NewInt32(ctx, (int)task->st.st_uid));
-      JS_SetPropertyStr(ctx, stats, "gid", JS_NewInt32(ctx, (int)task->st.st_gid));
-      JS_SetPropertyStr(ctx, stats, "rdev", JS_NewFloat64(ctx, (double)task->st.st_rdev));
-      JS_SetPropertyStr(ctx, stats, "ino", JS_NewFloat64(ctx, (double)task->st.st_ino));
-      JS_SetPropertyStr(ctx, stats, "size", JS_NewFloat64(ctx, (double)task->st.st_size));
-      JS_SetPropertyStr(ctx, stats, "blksize", JS_NewFloat64(ctx, (double)task->st.st_blksize));
-      JS_SetPropertyStr(ctx, stats, "blocks", JS_NewFloat64(ctx, (double)task->st.st_blocks));
-      JS_SetPropertyStr(ctx, stats, "atimeMs", JS_NewFloat64(ctx, (double)task->st.st_atim.tv_sec * 1000.0 + task->st.st_atim.tv_nsec / 1000000.0));
-      JS_SetPropertyStr(ctx, stats, "mtimeMs", JS_NewFloat64(ctx, (double)task->st.st_mtim.tv_sec * 1000.0 + task->st.st_mtim.tv_nsec / 1000000.0));
-      JS_SetPropertyStr(ctx, stats, "ctimeMs", JS_NewFloat64(ctx, (double)task->st.st_ctim.tv_sec * 1000.0 + task->st.st_ctim.tv_nsec / 1000000.0));
-      JS_SetPropertyStr(ctx, stats, "birthtimeMs", JS_NewFloat64(ctx, (double)task->st.st_ctim.tv_sec * 1000.0 + task->st.st_ctim.tv_nsec / 1000000.0));
-      return stats;
+    case kOpStat:
+    case kOpFstat:
+      return stat_to_object(ctx, &task->st);
+    case kOpOpen:
+      return JS_NewInt32(ctx, task->result_fd);
+    case kOpClose:
+    case kOpFsync:
+    case kOpCopyFile:
+    case kOpChmod:
+    case kOpTruncate:
+      return JS_UNDEFINED;
+    case kOpRead: {
+      size_t byte_offset = 0;
+      size_t byte_length = 0;
+      size_t bytes_per_element = 0;
+      JSValue buffer = JS_GetTypedArrayBuffer(ctx, task->buffer, &byte_offset,
+                                              &byte_length, &bytes_per_element);
+      if (JS_IsException(buffer)) {
+        JS_FreeValue(ctx, buffer);
+        return JS_ThrowTypeError(ctx, "read buffer must be a typed array");
+      }
+      size_t total = 0;
+      uint8_t *base = JS_GetArrayBuffer(ctx, &total, buffer);
+      JS_FreeValue(ctx, buffer);
+      if (base != NULL && task->out != NULL && task->result_size > 0) {
+        size_t available = byte_length > task->offset ? byte_length - task->offset : 0;
+        size_t count = (size_t)task->result_size < available ? (size_t)task->result_size : available;
+        memcpy(base + byte_offset + task->offset, task->out, count);
+      }
+      return JS_NewInt64(ctx, (int64_t)task->result_size);
     }
+    case kOpWrite:
+      return JS_NewInt64(ctx, (int64_t)task->result_size);
+    case kOpMkdtemp:
+      return JS_NewString(ctx, task->out_str != NULL ? task->out_str : "");
     case kOpReaddir: {
       JSValue entries = JS_NewArray(ctx);
       for (size_t i = 0; i < task->name_count; i++) {
@@ -443,7 +516,10 @@ static JSValue build_result(JSContext *ctx, fs_task_t *task) {
   return JS_UNDEFINED;
 }
 
-static void free_task(fs_task_t *task) {
+static void free_task(JSContext *ctx, fs_task_t *task) {
+  if (!JS_IsUndefined(task->buffer)) {
+    JS_FreeValue(ctx, task->buffer);
+  }
   free(task->path);
   free(task->path2);
   free(task->data);
@@ -482,7 +558,7 @@ static void async_complete(jsrt_fs_task_t *base) {
   }
   JS_FreeValue(ctx, task->resolve);
   JS_FreeValue(ctx, task->reject);
-  free_task(task);
+  free_task(ctx, task);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -545,6 +621,7 @@ static fs_task_t *new_task(jsrt_context_t *context, fs_op_t op) {
   }
   task->base.context = context;
   task->op = op;
+  task->buffer = JS_UNDEFINED;
   return task;
 }
 
@@ -552,11 +629,11 @@ static JSValue run_sync(JSContext *ctx, fs_task_t *task) {
   task->base.run(&task->base);
   if (task->base.error != 0) {
     JSValue error = create_fs_error(ctx, task);
-    free_task(task);
+    free_task(ctx, task);
     return JS_Throw(ctx, error);
   }
   JSValue result = build_result(ctx, task);
-  free_task(task);
+  free_task(ctx, task);
   return result;
 }
 
@@ -564,7 +641,7 @@ static JSValue start_async(JSContext *ctx, fs_task_t *task) {
   JSValue funcs[2];
   JSValue promise = JS_NewPromiseCapability(ctx, funcs);
   if (JS_IsException(promise)) {
-    free_task(task);
+    free_task(ctx, task);
     return promise;
   }
   task->resolve = funcs[0];
@@ -573,7 +650,7 @@ static JSValue start_async(JSContext *ctx, fs_task_t *task) {
   if (jsrt_fs_pool_submit(task->base.context, &task->base) != 0) {
     JS_FreeValue(ctx, task->resolve);
     JS_FreeValue(ctx, task->reject);
-    free_task(task);
+    free_task(ctx, task);
     return JS_ThrowInternalError(ctx, "fs I/O pool is not available");
   }
   return promise;
@@ -627,7 +704,7 @@ static JSValue native_write_file_sync(JSContext *ctx, JSValueConst this_val,
   task->flags = argc >= 3 && JS_ToBool(ctx, argv[2]) != 0;
   task->base.run = run_write_file;
   if (dup_bytes(ctx, argv[1], &task->data, &task->data_len) != 0) {
-    free_task(task);
+    free_task(ctx, task);
     return JS_ThrowTypeError(ctx, "writeFileSync data must be a Buffer");
   }
   return run_sync(ctx, task);
@@ -647,7 +724,7 @@ static JSValue native_write_file(JSContext *ctx, JSValueConst this_val,
   task->flags = argc >= 3 && JS_ToBool(ctx, argv[2]) != 0;
   task->base.run = run_write_file;
   if (dup_bytes(ctx, argv[1], &task->data, &task->data_len) != 0) {
-    free_task(task);
+    free_task(ctx, task);
     return JS_ThrowTypeError(ctx, "writeFile data must be a Buffer");
   }
   return start_async(ctx, task);
@@ -879,6 +956,423 @@ static JSValue native_realpath(JSContext *ctx, JSValueConst this_val, int argc,
   return start_async(ctx, task);
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* Descriptor, copy, metadata and temp-directory operations                  */
+/* ------------------------------------------------------------------------- */
+
+static void run_open(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  int fd = open(task->path, task->flags, task->mode != 0 ? task->mode : 0666);
+  if (fd < 0) {
+    base->error = errno;
+    return;
+  }
+  task->result_fd = fd;
+}
+
+static void run_close(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (close(task->fd) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_read(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  unsigned char *buffer = malloc(task->length != 0 ? task->length : 1);
+  if (buffer == NULL) {
+    base->error = ENOMEM;
+    return;
+  }
+  ssize_t n;
+  if (task->position >= 0) {
+    n = pread(task->fd, buffer, task->length, (off_t)task->position);
+  } else {
+    n = read(task->fd, buffer, task->length);
+  }
+  if (n < 0) {
+    base->error = errno;
+    free(buffer);
+    return;
+  }
+  task->out = buffer;
+  task->out_len = (size_t)n;
+  task->result_size = n;
+}
+
+static void run_write(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  ssize_t written;
+  if (task->position >= 0) {
+    written = pwrite(task->fd, task->data, task->data_len, (off_t)task->position);
+  } else {
+    written = write(task->fd, task->data, task->data_len);
+  }
+  if (written < 0) {
+    base->error = errno;
+    return;
+  }
+  task->result_size = written;
+}
+
+static void run_fstat(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (fstat(task->fd, &task->st) != 0) {
+    base->error = errno;
+    return;
+  }
+  task->has_stat = true;
+}
+
+static void run_fsync(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (fsync(task->fd) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_copy_file(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  int source = open(task->path, O_RDONLY | O_CLOEXEC);
+  if (source < 0) {
+    base->error = errno;
+    return;
+  }
+  int flags = O_WRONLY | O_CREAT | O_CLOEXEC | O_TRUNC;
+  if ((task->flags & 1) != 0) {
+    flags |= O_EXCL;
+  }
+  int destination = open(task->path2, flags, 0666);
+  if (destination < 0) {
+    base->error = errno;
+    close(source);
+    return;
+  }
+  unsigned char buffer[65536];
+  for (;;) {
+    ssize_t n = read(source, buffer, sizeof(buffer));
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      base->error = errno;
+      break;
+    }
+    if (n == 0) {
+      break;
+    }
+    size_t done = 0;
+    while (done < (size_t)n) {
+      ssize_t written = write(destination, buffer + done, (size_t)n - done);
+      if (written < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        base->error = errno;
+        break;
+      }
+      done += (size_t)written;
+    }
+    if (base->error != 0) {
+      break;
+    }
+  }
+  close(source);
+  close(destination);
+}
+
+static void run_chmod(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (chmod(task->path, task->mode) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_truncate(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (truncate(task->path, (off_t)task->length) != 0) {
+    base->error = errno;
+  }
+}
+
+static void run_mkdtemp(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  size_t length = strlen(task->path) + 8;
+  char *template = malloc(length);
+  if (template == NULL) {
+    base->error = ENOMEM;
+    return;
+  }
+  snprintf(template, length, "%sXXXXXX", task->path);
+  char *created = mkdtemp(template);
+  if (created == NULL) {
+    base->error = errno;
+    free(template);
+    return;
+  }
+  task->out_str = strdup(created);
+  free(template);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Native functions for the descriptor/copy/metadata operations              */
+/* ------------------------------------------------------------------------- */
+
+static int dup_region(JSContext *ctx, JSValueConst value, size_t offset,
+                      size_t length, unsigned char **out, size_t *out_len) {
+  size_t byte_offset = 0;
+  size_t byte_length = 0;
+  size_t bytes_per_element = 0;
+  JSValue buffer = JS_GetTypedArrayBuffer(ctx, value, &byte_offset, &byte_length,
+                                          &bytes_per_element);
+  if (JS_IsException(buffer)) {
+    JS_FreeValue(ctx, buffer);
+    return -1;
+  }
+  size_t total = 0;
+  uint8_t *base = JS_GetArrayBuffer(ctx, &total, buffer);
+  JS_FreeValue(ctx, buffer);
+  if (base == NULL) {
+    return -1;
+  }
+  if (offset > byte_length) {
+    offset = byte_length;
+  }
+  size_t available = byte_length - offset;
+  size_t count = length < available ? length : available;
+  unsigned char *copy = malloc(count + 1);
+  if (copy == NULL) {
+    return -1;
+  }
+  memcpy(copy, base + byte_offset + offset, count);
+  *out = copy;
+  *out_len = count;
+  return 0;
+}
+
+static JSValue open_common(JSContext *ctx, int argc, JSValueConst *argv,
+                           bool async_mode) {
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "open requires a path");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpOpen);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  int32_t flags = O_RDONLY;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &flags, argv[1]);
+  }
+  task->flags = flags;
+  int32_t mode = 0;
+  if (argc >= 3) {
+    JS_ToInt32(ctx, &mode, argv[2]);
+  }
+  task->mode = (mode_t)mode;
+  task->base.run = run_open;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue close_common(JSContext *ctx, int argc, JSValueConst *argv,
+                            bool async_mode) {
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "close requires a file descriptor");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpClose);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  int32_t fd = -1;
+  JS_ToInt32(ctx, &fd, argv[0]);
+  task->fd = fd;
+  task->base.run = run_close;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue read_common(JSContext *ctx, int argc, JSValueConst *argv,
+                           bool async_mode) {
+  if (argc < 5) {
+    return JS_ThrowTypeError(ctx, "read requires (fd, buffer, offset, length, position)");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpRead);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  int32_t fd = -1;
+  JS_ToInt32(ctx, &fd, argv[0]);
+  task->fd = fd;
+  task->buffer = JS_DupValue(ctx, argv[1]);
+  int32_t offset = 0;
+  JS_ToInt32(ctx, &offset, argv[2]);
+  task->offset = (size_t)(offset < 0 ? 0 : offset);
+  int32_t length = 0;
+  JS_ToInt32(ctx, &length, argv[3]);
+  task->length = (size_t)(length < 0 ? 0 : length);
+  int64_t position = -1;
+  if (!JS_IsNull(argv[4]) && !JS_IsUndefined(argv[4])) {
+    JS_ToInt64(ctx, &position, argv[4]);
+  }
+  task->position = position;
+  task->base.run = run_read;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue write_common(JSContext *ctx, int argc, JSValueConst *argv,
+                            bool async_mode) {
+  if (argc < 5) {
+    return JS_ThrowTypeError(ctx, "write requires (fd, buffer, offset, length, position)");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpWrite);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  int32_t fd = -1;
+  JS_ToInt32(ctx, &fd, argv[0]);
+  task->fd = fd;
+  int32_t offset = 0;
+  JS_ToInt32(ctx, &offset, argv[2]);
+  int32_t length = 0;
+  JS_ToInt32(ctx, &length, argv[3]);
+  if (dup_region(ctx, argv[1], (size_t)(offset < 0 ? 0 : offset),
+                 (size_t)(length < 0 ? 0 : length), &task->data,
+                 &task->data_len) != 0) {
+    free_task(ctx, task);
+    return JS_ThrowTypeError(ctx, "write buffer must be a typed array");
+  }
+  int64_t position = -1;
+  if (!JS_IsNull(argv[4]) && !JS_IsUndefined(argv[4])) {
+    JS_ToInt64(ctx, &position, argv[4]);
+  }
+  task->position = position;
+  task->base.run = run_write;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue fstat_common(JSContext *ctx, int argc, JSValueConst *argv,
+                            bool async_mode) {
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "fstat requires a file descriptor");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFstat);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  int32_t fd = -1;
+  JS_ToInt32(ctx, &fd, argv[0]);
+  task->fd = fd;
+  task->base.run = run_fstat;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue fsync_common(JSContext *ctx, int argc, JSValueConst *argv,
+                            bool async_mode) {
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "fsync requires a file descriptor");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFsync);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  int32_t fd = -1;
+  JS_ToInt32(ctx, &fd, argv[0]);
+  task->fd = fd;
+  task->base.run = run_fsync;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue copy_file_common(JSContext *ctx, int argc, JSValueConst *argv,
+                                bool async_mode) {
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "copyFile requires (src, dest)");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpCopyFile);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->path2 = dup_string(ctx, argv[1]);
+  int32_t flags = 0;
+  if (argc >= 3) {
+    JS_ToInt32(ctx, &flags, argv[2]);
+  }
+  task->flags = flags;
+  task->base.run = run_copy_file;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue chmod_common(JSContext *ctx, int argc, JSValueConst *argv,
+                            bool async_mode) {
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "chmod requires (path, mode)");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpChmod);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  int32_t mode = 0;
+  JS_ToInt32(ctx, &mode, argv[1]);
+  task->mode = (mode_t)mode;
+  task->base.run = run_chmod;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue truncate_common(JSContext *ctx, int argc, JSValueConst *argv,
+                               bool async_mode) {
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "truncate requires (path, length)");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpTruncate);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  int64_t length = 0;
+  JS_ToInt64(ctx, &length, argv[1]);
+  task->length = (size_t)(length < 0 ? 0 : length);
+  task->base.run = run_truncate;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+static JSValue mkdtemp_common(JSContext *ctx, int argc, JSValueConst *argv,
+                              bool async_mode) {
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "mkdtemp requires a prefix");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpMkdtemp);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_mkdtemp;
+  return async_mode ? start_async(ctx, task) : run_sync(ctx, task);
+}
+
+#define DEFINE_PAIR(name, common)                                            \
+  static JSValue native_##name##_sync(JSContext *ctx, JSValueConst this_val, \
+                                      int argc, JSValueConst *argv) {        \
+    (void)this_val;                                                          \
+    return common(ctx, argc, argv, false);                                   \
+  }                                                                          \
+  static JSValue native_##name(JSContext *ctx, JSValueConst this_val,        \
+                               int argc, JSValueConst *argv) {               \
+    (void)this_val;                                                          \
+    return common(ctx, argc, argv, true);                                    \
+  }
+
+DEFINE_PAIR(open, open_common)
+DEFINE_PAIR(close, close_common)
+DEFINE_PAIR(read, read_common)
+DEFINE_PAIR(write, write_common)
+DEFINE_PAIR(fstat, fstat_common)
+DEFINE_PAIR(fsync, fsync_common)
+DEFINE_PAIR(copy_file, copy_file_common)
+DEFINE_PAIR(chmod, chmod_common)
+DEFINE_PAIR(truncate, truncate_common)
+DEFINE_PAIR(mkdtemp, mkdtemp_common)
+
 static void define_native(JSContext *ctx, JSValueConst native, const char *name,
                           JSCFunction *function, int length) {
   JS_DefinePropertyValueStr(ctx, native, name,
@@ -915,6 +1409,26 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "access", native_access, 2);
   define_native(ctx, native, "realpathSync", native_realpath_sync, 1);
   define_native(ctx, native, "realpath", native_realpath, 1);
+  define_native(ctx, native, "openSync", native_open_sync, 3);
+  define_native(ctx, native, "open", native_open, 3);
+  define_native(ctx, native, "closeSync", native_close_sync, 1);
+  define_native(ctx, native, "close", native_close, 1);
+  define_native(ctx, native, "readSync", native_read_sync, 5);
+  define_native(ctx, native, "read", native_read, 5);
+  define_native(ctx, native, "writeSync", native_write_sync, 5);
+  define_native(ctx, native, "write", native_write, 5);
+  define_native(ctx, native, "fstatSync", native_fstat_sync, 1);
+  define_native(ctx, native, "fstat", native_fstat, 1);
+  define_native(ctx, native, "fsyncSync", native_fsync_sync, 1);
+  define_native(ctx, native, "fsync", native_fsync, 1);
+  define_native(ctx, native, "copyFileSync", native_copy_file_sync, 3);
+  define_native(ctx, native, "copyFile", native_copy_file, 3);
+  define_native(ctx, native, "chmodSync", native_chmod_sync, 2);
+  define_native(ctx, native, "chmod", native_chmod, 2);
+  define_native(ctx, native, "truncateSync", native_truncate_sync, 2);
+  define_native(ctx, native, "truncate", native_truncate, 2);
+  define_native(ctx, native, "mkdtempSync", native_mkdtemp_sync, 1);
+  define_native(ctx, native, "mkdtemp", native_mkdtemp, 1);
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_fs", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_FreeValue(ctx, global);

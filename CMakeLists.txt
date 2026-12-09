@@ -77,7 +77,8 @@ set(JSRT_BUILTIN_MODULES
     stream_iter|stream/iter
     stream_web|stream/web
     vm|vm
-    fs|fs)
+    fs|fs
+    fs_promises|fs/promises)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(sqlite)

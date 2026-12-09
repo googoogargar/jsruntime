@@ -77,6 +77,26 @@ static const char *const main_source =
     "check('mkdir without recursive fails', nestedMkdir !== null && nestedMkdir.code === 'ENOENT');\n"
     "check('constants', fs.constants.F_OK === 0 && fs.constants.R_OK === 4 && fs.constants.W_OK === 2);\n"
     "\n"
+    "/* file descriptors, copyFile, chmod, truncate, mkdtemp */\n"
+    "const writeFd = fs.openSync('fd.txt', 'w');\n"
+    "check('openSync', typeof writeFd === 'number' && writeFd > 0);\n"
+    "check('writeSync', fs.writeSync(writeFd, Buffer.from('hello')) === 5);\n"
+    "fs.closeSync(writeFd);\n"
+    "const readFd = fs.openSync('fd.txt', 'r');\n"
+    "const readBuffer = Buffer.alloc(5);\n"
+    "check('readSync', fs.readSync(readFd, readBuffer, 0, 5, 0) === 5 && readBuffer.toString() === 'hello');\n"
+    "const fdStats = fs.fstatSync(readFd);\n"
+    "check('fstatSync', fdStats.size === 5 && fdStats.isFile() === true);\n"
+    "fs.closeSync(readFd);\n"
+    "fs.copyFileSync('fd.txt', 'copy.txt');\n"
+    "check('copyFileSync', fs.readFileSync('copy.txt', 'utf8') === 'hello');\n"
+    "fs.chmodSync('copy.txt', 0o600);\n"
+    "check('chmodSync', (fs.statSync('copy.txt').mode & 0o777) === 0o600);\n"
+    "fs.truncateSync('copy.txt', 2);\n"
+    "check('truncateSync', fs.readFileSync('copy.txt', 'utf8') === 'he');\n"
+    "const tempDir = fs.mkdtempSync('tmp-');\n"
+    "check('mkdtempSync', tempDir.indexOf('tmp-') === 0 && fs.statSync(tempDir).isDirectory() === true);\n"
+    "\n"
     "const watchdog = setTimeout(() => { globalThis.__fsTimedOut = true; }, 5000);\n"
     "function callbackCall(fn, ...args) { return new Promise((resolve, reject) => { fn(...args, (error, value) => error ? reject(error) : resolve(value)); }); }\n"
     "(async () => {\n"
@@ -106,6 +126,31 @@ static const char *const main_source =
     "    check('async error mapping', callbackError !== null && callbackError.code === 'ENOENT');\n"
     "    const concurrent = await Promise.all(Array.from({ length: 10 }, () => fs.promises.readFile('dir/sub/b.txt', 'utf8')));\n"
     "    check('concurrent async reads use the pool', concurrent.every((value) => value === 'b'));\n"
+    "    const asyncFd = await new Promise((resolve, reject) => fs.open('fd.txt', 'r', (error, fd) => error ? reject(error) : resolve(fd)));\n"
+    "    const asyncBuffer = Buffer.alloc(5);\n"
+    "    const asyncRead = await new Promise((resolve, reject) => fs.read(asyncFd, asyncBuffer, 0, 5, 0, (error, bytes) => error ? reject(error) : resolve(bytes)));\n"
+    "    check('async open/read/close', asyncRead === 5 && asyncBuffer.toString() === 'hello');\n"
+    "    await callbackCall(fs.close, asyncFd);\n"
+    "    await callbackCall(fs.copyFile, 'fd.txt', 'copy2.txt');\n"
+    "    check('async copyFile', fs.readFileSync('copy2.txt', 'utf8') === 'hello');\n"
+    "    await callbackCall(fs.chmod, 'copy2.txt', 0o644);\n"
+    "    await callbackCall(fs.truncate, 'copy2.txt', 1);\n"
+    "    check('async truncate', fs.readFileSync('copy2.txt', 'utf8') === 'h');\n"
+    "    const asyncTemp = await callbackCall(fs.mkdtemp, 'async-tmp-');\n"
+    "    check('async mkdtemp', asyncTemp.indexOf('async-tmp-') === 0);\n"
+    "    const handle = await fs.promises.open('fd.txt', 'r');\n"
+    "    const handleBuffer = Buffer.alloc(5);\n"
+    "    const handleRead = await handle.read(handleBuffer, 0, 5, 0);\n"
+    "    check('FileHandle.read', handleRead === 5 && handleBuffer.toString() === 'hello');\n"
+    "    check('FileHandle.stat', (await handle.stat()).size === 5);\n"
+    "    await handle.close();\n"
+    "    const handleWrite = await fs.promises.open('fh.txt', 'w');\n"
+    "    await handleWrite.write(Buffer.from('abc'));\n"
+    "    await handleWrite.close();\n"
+    "    check('FileHandle.write', fs.readFileSync('fh.txt', 'utf8') === 'abc');\n"
+    "    const fsPromises = require('node:fs/promises');\n"
+    "    check('fs/promises re-exports fs.promises', fsPromises === fs.promises);\n"
+    "    check('fs/promises readFile', (await fsPromises.readFile('fd.txt', 'utf8')) === 'hello');\n"
     "    check('no watchdog timeout', globalThis.__fsTimedOut !== true);\n"
     "  } catch (error) {\n"
     "    results.push('not ok - fs async crashed: ' + error.message);\n"
@@ -140,6 +185,8 @@ int main(void) {
     return 1;
   }
   check(!jsrt_module_is_builtin_loaded(context, "node:fs"), "fs starts unloaded");
+  check(!jsrt_module_is_builtin_loaded(context, "node:fs/promises"),
+        "fs/promises starts unloaded");
   JSContext *ctx = jsrt_context_js(context);
   JSValue exports = jsrt_module_load_main(context, "main.js");
   check(!JS_IsException(exports), "fs test main loaded");
@@ -151,6 +198,8 @@ int main(void) {
   check(jsrt_module_is_builtin_loaded(context, "node:fs"), "fs loaded on demand");
 
   check(jsrt_context_run(context) == 0, "fs test loop ran");
+  check(jsrt_module_is_builtin_loaded(context, "node:fs/promises"),
+        "fs/promises loaded on demand");
   JSValue done = jsrt_context_eval_value(context, "done.js", "__fsDone");
   check(JS_ToBool(ctx, done) == 1, "async fs work completed");
   JS_FreeValue(ctx, done);
