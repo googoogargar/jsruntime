@@ -870,6 +870,152 @@ static JSValue native_close(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_UNDEFINED;
 }
 
+static JSValue native_set_socket_bool(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv, int level,
+                                     int option) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  int value = argc >= 2 && JS_ToBool(ctx, argv[1]) != 0 ? 1 : 0;
+  if (setsockopt(handle->fd, level, option, &value, sizeof(value)) != 0) {
+    return JS_Throw(ctx, create_error(ctx, errno, "setsockopt", NULL, 0));
+  }
+  return JS_UNDEFINED;
+}
+
+static JSValue native_set_socket_int(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv, int level,
+                                     int option) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  int32_t value = 0;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &value, argv[1]);
+  }
+  if (setsockopt(handle->fd, level, option, &value, sizeof(value)) != 0) {
+    return JS_Throw(ctx, create_error(ctx, errno, "setsockopt", NULL, 0));
+  }
+  return JS_UNDEFINED;
+}
+
+static JSValue native_get_socket_int(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv, int level,
+                                     int option) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  int value = 0;
+  socklen_t length = sizeof(value);
+  if (getsockopt(handle->fd, level, option, &value, &length) != 0) {
+    return JS_Throw(ctx, create_error(ctx, errno, "getsockopt", NULL, 0));
+  }
+  return JS_NewInt32(ctx, value);
+}
+
+#define SOCKET_BOOL_NATIVE(name, level, option)                              \
+  static JSValue name(JSContext *ctx, JSValueConst this_val, int argc,       \
+                      JSValueConst *argv) {                                  \
+    return native_set_socket_bool(ctx, this_val, argc, argv, level, option); \
+  }
+
+#define SOCKET_INT_NATIVE(name, level, option)                              \
+  static JSValue name(JSContext *ctx, JSValueConst this_val, int argc,      \
+                      JSValueConst *argv) {                                 \
+    return native_set_socket_int(ctx, this_val, argc, argv, level, option); \
+  }
+
+SOCKET_BOOL_NATIVE(native_set_broadcast, SOL_SOCKET, SO_BROADCAST)
+SOCKET_INT_NATIVE(native_set_ttl, IPPROTO_IP, IP_TTL)
+SOCKET_INT_NATIVE(native_set_multicast_ttl, IPPROTO_IP, IP_MULTICAST_TTL)
+SOCKET_BOOL_NATIVE(native_set_multicast_loopback, IPPROTO_IP, IP_MULTICAST_LOOP)
+SOCKET_INT_NATIVE(native_set_recv_buffer, SOL_SOCKET, SO_RCVBUF)
+SOCKET_INT_NATIVE(native_set_send_buffer, SOL_SOCKET, SO_SNDBUF)
+
+static JSValue native_get_recv_buffer(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  return native_get_socket_int(ctx, this_val, argc, argv, SOL_SOCKET, SO_RCVBUF);
+}
+
+static JSValue native_get_send_buffer(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  return native_get_socket_int(ctx, this_val, argc, argv, SOL_SOCKET, SO_SNDBUF);
+}
+
+static JSValue native_set_multicast_interface(JSContext *ctx,
+                                              JSValueConst this_val, int argc,
+                                              JSValueConst *argv) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  const char *address = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
+  struct in_addr interface_address;
+  interface_address.s_addr = htonl(INADDR_ANY);
+  if (address != NULL && address[0] != '\0' &&
+      inet_pton(AF_INET, address, &interface_address) != 1) {
+    if (address != NULL) JS_FreeCString(ctx, address);
+    return JS_ThrowTypeError(ctx, "invalid multicast interface address");
+  }
+  if (address != NULL) JS_FreeCString(ctx, address);
+  if (setsockopt(handle->fd, IPPROTO_IP, IP_MULTICAST_IF, &interface_address,
+                 sizeof(interface_address)) != 0) {
+    return JS_Throw(ctx, create_error(ctx, errno, "setsockopt", NULL, 0));
+  }
+  return JS_UNDEFINED;
+}
+
+static JSValue native_membership(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv, int option) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  const char *multicast = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
+  if (multicast == NULL) {
+    return JS_ThrowTypeError(ctx, "multicast address is required");
+  }
+  struct ip_mreq request;
+  memset(&request, 0, sizeof(request));
+  int parsed = inet_pton(AF_INET, multicast, &request.imr_multiaddr);
+  JS_FreeCString(ctx, multicast);
+  if (parsed != 1) {
+    return JS_ThrowTypeError(ctx, "invalid multicast address");
+  }
+  request.imr_interface.s_addr = htonl(INADDR_ANY);
+  if (argc >= 3 && !JS_IsUndefined(argv[2]) && !JS_IsNull(argv[2])) {
+    const char *interface_address = JS_ToCString(ctx, argv[2]);
+    if (interface_address != NULL) {
+      if (interface_address[0] != '\0') {
+        inet_pton(AF_INET, interface_address, &request.imr_interface);
+      }
+      JS_FreeCString(ctx, interface_address);
+    }
+  }
+  if (setsockopt(handle->fd, IPPROTO_IP, option, &request, sizeof(request)) != 0) {
+    return JS_Throw(ctx, create_error(ctx, errno, "setsockopt", NULL, 0));
+  }
+  return JS_UNDEFINED;
+}
+
+static JSValue native_add_membership(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv) {
+  return native_membership(ctx, this_val, argc, argv, IP_ADD_MEMBERSHIP);
+}
+
+static JSValue native_drop_membership(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  return native_membership(ctx, this_val, argc, argv, IP_DROP_MEMBERSHIP);
+}
+
 static JSValue native_getsockname(JSContext *ctx, JSValueConst this_val,
                                   int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1019,6 +1165,17 @@ int jsrt_net_install(jsrt_context_t *context) {
   DEFINE("shutdown", native_shutdown, 2);
   DEFINE("close", native_close, 1);
   DEFINE("getsockname", native_getsockname, 1);
+  DEFINE("setBroadcast", native_set_broadcast, 2);
+  DEFINE("setTTL", native_set_ttl, 2);
+  DEFINE("setMulticastTTL", native_set_multicast_ttl, 2);
+  DEFINE("setMulticastLoopback", native_set_multicast_loopback, 2);
+  DEFINE("setMulticastInterface", native_set_multicast_interface, 2);
+  DEFINE("addMembership", native_add_membership, 3);
+  DEFINE("dropMembership", native_drop_membership, 3);
+  DEFINE("setRecvBufferSize", native_set_recv_buffer, 2);
+  DEFINE("getRecvBufferSize", native_get_recv_buffer, 1);
+  DEFINE("setSendBufferSize", native_set_send_buffer, 2);
+  DEFINE("getSendBufferSize", native_get_send_buffer, 1);
   DEFINE("getpeername", native_getpeername, 1);
   DEFINE("setNoDelay", native_set_no_delay, 2);
   DEFINE("setKeepAlive", native_set_keep_alive, 2);

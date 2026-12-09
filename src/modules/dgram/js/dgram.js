@@ -160,12 +160,74 @@ class Socket extends EventEmitter {
     return this;
   }
 
-  setBroadcast() {
+  setBroadcast(flag) {
+    native.setBroadcast(this._handle, flag !== false);
     return this;
   }
 
-  setTTL() {
+  setTTL(ttl) {
+    const value = Number(ttl);
+    if (!Number.isInteger(value) || value < 1 || value > 255) {
+      const error = new RangeError('TTL must be between 1 and 255');
+      error.code = "ERR_SOCKET_BAD_PORT";
+      throw error;
+    }
+    native.setTTL(this._handle, value);
     return this;
+  }
+
+  setMulticastTTL(ttl) {
+    const value = Number(ttl);
+    if (!Number.isInteger(value) || value < 1 || value > 255) {
+      const error = new RangeError('multicast TTL must be between 1 and 255');
+      error.code = "ERR_SOCKET_BAD_PORT";
+      throw error;
+    }
+    native.setMulticastTTL(this._handle, value);
+    return this;
+  }
+
+  setMulticastLoopback(flag) {
+    native.setMulticastLoopback(this._handle, flag !== false);
+    return this;
+  }
+
+  setMulticastInterface(interfaceAddress) {
+    native.setMulticastInterface(this._handle,
+                                 interfaceAddress === undefined ? "" : String(interfaceAddress));
+    return this;
+  }
+
+  addMembership(multicastAddress, multicastInterface) {
+    native.addMembership(this._handle, String(multicastAddress),
+                         multicastInterface === undefined ? undefined
+                                                          : String(multicastInterface));
+    return this;
+  }
+
+  dropMembership(multicastAddress, multicastInterface) {
+    native.dropMembership(this._handle, String(multicastAddress),
+                          multicastInterface === undefined ? undefined
+                                                           : String(multicastInterface));
+    return this;
+  }
+
+  setRecvBufferSize(size) {
+    native.setRecvBufferSize(this._handle, Number(size));
+    return this;
+  }
+
+  getRecvBufferSize() {
+    return native.getRecvBufferSize(this._handle);
+  }
+
+  setSendBufferSize(size) {
+    native.setSendBufferSize(this._handle, Number(size));
+    return this;
+  }
+
+  getSendBufferSize() {
+    return native.getSendBufferSize(this._handle);
   }
 
   ref() {
