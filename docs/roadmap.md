@@ -53,7 +53,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, **Readable.from** and **Node↔Web conversions (Readable.fromWeb/toWeb, Writable.fromWeb/toWeb)**; exotic stream helpers remain |
 | `stream/iter` | ✅ | iterate/values/collect/map plus **filter/reduce/toArray/forEach/flatMap/take/drop/some/every/find** helpers over async-iterable streams |
 | `stream/promises` | ✅ | promise pipeline() and finished() |
-| `stream/consumers` | ✅ | buffer/text/json/arrayBuffer consumers (blob explicitly unsupported) |
+| `stream/consumers` | ✅ | buffer/text/json/arrayBuffer/**blob** consumption over readable streams |
 | `path` | ⬜ | |
 | `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
 | `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
@@ -207,3 +207,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 108 | sqlite metadata APIs: StatementSync.columns()/expandedSQL and DatabaseSync.location()/isTransaction (sqlite3 column metadata + autocommit state); tests cover columns, expanded SQL and transaction state. |
 | 109 | util system error helpers: getSystemErrorName/getSystemErrorMessage/getSystemErrorMap backed by the os errno table and message map; tests cover ENOENT. |
 | 110 | stream/iter helpers: filter, reduce, toArray, forEach, flatMap, take, drop, some, every and find over async-iterable streams; tests cover the collection helpers. |
+| 111 | stream/consumers.blob: consume a readable stream into a global Blob (size/text) instead of rejecting with ERR_METHOD_NOT_IMPLEMENTED; test covers size and text. |

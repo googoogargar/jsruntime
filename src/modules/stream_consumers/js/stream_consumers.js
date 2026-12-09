@@ -37,10 +37,17 @@ async function arrayBuffer(input) {
   return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
 }
 
-function blob() {
-  const error = new Error("stream/consumers.blob() is not supported on this runtime");
-  error.code = "ERR_METHOD_NOT_IMPLEMENTED";
-  return Promise.reject(error);
+async function blob(input) {
+  const data = await buffer(input);
+  const BlobConstructor = typeof globalThis.Blob === "function"
+    ? globalThis.Blob
+    : null;
+  if (BlobConstructor === null) {
+    const error = new Error("Blob is not available on this runtime");
+    error.code = "ERR_METHOD_NOT_IMPLEMENTED";
+    throw error;
+  }
+  return new BlobConstructor([data]);
 }
 
 module.exports = {
