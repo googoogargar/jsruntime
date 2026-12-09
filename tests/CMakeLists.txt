@@ -289,3 +289,14 @@ jsrt_c_options(jsrt_test_net)
 
 add_test(NAME modules.net COMMAND jsrt_test_net)
 set_tests_properties(modules.net PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_dgram dgram/test_dgram.c)
+target_include_directories(jsrt_test_dgram PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_dgram PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_dgram)
+
+add_test(NAME modules.dgram COMMAND jsrt_test_dgram)
+set_tests_properties(modules.dgram PROPERTIES TIMEOUT 60)
