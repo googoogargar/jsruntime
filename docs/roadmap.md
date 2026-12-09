@@ -160,3 +160,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 61 | async_hooks integration for fs callback APIs: FSREQ resources wrap settle() callbacks with init/before/after/destroy and ALS restoration; tested through fs.stat. |
 | 62 | async_hooks integration for dns callback APIs: DNSREQ resources around lookup/reverse/resolve callbacks with the same lifecycle and ALS restoration; tested through dns.lookup. |
 | 63 | async_hooks integration for net sockets: TCPWRAP/TCPSERVERWRAP resources with listener wrapping (before/after around user callbacks) and destroy on socket/server close; tested through a connect/echo/close flow. |
+| 64 | CommonJS package.json `imports` maps: `#` specifiers with conditional targets, wildcard patterns and ERR_PACKAGE_IMPORT_NOT_DEFINED; tests cover direct and wildcard imports. |

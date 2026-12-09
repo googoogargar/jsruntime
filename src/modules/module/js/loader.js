@@ -332,6 +332,80 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return null;
   }
 
+
+  function resolveImportsTarget(packageDirectory, specifier, manifest) {
+    const importsField = manifest.imports;
+    if (importsField === null || typeof importsField !== "object") {
+      return null;
+    }
+    if (importsField[specifier] !== undefined) {
+      return resolveExportsTarget(importsField[specifier], null);
+    }
+    const keys = Object.keys(importsField);
+    for (let i = 0; i < keys.length; i++) {
+      const pattern = keys[i];
+      const star = pattern.indexOf("*");
+      if (star === -1) {
+        continue;
+      }
+      const prefix = pattern.slice(0, star);
+      const suffix = pattern.slice(star + 1);
+      if (specifier.length >= prefix.length + suffix.length &&
+          specifier.slice(0, prefix.length) === prefix &&
+          specifier.slice(specifier.length - suffix.length) === suffix) {
+        const match = specifier.slice(prefix.length, specifier.length - suffix.length);
+        const resolved = resolveExportsTarget(importsField[pattern], match);
+        if (resolved !== null) {
+          return resolved;
+        }
+      }
+    }
+    return null;
+  }
+
+  function resolveImportsRequest(request, parentFilename) {
+    let directory = dirname(parentFilename);
+    for (;;) {
+      const manifestPath = join(directory, "package.json");
+      if (native.statKind(manifestPath) === 1) {
+        const text = native.readFile(manifestPath);
+        if (text !== null) {
+          let manifest = null;
+          try {
+            manifest = JSON.parse(text);
+          } catch (ignored) {
+            manifest = null;
+          }
+          if (manifest !== null && manifest.imports !== undefined) {
+            const target = resolveImportsTarget(directory, request, manifest);
+            if (target === null) {
+              throw makeError(
+                "ERR_PACKAGE_IMPORT_NOT_DEFINED",
+                "Package import specifier '" + request +
+                  "' is not defined in " + manifestPath
+              );
+            }
+            if (target.slice(0, 2) === "./" || target.slice(0, 3) === "../") {
+              const resolved = join(directory, target);
+              const found = loadAsFile(resolved) || loadAsDirectory(resolved, 0);
+              if (found === null) {
+                throw notFound(request, parentFilename);
+              }
+              return found;
+            }
+            return resolveRequest(target, join(directory, "package.json"));
+          }
+        }
+      }
+      const parent = dirname(directory);
+      if (parent === directory) {
+        break;
+      }
+      directory = parent;
+    }
+    return null;
+  }
+
   function resolveRequest(request, parentFilename) {
     if (isBuiltin(request)) {
       return request;
@@ -346,6 +420,16 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
         throw notFound(request, parentFilename);
       }
       return found;
+    }
+    if (request.slice(0, 1) === "#") {
+      const imported = resolveImportsRequest(request, parentFilename);
+      if (imported !== null) {
+        return imported;
+      }
+      throw makeError(
+        "ERR_PACKAGE_IMPORT_NOT_DEFINED",
+        "Package import specifier '" + request + "' is not defined"
+      );
     }
     const exported = resolveBareWithExports(request, parentFilename);
     if (exported !== null) {

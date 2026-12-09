@@ -124,6 +124,12 @@ static const char *const main_source =
     "check('esm import.meta', esm.meta === 'string');\n"
     "const pkg = require('./esm_pkg/pkg.js');\n"
     "check('package type=module', pkg.fromPackage === 'module' && pkg.default === 9);\n"
+    "const importedInternal = require('#internal');\n"
+    "const importedWild = require('#wild/thing');\n"
+    "check('package imports map', importedInternal.internal === true && importedWild.wild === true);\n"
+    "let importsBlocked = null;\n"
+    "try { require('#missing'); } catch (error) { importsBlocked = error; }\n"
+    "check('package imports blocks unknown specifier', importsBlocked !== null && importsBlocked.code === 'ERR_PACKAGE_IMPORT_NOT_DEFINED');\n"
     "const exportedMain = require('exported-pkg');\n"
     "const exportedFeature = require('exported-pkg/feature');\n"
     "const exportedWild = require('exported-pkg/wild/thing');\n"
@@ -196,6 +202,21 @@ int main(void) {
   if (chdir(directory) != 0) {
     return 2;
   }
+
+  char root_package[4096];
+  char imports_target[4096];
+  char imports_dir[4096];
+  char imports_wild[4096];
+  snprintf(root_package, sizeof(root_package), "%s/package.json", directory);
+  snprintf(imports_target, sizeof(imports_target), "%s/imports_target.js", directory);
+  snprintf(imports_dir, sizeof(imports_dir), "%s/imports", directory);
+  snprintf(imports_wild, sizeof(imports_wild), "%s/imports/thing.js", directory);
+  write_text(root_package,
+             "{\"imports\":{\"#internal\":\"./imports_target.js\","
+             "\"#wild/*\":\"./imports/*.js\"}}");
+  write_text(imports_target, "module.exports = { internal: true };\n");
+  mkdir(imports_dir, 0755);
+  write_text(imports_wild, "module.exports = { wild: true };\n");
 
   char modules_dir[4096];
   char exported_dir[4096];
