@@ -71,3 +71,5 @@ precompiles the result with `qjsc`. `node_modules/` is never committed.
 | brotli | ✅ built | vendored `c/common|enc|dec` sources → `libjsrt_brotli.a`, linked into `node:zlib` |
 
 | wasm3 | ✅ built | vendored `source/m3_*.c` (WASI/uvwasi excluded), float enabled, interpreter only (no JIT) → `libjsrt_wasm3.a`, linked into `node:wasm` |
+
+| node-api-headers | ✅ used | public headers for building N-API addons; the runtime implements the N-API subset and exports it for `.node` modules |

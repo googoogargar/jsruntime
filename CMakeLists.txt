@@ -104,7 +104,8 @@ set(JSRT_BUILTIN_MODULES
     zlib|zlib
     zlib_iter|zlib/iter
     wasm|wasm
-    child_process|child_process)
+    child_process|child_process
+    napi|napi)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

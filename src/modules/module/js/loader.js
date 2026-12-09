@@ -218,7 +218,13 @@
       module.loaded = true;
       return;
     }
-    if (filename.slice(-5) === ".node" || filename.slice(-5) === ".wasm") {
+    if (filename.slice(-5) === ".node") {
+      const nativeRequire = makeRequire(module);
+      module.exports = nativeRequire("node:napi").load(filename);
+      module.loaded = true;
+      return;
+    }
+    if (filename.slice(-5) === ".wasm") {
       throw makeError(
         "ERR_UNKNOWN_FILE_EXTENSION",
         "module type not supported yet: " + filename

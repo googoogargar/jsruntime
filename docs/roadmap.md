@@ -132,3 +132,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 33 | `zstd`/`brotli` vendored builds and `node:zlib` (zlib/gzip/raw/brotli/zstd sync+async, promises, buffered streams) with `zlib/iter`; thread-pool async and stream/iter test coverage. |
 | 34 | `wasm3` vendored interpreter + `node:wasm` WebAssembly API (validate/compile/instantiate, scalar function calls, linear memory, error classes, lazy global); imports/tables/globals pending. |
 | 35 | `node:child_process` through JNI `Runtime.exec()` (spawn/exec/execFile, streams, process lifecycle, thread-pool I/O); JVM end-to-end spawn/stdin/exec test. |
+| 36 | `napi` subproject: N-API subset, `.node` addon loading, callback/scopes/error handling, async work and a uv_queue_work shim on the general pool; C test addon loaded through the module system. |

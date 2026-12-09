@@ -410,3 +410,23 @@ jsrt_c_options(jsrt_test_child_process)
 
 add_test(NAME modules.child_process COMMAND jsrt_test_child_process)
 set_tests_properties(modules.child_process PROPERTIES TIMEOUT 60)
+
+add_library(jsrt_test_napi_addon MODULE napi/addon.c)
+set_target_properties(jsrt_test_napi_addon PROPERTIES PREFIX "" OUTPUT_NAME napi_test_addon SUFFIX ".node")
+target_include_directories(jsrt_test_napi_addon PRIVATE
+  "${RUNTIME_ROOT_DIR}/3rdParty/node-api-headers/include")
+jsrt_c_options(jsrt_test_napi_addon)
+
+add_executable(jsrt_test_napi napi/test_napi.c)
+target_include_directories(jsrt_test_napi PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_compile_definitions(jsrt_test_napi PRIVATE
+  ADDON_PATH="$<TARGET_FILE:jsrt_test_napi_addon>")
+target_link_libraries(jsrt_test_napi PRIVATE jsrt::runtime jsrt::quickjs ${CMAKE_DL_LIBS})
+jsrt_c_options(jsrt_test_napi)
+add_dependencies(jsrt_test_napi jsrt_test_napi_addon)
+
+add_test(NAME modules.napi COMMAND jsrt_test_napi)
+set_tests_properties(modules.napi PROPERTIES TIMEOUT 60)
