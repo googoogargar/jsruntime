@@ -1,9 +1,24 @@
 package dev.jsruntime;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.KeyFactory;
+import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.util.Base64;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 
 /**
  * Host-side JNI smoke test: creates a runtime through the Java API, evaluates
@@ -11,6 +26,36 @@ import java.nio.file.Path;
  */
 public final class JniSmoke {
     private static int failures;
+
+    private static SSLContext tlsServerContext() throws Exception {
+        String directory = System.getProperty("jsrt.test.certs");
+        CertificateFactory factory = CertificateFactory.getInstance("X.509");
+        X509Certificate certificate;
+        try (InputStream input = Files.newInputStream(Paths.get(directory, "cert.pem"))) {
+            certificate = (X509Certificate) factory.generateCertificate(input);
+        }
+        String pem = new String(Files.readAllBytes(Paths.get(directory, "key.pem")),
+                StandardCharsets.UTF_8);
+        StringBuilder body = new StringBuilder();
+        for (String line : pem.split("\\R")) {
+            if (line.startsWith("-----")) {
+                continue;
+            }
+            body.append(line.trim());
+        }
+        PrivateKey key = KeyFactory.getInstance("RSA")
+                .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(body.toString())));
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        store.setKeyEntry("server", key, "changeit".toCharArray(),
+                new Certificate[] { certificate });
+        KeyManagerFactory managers = KeyManagerFactory
+                .getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        managers.init(store, "changeit".toCharArray());
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(managers.getKeyManagers(), null, null);
+        return context;
+    }
 
     private static void check(boolean condition, String what) {
         if (condition) {
@@ -273,6 +318,78 @@ public final class JniSmoke {
                 Files.deleteIfExists(childMain);
             } catch (IOException error) {
                 check(false, "child_process test file: " + error.getMessage());
+            }
+        }
+
+        // TLS client through Java JSSE, with a local self-signed echo server.
+        try (JsRuntime tlsRuntime = new JsRuntime()) {
+            SSLServerSocket server = null;
+            try {
+                server = (SSLServerSocket) tlsServerContext().getServerSocketFactory()
+                        .createServerSocket(0, 1, InetAddress.getLoopbackAddress());
+                final SSLServerSocket runningServer = server;
+                Thread serverThread = new Thread(() -> {
+                    try (SSLSocket socket = (SSLSocket) runningServer.accept()) {
+                        socket.startHandshake();
+                        byte[] buffer = new byte[256];
+                        int read = socket.getInputStream().read(buffer);
+                        if (read > 0) {
+                            socket.getOutputStream().write(buffer, 0, read);
+                            socket.getOutputStream().flush();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                });
+                serverThread.setDaemon(true);
+                serverThread.start();
+                int port = server.getLocalPort();
+                Path tlsMain = Files.createTempFile("jsrt-tls-", ".js");
+                String tlsScript = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const tls = require('node:tls');",
+                        "const assert = require('node:assert');",
+                        "const socket = tls.connect(" + port + ", '127.0.0.1', { rejectUnauthorized: false });",
+                        "let received = '';",
+                        "await new Promise((resolve, reject) => {",
+                        "  socket.on('secureConnect', () => {",
+                        "    const cert = socket.getPeerCertificate();",
+                        "    assert.ok(cert.subject.indexOf('CN=localhost') !== -1, cert.subject);",
+                        "    assert.strictEqual(typeof socket.getProtocol(), 'string');",
+                        "    socket.write('tls-ping');",
+                        "  });",
+                        "  socket.on('data', (chunk) => {",
+                        "    received += chunk;",
+                        "    if (received.indexOf('tls-ping') !== -1) {",
+                        "      socket.end();",
+                        "      resolve();",
+                        "    }",
+                        "  });",
+                        "  socket.on('error', reject);",
+                        "  socket.on('close', () => resolve());",
+                        "});",
+                        "assert.strictEqual(received, 'tls-ping');",
+                        "globalThis.__tlsDone = true;",
+                        "} catch (error) {",
+                        "  globalThis.__tlsError = String(error && error.message);",
+                        "}",
+                        "})();");
+                Files.write(tlsMain, tlsScript.getBytes(StandardCharsets.UTF_8));
+                check(tlsRuntime.runMain(tlsMain.toString()) == 0, "TLS entry point ran");
+                check("true".equals(tlsRuntime.eval("globalThis.__tlsDone === true")),
+                        "TLS handshake/echo/certificate through JNI");
+                check("undefined".equals(tlsRuntime.eval("globalThis.__tlsError")),
+                        "TLS client reported no error");
+                Files.deleteIfExists(tlsMain);
+            } catch (Exception error) {
+                check(false, "TLS test: " + error.getMessage());
+            } finally {
+                if (server != null) {
+                    try {
+                        server.close();
+                    } catch (IOException ignored) {
+                    }
+                }
             }
         }
 

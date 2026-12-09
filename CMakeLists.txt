@@ -107,7 +107,8 @@ set(JSRT_BUILTIN_MODULES
     child_process|child_process
     napi|napi
     async_hooks|async_hooks
-    async_context|async_context)
+    async_context|async_context
+    tls|tls)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

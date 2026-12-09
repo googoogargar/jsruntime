@@ -85,6 +85,7 @@ if(NOT RUNTIME_OUTPUT_VARIANT STREQUAL "asan")
   add_test(NAME runtime.jni
     COMMAND "${Java_JAVA_EXECUTABLE}"
             "-Djava.library.path=$<TARGET_FILE_DIR:jsrt_runtime>"
+            "-Djsrt.test.certs=${RUNTIME_ROOT_DIR}/tests/jvm/certs"
             -cp "${JSRT_JAVARUNTIME_JAR}:${JSRT_OKHTTP_JAR}:${JVM_TEST_CLASSES}"
             dev.jsruntime.JniSmoke)
   set_tests_properties(runtime.jni PROPERTIES TIMEOUT 60)

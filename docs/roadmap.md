@@ -135,3 +135,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 36 | `napi` subproject: N-API subset, `.node` addon loading, callback/scopes/error handling, async work and a uv_queue_work shim on the general pool; C test addon loaded through the module system. |
 | 37 | `async_hooks`/`async_context` modules (AsyncResource/AsyncLocalStorage, hooks) and child_process exit detection moved to epoll-timer polling so no thread-pool wait is blocked; IPC entry points report ERR_IPC_NOT_SUPPORTED. |
 | 38 | `crypto` expansion through Java JCE: AES-CBC streaming, AES-GCM with auth tag, RSA key generation and sign/verify (PEM), getCiphers; JVM tests with AES vectors and RSA round trips. |
+| 39 | `tls` client through Java JSSE: TLSSocket (connect/secureConnect/data/close), SNI, trust-all option, peer certificate, async handshake/write and polled reads; JVM test with a local self-signed echo server. |
