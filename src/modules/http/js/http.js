@@ -117,6 +117,7 @@ class ServerResponse extends Writable {
     this._headerSent = false;
     this._chunked = false;
     this._explicitWrites = false;
+    this._trailers = null;
     this._keepAlive = request !== null && request.keepAlive === true;
     this.finished = false;
     this.headersSent = false;
@@ -219,6 +220,18 @@ class ServerResponse extends Writable {
     this._sendHeader();
   }
 
+  addTrailers(headers) {
+    if (headers === null || typeof headers !== "object") {
+      return;
+    }
+    if (this._trailers === null) {
+      this._trailers = Object.create(null);
+    }
+    for (const name of Object.keys(headers)) {
+      this._trailers[name] = headers[name];
+    }
+  }
+
   _write(chunk, encoding, callback) {
     this._sendHeader();
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
@@ -257,7 +270,18 @@ class ServerResponse extends Writable {
     this._sendHeader();
     this.finished = true;
     if (this._chunked) {
-      this.socket.write("0\r\n\r\n", callback);
+      let trailerText = "";
+      if (this._trailers !== null) {
+        for (const name of Object.keys(this._trailers)) {
+          const values = Array.isArray(this._trailers[name])
+            ? this._trailers[name]
+            : [this._trailers[name]];
+          for (const value of values) {
+            trailerText += name + ": " + String(value) + "\r\n";
+          }
+        }
+      }
+      this.socket.write("0\r\n" + trailerText + "\r\n", callback);
     } else {
       callback();
     }
