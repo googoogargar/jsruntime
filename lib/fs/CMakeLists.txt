@@ -9,6 +9,7 @@ jsrt_precompile_cjs_js(FS_QBC_C jsrt_fs_qbc "${FS_SRC}/js/fs.js")
 
 add_library(jsrt_fs STATIC
   "${FS_SRC}/src/fs.c"
+  "${FS_SRC}/src/fs_watch.c"
   "${FS_SRC}/src/fs_pool.c"
   "${FS_QBC_C}")
 set_target_properties(jsrt_fs PROPERTIES OUTPUT_NAME jsrt_fs)

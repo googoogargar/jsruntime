@@ -8,6 +8,7 @@
  */
 #define _GNU_SOURCE
 #include "fs/module.h"
+#include "fs/internal/fs_watch.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -1429,6 +1430,8 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "truncate", native_truncate, 2);
   define_native(ctx, native, "mkdtempSync", native_mkdtemp_sync, 1);
   define_native(ctx, native, "mkdtemp", native_mkdtemp, 1);
+  jsrt_fs_watch_install(context, ctx, native);
+
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_fs", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_FreeValue(ctx, global);

@@ -664,6 +664,218 @@ promises.mkdtemp = async function mkdtemp(prefix) {
   return native.mkdtemp(toPath(prefix));
 };
 
+
+/* ------------------------------------------------------------------------- */
+/* Streams and watchers (node:stream loaded lazily)                          */
+/* ------------------------------------------------------------------------- */
+
+function createReadStream(path, options) {
+  const { Readable } = require("node:stream");
+  options = options || {};
+  class ReadStream extends Readable {
+    constructor() {
+      super({ highWaterMark: options.highWaterMark || 64 * 1024 });
+      this.path = toPath(path);
+      this.fd = options.fd !== undefined && options.fd !== null ? options.fd : null;
+      this.start = options.start !== undefined ? Number(options.start) : 0;
+      this.end = options.end !== undefined ? Number(options.end) : Infinity;
+      this.bytesRead = 0;
+      this.autoClose = options.autoClose !== false;
+      this._opened = false;
+      this._reading = false;
+      this._closed = false;
+      process.nextTick(() => this._openStream());
+    }
+
+    _openStream() {
+      try {
+        if (this.fd === null) {
+          this.fd = openSync(this.path, options.flags || "r", options.mode);
+        }
+        this._opened = true;
+        if (options.encoding !== undefined && options.encoding !== null) {
+          this.setEncoding(options.encoding);
+        }
+        this.emit("open", this.fd);
+        this.emit("ready");
+        this.read(0);
+      } catch (error) {
+        this.destroy(error);
+      }
+    }
+
+    _read() {
+      if (!this._opened || this._reading || this._closed) {
+        return;
+      }
+      let want = this._readableState.highWaterMark;
+      if (this.end !== Infinity) {
+        want = Math.min(want, this.end - this.start + 1 - this.bytesRead);
+      }
+      if (want <= 0) {
+        this._finishStream();
+        return;
+      }
+      this._reading = true;
+      const buffer = Buffer.alloc(want);
+      native
+        .read(this.fd, buffer, 0, want, this.start + this.bytesRead)
+        .then(
+          (bytesRead) => {
+            this._reading = false;
+            if (bytesRead === 0) {
+              this._finishStream();
+              return;
+            }
+            this.bytesRead += bytesRead;
+            this.push(buffer.subarray(0, bytesRead));
+            if (this.end !== Infinity && this.bytesRead >= this.end - this.start + 1) {
+              this._finishStream();
+            }
+          },
+          (error) => this.destroy(error)
+        );
+    }
+
+    _finishStream() {
+      if (this._closed) {
+        return;
+      }
+      this.push(null);
+      if (this.autoClose) {
+        this._closeStream();
+      }
+    }
+
+    _closeStream() {
+      if (this._closed) {
+        return;
+      }
+      this._closed = true;
+      if (this.fd !== null && this.autoClose) {
+        try {
+          closeSync(this.fd);
+        } catch (ignored) {
+          /* already closed */
+        }
+        this.fd = null;
+      }
+      this.emit("close");
+    }
+
+    destroy(error) {
+      this._closeStream();
+      super.destroy(error);
+      return this;
+    }
+  }
+  return new ReadStream();
+}
+
+function createWriteStream(path, options) {
+  const { Writable } = require("node:stream");
+  options = options || {};
+  class WriteStream extends Writable {
+    constructor() {
+      super({ highWaterMark: options.highWaterMark || 64 * 1024 });
+      this.path = toPath(path);
+      this.fd = options.fd !== undefined && options.fd !== null ? options.fd : null;
+      this.autoClose = options.autoClose !== false;
+      this.bytesWritten = 0;
+      this._opened = false;
+      this._closed = false;
+      process.nextTick(() => this._openStream());
+    }
+
+    _openStream() {
+      try {
+        if (this.fd === null) {
+          this.fd = openSync(
+            this.path,
+            options.flags || "w",
+            options.mode === undefined ? 0o666 : options.mode
+          );
+        }
+        this._opened = true;
+        this.emit("open", this.fd);
+        this.emit("ready");
+      } catch (error) {
+        this.destroy(error);
+      }
+    }
+
+    _write(chunk, encoding, callback) {
+      if (!this._opened) {
+        this.once("ready", () => this._write(chunk, encoding, callback));
+        return;
+      }
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding);
+      native.write(this.fd, buffer, 0, buffer.length, null).then(
+        (written) => {
+          this.bytesWritten += written;
+          callback();
+        },
+        (error) => callback(error)
+      );
+    }
+
+    _final(callback) {
+      this._closeStream();
+      callback();
+    }
+
+    _closeStream() {
+      if (this._closed) {
+        return;
+      }
+      this._closed = true;
+      if (this.fd !== null && this.autoClose) {
+        try {
+          closeSync(this.fd);
+        } catch (ignored) {
+          /* already closed */
+        }
+        this.fd = null;
+      }
+      this.emit("close");
+    }
+
+    destroy(error) {
+      this._closeStream();
+      super.destroy(error);
+      return this;
+    }
+  }
+  return new WriteStream();
+}
+
+function watch(filename, options, listener) {
+  const { EventEmitter } = require("node:events");
+  if (typeof options === "function") {
+    listener = options;
+    options = {};
+  }
+  options = options || {};
+  if (options.recursive) {
+    const error = new Error("recursive fs.watch is not supported on this platform");
+    error.code = "ERR_FEATURE_UNAVAILABLE_ON_PLATFORM";
+    throw error;
+  }
+  const watcher = new EventEmitter();
+  const id = native.watchStart(toPath(filename), function (eventType, name) {
+    watcher.emit(eventType, eventType, name);
+  });
+  watcher.close = function () {
+    native.watchClose(id);
+    watcher.emit("close");
+  };
+  if (typeof listener === "function") {
+    watcher.on("change", listener);
+    watcher.on("rename", listener);
+  }
+  return watcher;
+}
+
 module.exports = {
   constants: constants,
   Stats: Stats,
@@ -711,6 +923,9 @@ module.exports = {
   truncate: truncate,
   mkdtempSync: mkdtempSync,
   mkdtemp: mkdtemp,
+  createReadStream: createReadStream,
+  createWriteStream: createWriteStream,
+  watch: watch,
   FileHandle: FileHandle,
   promises: promises,
 };

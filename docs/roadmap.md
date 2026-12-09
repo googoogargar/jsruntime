@@ -69,7 +69,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
-| `fs` + 8-thread I/O pool | 🚧 | dedicated 8-worker pool (self-pipe, loop refs): readFile/writeFile/appendFile/stat/lstat/mkdir(recursive)/readdir(withFileTypes)/unlink/rename/access/realpath/existsSync, fd APIs (open/close/read/write/fstat/fsync), copyFile/chmod/truncate/mkdtemp, FileHandle, `fs/promises`, encodings, Stats/Dirent, Node error mapping; fs streams, watch, symlink/link/utimes pending |
+| `fs` + 8-thread I/O pool | ✅ | dedicated 8-worker pool: readFile/writeFile/appendFile/stat/lstat/mkdir/readdir/unlink/rename/access/realpath/existsSync, fd APIs (open/close/read/write/fstat/fsync), copyFile/chmod/truncate/mkdtemp, FileHandle, fs/promises, createReadStream/createWriteStream and fs.watch (inotify + epoll); symlink/link/utimes/recursive watch pending |
 | `net` | 🚧 | TCP: Socket (Duplex over epoll, connect/read/write concurrent, half-close, setNoDelay/setKeepAlive/setTimeout), Server (listen/accept/address/close, connection events), createServer/connect/createConnection, isIP helpers; TLS wrapping pending |
 | `dgram` | ✅ | UDP sockets on POSIX+epoll: createSocket/bind/send/recv, implicit bind on first send, rinfo (address/family/port/size), close; multicast membership pending |
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
@@ -136,3 +136,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 37 | `async_hooks`/`async_context` modules (AsyncResource/AsyncLocalStorage, hooks) and child_process exit detection moved to epoll-timer polling so no thread-pool wait is blocked; IPC entry points report ERR_IPC_NOT_SUPPORTED. |
 | 38 | `crypto` expansion through Java JCE: AES-CBC streaming, AES-GCM with auth tag, RSA key generation and sign/verify (PEM), getCiphers; JVM tests with AES vectors and RSA round trips. |
 | 39 | `tls` client through Java JSSE: TLSSocket (connect/secureConnect/data/close), SNI, trust-all option, peer certificate, async handshake/write and polled reads; JVM test with a local self-signed echo server. |
+| 40 | fs streams (createReadStream/createWriteStream) and fs.watch via inotify + the event loop, with async-iteration and change-event tests. |
