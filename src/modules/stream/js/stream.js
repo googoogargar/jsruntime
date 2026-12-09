@@ -442,6 +442,12 @@ function scheduleFlow(stream) {
       }
       stream.emit("data", value);
     }
+    if (state.flowing === true && state.length === 0 && !state.ended &&
+        !state.reading) {
+      state.reading = true;
+      stream._read(state.highWaterMark);
+      state.reading = false;
+    }
     if (state.length === 0 && state.ended) {
       scheduleEnd(stream);
     }

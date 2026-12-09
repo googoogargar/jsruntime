@@ -180,3 +180,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 81 | crypto HKDF: hkdfSync/hkdf implemented over HMAC extract/expand and validated against the RFC 5869 SHA-256 test vector (sync and callback). |
 | 82 | Web Streams tee() and ReadableStream.from(): two-branch tee with backpressure/cancel handling and iterable-to-stream construction; tests consume both branches and a from() stream. |
 | 83 | Web Streams BYOB reader: getReader({mode:'byob'}) with Uint8Array views and leftover buffering when a view is smaller than the queued chunk; test reads a 4-byte chunk through 2+2 views. |
+| 84 | Readable flowing-mode fix: after draining buffered chunks the stream now issues another _read instead of stalling, so data-listener consumers reach end; regression test uses a FileHandle read stream with data events. |
