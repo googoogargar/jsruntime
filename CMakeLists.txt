@@ -99,7 +99,8 @@ set(JSRT_BUILTIN_MODULES
     intl|intl
     temporal|temporal
     acorn|acorn
-    minimatch|minimatch)
+    minimatch|minimatch
+    sqlite_module|sqlite)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

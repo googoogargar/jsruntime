@@ -126,3 +126,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 29 | `intl` subproject through JNI: Intl built-ins, util.TextDecoder/TextEncoder and buffer.transcode backed by Java/ART CLDR + charsets; UTF-16 string marshalling; JVM test coverage. |
 | 30 | Release size minimisation: Android `libjsruntime.so` stripped with the NDK llvm-strip (15.8 MB → 2.5 MB arm64, 2.6 MB x86_64), JNI exports preserved; release workflow rejects unstripped libraries; verified via auto release 20261209-004. |
 | 31 | npm dependency bundles (minimatch/acorn/@js-temporal/polyfill via esbuild) with CI caching, `temporal` subproject forwarding the polyfill, and Intl `formatToParts`/era formatting to make Temporal time-zone math work through JNI. |
+| 32 | Release notes now use the tagged commit message (verified on 20261209-008); `node:sqlite` subproject with synchronous and general-thread-pool asynchronous APIs, blobs/parameters and error mapping. |

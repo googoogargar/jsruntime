@@ -1,0 +1,159 @@
+// node:sqlite — SQLite via the bundled amalgamation.
+//
+// DatabaseSync/StatementSync mirror Node's synchronous node:sqlite surface.
+// Asynchronous helpers (execAsync/runAsync/getAsync/allAsync) are a runtime
+// extension that submits the work to the general thread pool.
+"use strict";
+
+const native = globalThis.__jsrt_sqlite;
+
+function normalizeValue(value) {
+  if (value instanceof ArrayBuffer) {
+    return new Uint8Array(value);
+  }
+  return value;
+}
+
+function normalizeRow(row) {
+  if (row === null || typeof row !== "object") {
+    return row;
+  }
+  const keys = Object.keys(row);
+  for (let i = 0; i < keys.length; i++) {
+    row[keys[i]] = normalizeValue(row[keys[i]]);
+  }
+  return row;
+}
+
+function normalizeRows(rows) {
+  if (Array.isArray(rows)) {
+    for (let i = 0; i < rows.length; i++) {
+      normalizeRow(rows[i]);
+    }
+  }
+  return rows;
+}
+
+class StatementSync {
+  constructor(database, id, sql) {
+    this._database = database;
+    this._id = id;
+    this._sql = sql;
+    this._closed = false;
+  }
+
+  get sql() {
+    return this._sql;
+  }
+
+  _ensureOpen() {
+    if (this._closed) {
+      throw new Error("The statement has been finalized");
+    }
+  }
+
+  run(...params) {
+    this._ensureOpen();
+    return native.run(this._id, params);
+  }
+
+  get(...params) {
+    this._ensureOpen();
+    return normalizeRow(native.get(this._id, params));
+  }
+
+  all(...params) {
+    this._ensureOpen();
+    return normalizeRows(native.all(this._id, params));
+  }
+
+  close() {
+    if (this._closed) {
+      return;
+    }
+    this._closed = true;
+    native.finalize(this._id);
+  }
+
+  [Symbol.dispose]() {
+    this.close();
+  }
+}
+
+class DatabaseSync {
+  constructor(path, options) {
+    options = options || {};
+    this._id = native.open(String(path), options.readOnly === true);
+    this._statements = [];
+    this._open = true;
+    this._path = String(path);
+    this.readOnly = options.readOnly === true;
+  }
+
+  get isOpen() {
+    return this._open;
+  }
+
+  _ensureOpen() {
+    if (!this._open) {
+      throw new Error("The database is closed");
+    }
+  }
+
+  exec(sql) {
+    this._ensureOpen();
+    native.exec(this._id, String(sql));
+    return this;
+  }
+
+  prepare(sql) {
+    this._ensureOpen();
+    const id = native.prepare(this._id, String(sql));
+    const statement = new StatementSync(this, id, String(sql));
+    this._statements.push(statement);
+    return statement;
+  }
+
+  close() {
+    if (!this._open) {
+      return;
+    }
+    for (let i = 0; i < this._statements.length; i++) {
+      this._statements[i].close();
+    }
+    this._statements = [];
+    native.close(this._id);
+    this._open = false;
+  }
+
+  /* Runtime extension: asynchronous helpers use the general thread pool. */
+  async execAsync(sql) {
+    this._ensureOpen();
+    await native.execAsync(this._id, String(sql));
+  }
+
+  async runAsync(sql, params) {
+    this._ensureOpen();
+    return native.runAsync(this._id, String(sql), params || []);
+  }
+
+  async getAsync(sql, params) {
+    this._ensureOpen();
+    return normalizeRow(await native.getAsync(this._id, String(sql), params || []));
+  }
+
+  async allAsync(sql, params) {
+    this._ensureOpen();
+    return normalizeRows(await native.allAsync(this._id, String(sql), params || []));
+  }
+
+  [Symbol.dispose]() {
+    this.close();
+  }
+}
+
+module.exports = {
+  DatabaseSync: DatabaseSync,
+  StatementSync: StatementSync,
+  constants: {},
+};
