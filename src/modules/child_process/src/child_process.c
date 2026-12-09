@@ -524,6 +524,26 @@ static JSValue native_wait(JSContext *ctx, JSValueConst this_val, int argc,
   return start_async(ctx, task);
 }
 
+static JSValue native_exit_value(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  child_handle_t *child = argc >= 1 ? child_from(ctx, argv[0]) : NULL;
+  if (child == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid child process handle");
+  }
+  JNIEnv *env = child_env();
+  if (env == NULL) {
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "child_process requires the Java runtime");
+  }
+  jmethodID method = (*env)->GetMethodID(env, child->bridge_class, "exitValue", "()I");
+  jint value = (*env)->CallIntMethod(env, child->process, method);
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    return JS_ThrowInternalError(ctx, "unable to read the child exit code");
+  }
+  return JS_NewInt32(ctx, value);
+}
+
 static JSValue native_close_stdin(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
@@ -618,6 +638,7 @@ int jsrt_child_process_install(jsrt_context_t *context) {
   DEFINE("readAvailable", native_read_available, 3);
   DEFINE("write", native_write, 2);
   DEFINE("wait", native_wait, 1);
+  DEFINE("exitValue", native_exit_value, 1);
   DEFINE("closeStdin", native_close_stdin, 1);
   DEFINE("kill", native_kill, 1);
 #undef DEFINE

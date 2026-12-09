@@ -430,3 +430,14 @@ add_dependencies(jsrt_test_napi jsrt_test_napi_addon)
 
 add_test(NAME modules.napi COMMAND jsrt_test_napi)
 set_tests_properties(modules.napi PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_async async/test_async.c)
+target_include_directories(jsrt_test_async PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_async PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_async)
+
+add_test(NAME modules.async COMMAND jsrt_test_async)
+set_tests_properties(modules.async PROPERTIES TIMEOUT 60)

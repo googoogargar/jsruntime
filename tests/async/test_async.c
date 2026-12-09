@@ -1,0 +1,153 @@
+/*
+ * node:async_hooks / node:async_context tests (AsyncResource, hooks,
+ * AsyncLocalStorage).
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "context.h"
+#include "internal/module_system.h"
+#include "jsrt/loop.h"
+#include "quickjs.h"
+
+static int failures;
+
+static void check(bool condition, const char *what) {
+  if (condition) {
+    printf("ok - %s\n", what);
+  } else {
+    printf("not ok - %s\n", what);
+    failures++;
+  }
+}
+
+static void write_file(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    fprintf(stderr, "cannot create %s: %s\n", path, strerror(errno));
+    exit(2);
+  }
+  fputs(content, file);
+  fclose(file);
+}
+
+static const char *const main_source =
+    "const results = [];\n"
+    "globalThis.__asyncResults = results;\n"
+    "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "const asyncHooks = require('node:async_hooks');\n"
+    "const asyncContext = require('node:async_context');\n"
+    "check('exports', typeof asyncHooks.createHook === 'function' && typeof asyncHooks.AsyncResource === 'function' && typeof asyncHooks.AsyncLocalStorage === 'function');\n"
+    "check('async_context forwards AsyncLocalStorage', asyncContext.AsyncLocalStorage === asyncHooks.AsyncLocalStorage);\n"
+    "const storage = new asyncHooks.AsyncLocalStorage();\n"
+    "const seen = [];\n"
+    "storage.run('outer', () => {\n"
+    "  seen.push(storage.getStore());\n"
+    "  storage.run('inner', () => seen.push(storage.getStore()));\n"
+    "  seen.push(storage.getStore());\n"
+    "});\n"
+    "check('AsyncLocalStorage nesting', seen.join(',') === 'outer,inner,outer' && storage.getStore() === undefined);\n"
+    "storage.enterWith('entered');\n"
+    "check('AsyncLocalStorage enterWith', storage.getStore() === 'entered');\n"
+    "storage.disable();\n"
+    "check('AsyncLocalStorage disable', storage.getStore() === undefined);\n"
+    "const events = [];\n"
+    "const hook = asyncHooks.createHook({\n"
+    "  init(id, type) { events.push('init:' + type); },\n"
+    "  before() { events.push('before'); },\n"
+    "  after() { events.push('after'); },\n"
+    "  destroy() { events.push('destroy'); },\n"
+    "});\n"
+    "hook.enable();\n"
+    "const resource = new asyncHooks.AsyncResource('TEST');\n"
+    "let scopedId = null;\n"
+    "resource.runInAsyncScope(() => { scopedId = asyncHooks.executionAsyncId(); });\n"
+    "resource.emitDestroy();\n"
+    "hook.disable();\n"
+    "check('hook events', events.indexOf('init:TEST') !== -1 && events.indexOf('before') !== -1 && events.indexOf('after') !== -1 && events.indexOf('destroy') !== -1);\n"
+    "check('AsyncResource async id', scopedId === resource.asyncId && resource.asyncId > 1);\n"
+    "check('execution ids', typeof asyncHooks.executionAsyncId() === 'number' && typeof asyncHooks.triggerAsyncId() === 'number');\n"
+    "const bound = resource.bind(() => asyncHooks.executionAsyncId());\n"
+    "check('AsyncResource.bind', bound() === resource.asyncId);\n";
+
+int main(void) {
+  char directory[] = "/tmp/jsrt-async-XXXXXX";
+  if (mkdtemp(directory) == NULL) {
+    fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+    return 2;
+  }
+  char main_path[4096];
+  snprintf(main_path, sizeof(main_path), "%s/main.js", directory);
+  write_file(main_path, main_source);
+
+  char original_cwd[4096];
+  if (getcwd(original_cwd, sizeof(original_cwd)) == NULL) {
+    return 2;
+  }
+  if (chdir(directory) != 0) {
+    return 2;
+  }
+
+  jsrt_context_t *context = jsrt_context_new();
+  check(context != NULL, "context created");
+  if (context == NULL) {
+    return 1;
+  }
+  check(!jsrt_module_is_builtin_loaded(context, "node:async_hooks"),
+        "async_hooks starts unloaded");
+  check(!jsrt_module_is_builtin_loaded(context, "node:async_context"),
+        "async_context starts unloaded");
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_main(context, "main.js");
+  check(!JS_IsException(exports), "async test main loaded");
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+  } else {
+    JS_FreeValue(ctx, exports);
+  }
+  check(jsrt_context_run(context) == 0, "async test loop ran");
+
+  JSValue results = jsrt_context_eval_value(context, "results.js", "__asyncResults");
+  check(JS_IsArray(ctx, results), "async results collected");
+  if (JS_IsArray(ctx, results)) {
+    uint32_t length = 0;
+    JSValue length_value = JS_GetPropertyStr(ctx, results, "length");
+    JS_ToUint32(ctx, &length, length_value);
+    JS_FreeValue(ctx, length_value);
+    for (uint32_t i = 0; i < length; i++) {
+      JSValue item = JS_GetPropertyUint32(ctx, results, i);
+      const char *text = JS_ToCString(ctx, item);
+      if (text != NULL) {
+        printf("%s\n", text);
+        if (strncmp(text, "not ok", 6) == 0) {
+          failures++;
+        }
+        JS_FreeCString(ctx, text);
+      }
+      JS_FreeValue(ctx, item);
+    }
+  }
+  JS_FreeValue(ctx, results);
+  jsrt_context_free(context);
+
+  if (chdir(original_cwd) != 0) {
+    fprintf(stderr, "cannot restore cwd\n");
+  }
+  char command[4200];
+  snprintf(command, sizeof(command), "rm -rf '%s'", directory);
+  if (system(command) != 0) {
+    fprintf(stderr, "warning: could not remove %s\n", directory);
+  }
+
+  if (failures != 0) {
+    fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
+  printf("all async_hooks tests passed\n");
+  return 0;
+}

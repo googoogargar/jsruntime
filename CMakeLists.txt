@@ -105,7 +105,9 @@ set(JSRT_BUILTIN_MODULES
     zlib_iter|zlib/iter
     wasm|wasm
     child_process|child_process
-    napi|napi)
+    napi|napi
+    async_hooks|async_hooks
+    async_context|async_context)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

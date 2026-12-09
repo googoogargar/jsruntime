@@ -108,14 +108,20 @@ class ChildProcess extends EventEmitter {
     process.nextTick(() => this.emit("spawn"));
     this._pump(1, this.stdout);
     this._pump(2, this.stderr);
-    native.wait(this._handle).then(
-      (code) => {
+    // Exit detection uses the loop's epoll timers (no thread-pool blocking).
+    this._exitTimer = setInterval(() => {
+      if (!this._handle) {
+        return;
+      }
+      const code = native.exitValue(this._handle);
+      if (code !== -2147483648) {
+        clearInterval(this._exitTimer);
+        this._exitTimer = null;
         this.exitCode = code;
         this.emit("exit", code, null);
         this.emit("close", code, null);
-      },
-      (error) => this.emit("error", error)
-    );
+      }
+    }, 20);
   }
 
   async _pump(stream, readable) {
@@ -145,6 +151,16 @@ class ChildProcess extends EventEmitter {
       this.killed = true;
     }
     return true;
+  }
+
+  send() {
+    const error = new Error("child_process IPC is not supported on this runtime");
+    error.code = "ERR_IPC_NOT_SUPPORTED";
+    throw error;
+  }
+
+  disconnect() {
+    return this;
   }
 
   ref() {

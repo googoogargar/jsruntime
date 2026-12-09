@@ -133,3 +133,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 34 | `wasm3` vendored interpreter + `node:wasm` WebAssembly API (validate/compile/instantiate, scalar function calls, linear memory, error classes, lazy global); imports/tables/globals pending. |
 | 35 | `node:child_process` through JNI `Runtime.exec()` (spawn/exec/execFile, streams, process lifecycle, thread-pool I/O); JVM end-to-end spawn/stdin/exec test. |
 | 36 | `napi` subproject: N-API subset, `.node` addon loading, callback/scopes/error handling, async work and a uv_queue_work shim on the general pool; C test addon loaded through the module system. |
+| 37 | `async_hooks`/`async_context` modules (AsyncResource/AsyncLocalStorage, hooks) and child_process exit detection moved to epoll-timer polling so no thread-pool wait is blocked; IPC entry points report ERR_IPC_NOT_SUPPORTED. |
