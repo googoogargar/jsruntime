@@ -54,8 +54,27 @@ find_package(Threads REQUIRED)
 # its build system under lib/<name>.
 # ---------------------------------------------------------------------------
 # Builtin Node modules installed into every runtime context, in this order.
-set(JSRT_BUILTIN_MODULES events path timers process buffer assert
-    string_decoder querystring punycode util url console os domain stream)
+# Entries are "<component>|<node specifier without the node: prefix>"; the
+# specifier may contain slashes while the component path does not.
+set(JSRT_BUILTIN_MODULES
+    events|events
+    path|path
+    timers|timers
+    process|process
+    buffer|buffer
+    assert|assert
+    string_decoder|string_decoder
+    querystring|querystring
+    punycode|punycode
+    util|util
+    url|url
+    console|console
+    os|os
+    domain|domain
+    stream|stream
+    stream_promises|stream/promises
+    stream_consumers|stream/consumers
+    stream_iter|stream/iter)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(sqlite)
@@ -64,8 +83,10 @@ jsrt_add_component(ada)
 if(NOT JSRT_BUILD_HOST_TOOLS)
   jsrt_add_component(threadpool)
   jsrt_add_component(module)
-  foreach(module IN LISTS JSRT_BUILTIN_MODULES)
-    jsrt_add_component(${module})
+  foreach(entry IN LISTS JSRT_BUILTIN_MODULES)
+    string(REPLACE "|" ";" _parts "${entry}")
+    list(GET _parts 0 _component)
+    jsrt_add_component(${_component})
   endforeach()
   jsrt_add_component(modules_registry)
   jsrt_add_component(runtime)

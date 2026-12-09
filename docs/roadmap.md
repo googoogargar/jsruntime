@@ -51,7 +51,9 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
 | `stream` | 🚧 | core: Stream/Readable (flowing+paused, read/push/unshift, setEncoding, async iterator, pipe/unpipe)/Writable (backpressure, drain, cork/uncork, final)/Duplex/Transform/PassThrough, pipeline(), finished(); pending: full Node edge semantics, readline integration, `stream/promises`, consumers, addAbortSignal |
-| `stream/iter` | ⬜ | iterator helpers on top of stream core |
+| `stream/iter` | ✅ | runtime iterator helpers: iterate/values/collect/map over readable streams |
+| `stream/promises` | ✅ | promise pipeline() and finished() |
+| `stream/consumers` | ✅ | buffer/text/json/arrayBuffer consumers (blob explicitly unsupported) |
 | `path` | ⬜ | |
 | `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
 | `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
@@ -101,3 +103,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 11 | `url` on ada (C++ bridge, WHATWG URL/URLSearchParams, helpers) and `console` (internal behaviour, lazy global); URL/console test suites; ada now exercised on both host and Android. |
 | 12 | `os` (POSIX/Android primitives) and `domain` (legacy error domains); both lazy builtins with test suites. |
 | 13 | `stream` core (Readable/Writable/Duplex/Transform/PassThrough, backpressure, encoding, async iterator, pipeline/finished); stream test suite. |
+| 14 | `stream/promises`, `stream/consumers`, `stream/iter`; slash-capable builtin registry; read() chunk granularity aligned with Node. |

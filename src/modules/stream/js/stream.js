@@ -182,7 +182,8 @@ class Readable extends Stream {
     }
   }
 
-  _consume(n) {
+  /* Consume exactly n bytes, combining buffered chunks as needed. */
+  _consumeBytes(n) {
     const state = this._readableState;
     if (state.length === 0) {
       return null;
@@ -192,13 +193,8 @@ class Readable extends Stream {
       state.length -= 1;
       return value;
     }
-    let total;
-    if (n === undefined || n > state.length) {
-      total = state.length;
-    } else {
-      total = n;
-    }
-    if (total === 0) {
+    const total = Math.min(n, state.length);
+    if (total <= 0) {
       return null;
     }
     let result;
@@ -231,22 +227,35 @@ class Readable extends Stream {
     if (state.destroyed) {
       return null;
     }
-    if (state.length === 0) {
+    const pull = () => {
+      state.needReadable = true;
+      if (!state.reading) {
+        state.reading = true;
+        this._read(state.highWaterMark);
+        state.reading = false;
+      }
+    };
+    if (state.buffer.length === 0) {
       if (state.ended) {
         scheduleEnd(this);
         return null;
       }
-      state.needReadable = true;
-      if (!state.reading) {
-        state.reading = true;
-        const self = this;
-        state.sync = true;
-        this._read(state.highWaterMark);
-        state.sync = false;
-      }
+      pull();
       return null;
     }
-    const chunk = this._consume(n);
+    let chunk;
+    if (n === undefined || state.objectMode) {
+      /* Node.js returns one buffered chunk at a time when no size is given. */
+      chunk = consumeOneChunk(this);
+    } else if (n > state.length) {
+      if (!state.ended) {
+        pull();
+        return null;
+      }
+      chunk = this._consumeBytes(state.length);
+    } else {
+      chunk = this._consumeBytes(n);
+    }
     if (state.length === 0 && state.ended) {
       scheduleEnd(this);
     }
@@ -351,7 +360,8 @@ class Readable extends Stream {
 
   async *[Symbol.asyncIterator]() {
     for (;;) {
-      const chunk = this.read();
+      const chunk =
+        this._readableState.buffer.length > 0 ? consumeOneChunk(this) : this.read();
       if (chunk !== null) {
         yield chunk;
         continue;
