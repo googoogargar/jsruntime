@@ -63,6 +63,7 @@ typedef enum {
   kOpFchmod,
   kOpFtruncate,
   kOpStatfs,
+  kOpFutimes,
 } fs_op_t;
 
 typedef struct {
@@ -528,6 +529,15 @@ static void run_fchmod(jsrt_fs_task_t *base) {
   }
 }
 
+static void run_futimes(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  struct timespec times[2];
+  fill_times(task, times);
+  if (futimens(task->fd, times) != 0) {
+    base->error = errno;
+  }
+}
+
 static void run_statfs(jsrt_fs_task_t *base) {
   fs_task_t *task = (fs_task_t *)base;
   if (statfs(task->path, &task->fs_stats) != 0) {
@@ -633,6 +643,7 @@ static JSValue build_result(JSContext *ctx, fs_task_t *task) {
     case kOpFchown:
     case kOpFchmod:
     case kOpFtruncate:
+    case kOpFutimes:
       return JS_UNDEFINED;
     case kOpReaddir: {
       JSValue entries = JS_NewArray(ctx);
@@ -1560,6 +1571,34 @@ static JSValue native_symlink(JSContext *ctx, JSValueConst this_val, int argc,
   return start_async(ctx, task);
 }
 
+static JSValue native_futimes_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                   JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFutimes);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  task->atime = js_time_seconds(ctx, argv[1]);
+  task->mtime = js_time_seconds(ctx, argv[2]);
+  task->base.run = run_futimes;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_futimes(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpFutimes);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  JS_ToInt32(ctx, &task->fd, argv[0]);
+  task->atime = js_time_seconds(ctx, argv[1]);
+  task->mtime = js_time_seconds(ctx, argv[2]);
+  task->base.run = run_futimes;
+  return start_async(ctx, task);
+}
+
 static JSValue native_statfs_sync(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
@@ -1883,6 +1922,8 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "mkdtemp", native_mkdtemp, 1);
   define_native(ctx, native, "symlinkSync", native_symlink_sync, 3);
   define_native(ctx, native, "symlink", native_symlink, 3);
+  define_native(ctx, native, "futimesSync", native_futimes_sync, 3);
+  define_native(ctx, native, "futimes", native_futimes, 4);
   define_native(ctx, native, "statfsSync", native_statfs_sync, 1);
   define_native(ctx, native, "statfs", native_statfs, 1);
   define_native(ctx, native, "readlinkSync", native_readlink_sync, 2);

@@ -635,8 +635,9 @@ function mkdtemp(prefix, options, callback) {
 /* ------------------------------------------------------------------------- */
 
 class FileHandle {
-  constructor(fd) {
+  constructor(fd, path) {
     this.fd = fd;
+    this.path = path === undefined ? "" : String(path);
     this._closed = false;
   }
 
@@ -657,6 +658,71 @@ class FileHandle {
     return wrapStats(await native.fstat(this.fd));
   }
 
+  async readFile(options) {
+    const opts = normalizeOptions(options);
+    const chunks = [];
+    const buffer = Buffer.alloc(64 * 1024);
+    for (;;) {
+      const bytes = await native.read(this.fd, buffer, 0, buffer.length, null);
+      if (bytes === 0) {
+        break;
+      }
+      chunks.push(Buffer.from(buffer.subarray(0, bytes)));
+    }
+    return decodeBuffer(Buffer.concat(chunks), opts);
+  }
+
+  async writeFile(data, options) {
+    const opts = normalizeOptions(options);
+    const buffer = toBuffer(data, opts.encoding);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const written = await native.write(this.fd, buffer, offset, buffer.length - offset, null);
+      if (!written) {
+        throw new Error("unable to write to the FileHandle");
+      }
+      offset += written;
+    }
+  }
+
+  async appendFile(data, options) {
+    await this.writeFile(data, options);
+  }
+
+  async truncate(length) {
+    await native.ftruncate(this.fd, length === undefined ? 0 : length);
+  }
+
+  async chmod(mode) {
+    await native.fchmod(this.fd, Number(mode));
+  }
+
+  async chown(uid, gid) {
+    await native.fchown(this.fd, Number(uid), Number(gid));
+  }
+
+  async utimes(atime, mtime) {
+    await native.futimes(this.fd, timeSeconds(atime), timeSeconds(mtime));
+  }
+
+  async sync() {
+    await native.fsync(this.fd);
+  }
+
+  createReadStream(options) {
+    return createReadStream(this.path, Object.assign({}, options, {
+      fd: this.fd,
+      autoClose: false,
+    }));
+  }
+
+  createWriteStream(options) {
+    return createWriteStream(this.path, Object.assign({}, options, {
+      fd: this.fd,
+      autoClose: false,
+    }));
+  }
+
   async fsync() {
     await native.fsync(this.fd);
   }
@@ -670,8 +736,9 @@ class FileHandle {
 }
 
 promises.open = async function open(path, flags, mode) {
-  const fd = await native.open(toPath(path), toFlags(flags), mode === undefined ? 0o666 : mode);
-  return new FileHandle(fd);
+  const resolved = toPath(path);
+  const fd = await native.open(resolved, toFlags(flags), mode === undefined ? 0o666 : mode);
+  return new FileHandle(fd, resolved);
 };
 promises.fsync = async function fsync(fd) {
   await native.fsync(fd);
