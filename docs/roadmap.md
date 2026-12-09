@@ -65,7 +65,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
 | `readline`, `tty` | ✅ | Interface (question/prompt/setPrompt/line events/async iterator/close), readline/promises, tty.ReadStream/WriteStream with Android-safe isTTY semantics and **getWindowSize/getColorDepth/hasColors** |
-| `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants; process env/cwd/argv/version/hrtime/**cpuUsage/resourceUsage**/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific process fields remain |
+| `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants; process env/cwd/argv/version/hrtime/**memoryUsage**/cpuUsage/resourceUsage/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific fields remain |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
@@ -217,3 +217,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 118 | HTTP server connection APIs: getConnections(callback), closeAllConnections and closeIdleConnections over the tracked connection states; test checks the initial count and APIs. |
 | 119 | TLS session info: Java SSLSession protocol/cipher exposed through native.sessionInfo, powering TLSSocket.getProtocol/getCipher (with certificate fallback); JVM test checks both. |
 | 120 | TLS peer certificate details: serialNumber and colonless fingerprint256 added to getPeerCertificate (subject/issuer/SHA-256 fingerprint/validity/protocol already present); JVM test checks both new fields. |
+| 121 | process.memoryUsage: real RSS from /proc/self/statm and QuickJS heapTotal/heapUsed/arrayBuffers (memoryUsage.rss too); tests verify positive values and heapUsed <= heapTotal. |

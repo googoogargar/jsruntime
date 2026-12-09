@@ -231,6 +231,42 @@ static JSValue native_hrtime_ns(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_NewBigInt64(ctx, monotonic_ns() - start_ns);
 }
 
+static JSValue native_memory_usage(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  uint64_t rss = 0;
+  FILE *statm = fopen("/proc/self/statm", "r");
+  if (statm != NULL) {
+    unsigned long total_pages = 0;
+    unsigned long resident_pages = 0;
+    if (fscanf(statm, "%lu %lu", &total_pages, &resident_pages) == 2) {
+      long page_size = sysconf(_SC_PAGESIZE);
+      if (page_size > 0) {
+        rss = (uint64_t)resident_pages * (uint64_t)page_size;
+      }
+    }
+    fclose(statm);
+  }
+  JSMemoryUsage usage;
+  memset(&usage, 0, sizeof(usage));
+  jsrt_context_t *context = jsrt_context_owner(ctx);
+  if (context != NULL) {
+    JS_ComputeMemoryUsage(jsrt_context_runtime(context), &usage);
+  }
+  JSValue result = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, result, "rss", JS_NewFloat64(ctx, (double)rss));
+  JS_SetPropertyStr(ctx, result, "heapTotal",
+                    JS_NewFloat64(ctx, (double)usage.malloc_size));
+  JS_SetPropertyStr(ctx, result, "heapUsed",
+                    JS_NewFloat64(ctx, (double)usage.memory_used_size));
+  JS_SetPropertyStr(ctx, result, "external", JS_NewFloat64(ctx, 0));
+  JS_SetPropertyStr(ctx, result, "arrayBuffers",
+                    JS_NewFloat64(ctx, (double)usage.binary_object_size));
+  return result;
+}
+
 static JSValue native_cpu_usage(JSContext *ctx, JSValueConst this_val, int argc,
                                 JSValueConst *argv) {
   (void)this_val;
@@ -590,6 +626,8 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_hrtime_ns, "hrtimeNs", 0));
   define_hidden_property(ctx, native, "uptimeMs",
                          JS_NewCFunction(ctx, native_uptime_ms, "uptimeMs", 0));
+  define_hidden_property(ctx, native, "memoryUsage",
+                         JS_NewCFunction(ctx, native_memory_usage, "memoryUsage", 0));
   define_hidden_property(ctx, native, "cpuUsage",
                          JS_NewCFunction(ctx, native_cpu_usage, "cpuUsage", 0));
   define_hidden_property(ctx, native, "resourceUsage",

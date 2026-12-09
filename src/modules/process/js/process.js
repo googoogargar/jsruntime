@@ -129,16 +129,10 @@ process.uptime = function uptime() {
 };
 
 process.memoryUsage = function memoryUsage() {
-  return {
-    rss: 0,
-    heapTotal: 0,
-    heapUsed: 0,
-    external: 0,
-    arrayBuffers: 0,
-  };
+  return native.memoryUsage();
 };
 process.memoryUsage.rss = function rss() {
-  return 0;
+  return native.memoryUsage().rss;
 };
 
 process.nextTick = function nextTick(callback) {
