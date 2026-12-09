@@ -133,12 +133,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${{ steps.version.outputs.version }}"
+          # Release notes are the tagged commit's full message.
+          notes_file="$(mktemp)"
+          git log -1 --pretty=%B > "${notes_file}"
           gh release create "${version}" \
             "dist/jsruntime-${version}-android.tar.gz" \
             "dist/jsruntime-${version}-okhttp.jar" \
             "dist/jsruntime-${version}.sha256" \
             --title "${version}" \
-            --notes "Automated release for tag ${version}. Artifacts: Android arm64-v8a/x86_64 libjsruntime.so (qbc bundled, JNI surface), bundled OkHttp single jar, JSRuntime Java bridge jar and SDK headers."
+            --notes-file "${notes_file}"
+          rm -f "${notes_file}"
 
       - name: Update metadata.json
         if: github.ref_type == 'tag' || inputs.tag != ''
