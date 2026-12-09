@@ -44,6 +44,12 @@ function familyOf(address) {
 class Socket extends Duplex {
   constructor(options) {
     super(options || {});
+    this._asyncId = 0;
+    this._asyncListenerMap = null;
+    const asyncHooks = globalThis.__jsrt_async_hooks;
+    if (asyncHooks) {
+      this._asyncId = asyncHooks.init("TCPWRAP");
+    }
     this._handle = null;
     this.connecting = false;
     this._reading = false;
@@ -210,11 +216,70 @@ class Socket extends Duplex {
     }
   }
 
+  _wrapAsyncListener(listener) {
+    const asyncHooks = globalThis.__jsrt_async_hooks;
+    if (!asyncHooks || !this._asyncId || typeof listener !== "function") {
+      return listener;
+    }
+    if (this._asyncListenerMap === null) {
+      this._asyncListenerMap = new Map();
+    }
+    const existing = this._asyncListenerMap.get(listener);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const asyncId = this._asyncId;
+    const wrapped = function () {
+      asyncHooks.before(asyncId);
+      try {
+        return listener.apply(this, arguments);
+      } finally {
+        asyncHooks.after(asyncId);
+      }
+    };
+    wrapped.listener = listener;
+    this._asyncListenerMap.set(listener, wrapped);
+    return wrapped;
+  }
+
+  on(event, listener) {
+    return super.on(event, this._wrapAsyncListener(listener));
+  }
+
+  addListener(event, listener) {
+    return this.on(event, listener);
+  }
+
+  once(event, listener) {
+    return super.once(event, this._wrapAsyncListener(listener));
+  }
+
+  off(event, listener) {
+    if (this._asyncListenerMap !== null) {
+      const wrapped = this._asyncListenerMap.get(listener);
+      if (wrapped !== undefined) {
+        return super.off(event, wrapped);
+      }
+    }
+    return super.off(event, listener);
+  }
+
+  removeListener(event, listener) {
+    return this.off(event, listener);
+  }
+
   destroy(error) {
     if (this._closed) {
       return this;
     }
     this._closed = true;
+    if (this._asyncId) {
+      const asyncHooks = globalThis.__jsrt_async_hooks;
+      if (asyncHooks) {
+        asyncHooks.destroy(this._asyncId);
+      }
+      this._asyncId = 0;
+    }
     this._reading = false;
     if (this._timeoutTimer !== null) {
       clearTimeout(this._timeoutTimer);
@@ -360,6 +425,13 @@ class Server extends EventEmitter {
   }
 
   close(callback) {
+    if (this._asyncId) {
+      const asyncHooks = globalThis.__jsrt_async_hooks;
+      if (asyncHooks) {
+        asyncHooks.destroy(this._asyncId);
+      }
+      this._asyncId = 0;
+    }
     this._accepting = false;
     this._listening = false;
     const handle = this._handle;

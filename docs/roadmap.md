@@ -159,3 +159,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 60 | Top-level await semantics for require(): ESM evaluation promises are inspected and pending modules raise ERR_REQUIRE_ASYNC_MODULE (ESM dependency pre-evaluation still proceeds); test covers a TLA module required from CJS. |
 | 61 | async_hooks integration for fs callback APIs: FSREQ resources wrap settle() callbacks with init/before/after/destroy and ALS restoration; tested through fs.stat. |
 | 62 | async_hooks integration for dns callback APIs: DNSREQ resources around lookup/reverse/resolve callbacks with the same lifecycle and ALS restoration; tested through dns.lookup. |
+| 63 | async_hooks integration for net sockets: TCPWRAP/TCPSERVERWRAP resources with listener wrapping (before/after around user callbacks) and destroy on socket/server close; tested through a connect/echo/close flow. |
