@@ -342,6 +342,33 @@
   defineLazyGlobal("performance", "node:perf_hooks", function (exports) {
     return exports.performance;
   });
+  defineLazyGlobal("URL", "node:url", function (exports) {
+    return exports.URL;
+  });
+  defineLazyGlobal("URLSearchParams", "node:url", function (exports) {
+    return exports.URLSearchParams;
+  });
+  const globalModuleNames = [
+    "Event",
+    "EventTarget",
+    "AbortController",
+    "AbortSignal",
+    "Blob",
+    "File",
+    "atob",
+    "btoa",
+    "structuredClone",
+  ];
+  for (let i = 0; i < globalModuleNames.length; i++) {
+    (function (name) {
+      defineLazyGlobal(name, "node:global", function (exports) {
+        return exports[name];
+      });
+    })(globalModuleNames[i]);
+  }
+  defineLazyGlobal("global", "node:global", function () {
+    return globalThis;
+  });
   const timerGlobals = [
     "setTimeout",
     "clearTimeout",

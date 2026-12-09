@@ -502,6 +502,19 @@ function domainToUnicode(domain) {
   }
 }
 
+Object.defineProperty(globalThis, "URL", {
+  value: URL,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});
+Object.defineProperty(globalThis, "URLSearchParams", {
+  value: URLSearchParams,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});
+
 module.exports = {
   URL: URL,
   URLSearchParams: URLSearchParams,

@@ -333,3 +333,14 @@ jsrt_c_options(jsrt_test_stubs)
 
 add_test(NAME modules.stubs COMMAND jsrt_test_stubs)
 set_tests_properties(modules.stubs PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_global global/test_global.c)
+target_include_directories(jsrt_test_global PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_global PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_global)
+
+add_test(NAME modules.global COMMAND jsrt_test_global)
+set_tests_properties(modules.global PROPERTIES TIMEOUT 60)

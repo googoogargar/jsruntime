@@ -84,7 +84,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ⬜ | |
+| `global` | ✅ | global alias, Event/EventTarget, AbortController/AbortSignal (abort/timeout/any/throwIfAborted), Blob/File, atob/btoa, structuredClone (objects/arrays/Map/Set/Date/typed arrays/cycles); URL/URLSearchParams and all of these are lazy globals |
 | `intl` (JNI) | ⬜ | |
 | `temporal` (polyfill) | ⬜ | |
 | Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
@@ -120,3 +120,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 23 | Java platform layer: bundled OkHttp single jar, JNIEnv helpers, JsRuntime.runMain(); `crypto` (JCA hash/HMAC/random/PBKDF2, async pool) and `webcrypto` (digest/getRandomValues/randomUUID); crypto verified under the JVM. |
 | 24 | HTTP client through OkHttp/JNI (Java HttpBridge, cross-thread result delivery on the loop), `https` client wrapper, http keep-alive idle timeout/close lifecycle; JVM end-to-end GET/POST test. |
 | 25 | `worker_threads` pseudo implementation on ShadowRealm (Worker/MessageChannel/ports, message queueing), SharedArrayBuffer/Atomics availability (QuickJS CONFIG_ATOMICS + single-threaded fallbacks), GitHub repository/CI/release workflow with yyyymmdd-iii tags. |
+| 26 | LGPL-3.0 license, GitHub release/CI fixes (runner SDK NDK, javac classpath), degraded stubs (diagnostic_channel/inspector/perf_hooks/v8) and the `global` module (EventTarget, Abort*, Blob/File, atob/btoa, structuredClone, lazy URL globals). |

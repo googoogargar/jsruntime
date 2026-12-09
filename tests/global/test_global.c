@@ -1,0 +1,171 @@
+/*
+ * node:global tests: global alias, atob/btoa, structuredClone, EventTarget,
+ * AbortController/AbortSignal, Blob/File and URL globals.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "context.h"
+#include "internal/module_system.h"
+#include "jsrt/loop.h"
+#include "quickjs.h"
+
+static int failures;
+
+static void check(bool condition, const char *what) {
+  if (condition) {
+    printf("ok - %s\n", what);
+  } else {
+    printf("not ok - %s\n", what);
+    failures++;
+  }
+}
+
+static void write_file(const char *path, const char *content) {
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    fprintf(stderr, "cannot create %s: %s\n", path, strerror(errno));
+    exit(2);
+  }
+  fputs(content, file);
+  fclose(file);
+}
+
+static const char *const main_source =
+    "const results = [];\n"
+    "globalThis.__globalResults = results;\n"
+    "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
+    "check('global alias', global === globalThis);\n"
+    "check('globalThis.global', globalThis.global === globalThis);\n"
+    "check('atob/btoa', btoa('hello') === 'aGVsbG8=' && atob('aGVsbG8=') === 'hello');\n"
+    "const original = { a: [1, 2], b: { c: 3 }, d: new Date(0), e: new Map([['x', 1]]), f: new Uint8Array([1, 2]) };\n"
+    "const clone = structuredClone(original);\n"
+    "clone.b.c = 4;\n"
+    "clone.f[0] = 9;\n"
+    "check('structuredClone values', clone.a.join(',') === '1,2' && clone.b.c === 4 && original.b.c === 3 && clone.d.getTime() === 0 && clone.e.get('x') === 1 && clone.f[0] === 9 && original.f[0] === 1);\n"
+    "const target = new EventTarget();\n"
+    "let received = null;\n"
+    "target.addEventListener('ping', (event) => { received = event; });\n"
+    "const event = new Event('ping');\n"
+    "check('EventTarget dispatch', target.dispatchEvent(event) === true && received === event);\n"
+    "const controller = new AbortController();\n"
+    "let abortEvent = null;\n"
+    "controller.signal.addEventListener('abort', (event) => { abortEvent = event; });\n"
+    "controller.abort('because');\n"
+    "check('AbortController', controller.signal.aborted === true && controller.signal.reason === 'because' && abortEvent !== null);\n"
+    "let thrownReason = null;\n"
+    "try { controller.signal.throwIfAborted(); } catch (reason) { thrownReason = reason; }\n"
+    "check('AbortSignal.throwIfAborted', thrownReason === 'because');\n"
+    "check('AbortSignal.abort', AbortSignal.abort('x').aborted === true);\n"
+    "const blob = new Blob(['he', 'llo'], { type: 'Text/Plain' });\n"
+    "check('Blob metadata', blob.size === 5 && blob.type === 'text/plain');\n"
+    "check('Blob text/arrayBuffer', true);\n"
+    "check('Blob slice', blob.slice(1, 3).size === 2);\n"
+    "const file = new File(['x'], 'a.txt', { lastModified: 5, type: 'text/plain' });\n"
+    "check('File', file.name === 'a.txt' && file.lastModified === 5 && file.size === 1);\n"
+    "check('URL global', typeof URL === 'function' && new URL('https://example.com/x').href === 'https://example.com/x');\n"
+    "check('URLSearchParams global', new URLSearchParams('a=1').get('a') === '1');\n"
+    "const urlModule = require('node:url');\n"
+    "check('URL globals are the module classes', URL === urlModule.URL && URLSearchParams === urlModule.URLSearchParams);\n"
+    "const globalModule = require('node:global');\n"
+    "check('global module identity', globalModule.Blob === Blob && globalModule.structuredClone === structuredClone);\n"
+    "const watchdog = setTimeout(() => { globalThis.__globalTimedOut = true; }, 5000);\n"
+    "(async () => {\n"
+    "  try {\n"
+    "    check('Blob text', (await blob.text()) === 'hello');\n"
+    "    const buffer = await blob.arrayBuffer();\n"
+    "    check('Blob arrayBuffer', buffer.byteLength === 5 && new Uint8Array(buffer)[0] === 104);\n"
+    "    const timeoutSignal = AbortSignal.timeout(5);\n"
+    "    await new Promise((resolve) => timeoutSignal.addEventListener('abort', resolve));\n"
+    "    check('AbortSignal.timeout', timeoutSignal.aborted === true);\n"
+    "    check('no watchdog timeout', globalThis.__globalTimedOut !== true);\n"
+    "  } catch (error) {\n"
+    "    results.push('not ok - global crashed: ' + error.message);\n"
+    "  } finally {\n"
+    "    clearTimeout(watchdog);\n"
+    "    globalThis.__globalDone = true;\n"
+    "  }\n"
+    "})();\n";
+
+int main(void) {
+  char directory[] = "/tmp/jsrt-global-XXXXXX";
+  if (mkdtemp(directory) == NULL) {
+    fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+    return 2;
+  }
+  char main_path[4096];
+  snprintf(main_path, sizeof(main_path), "%s/main.js", directory);
+  write_file(main_path, main_source);
+
+  char original_cwd[4096];
+  if (getcwd(original_cwd, sizeof(original_cwd)) == NULL) {
+    return 2;
+  }
+  if (chdir(directory) != 0) {
+    return 2;
+  }
+
+  jsrt_context_t *context = jsrt_context_new();
+  check(context != NULL, "context created");
+  if (context == NULL) {
+    return 1;
+  }
+  check(!jsrt_module_is_builtin_loaded(context, "node:global"),
+        "global module starts unloaded");
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_main(context, "main.js");
+  check(!JS_IsException(exports), "global test main loaded");
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+  } else {
+    JS_FreeValue(ctx, exports);
+  }
+  check(jsrt_context_run(context) == 0, "global test loop ran");
+  JSValue done = jsrt_context_eval_value(context, "done.js", "__globalDone");
+  check(JS_ToBool(ctx, done) == 1, "async global work completed");
+  JS_FreeValue(ctx, done);
+
+  JSValue results = jsrt_context_eval_value(context, "results.js", "__globalResults");
+  check(JS_IsArray(ctx, results), "global results collected");
+  if (JS_IsArray(ctx, results)) {
+    uint32_t length = 0;
+    JSValue length_value = JS_GetPropertyStr(ctx, results, "length");
+    JS_ToUint32(ctx, &length, length_value);
+    JS_FreeValue(ctx, length_value);
+    for (uint32_t i = 0; i < length; i++) {
+      JSValue item = JS_GetPropertyUint32(ctx, results, i);
+      const char *text = JS_ToCString(ctx, item);
+      if (text != NULL) {
+        printf("%s\n", text);
+        if (strncmp(text, "not ok", 6) == 0) {
+          failures++;
+        }
+        JS_FreeCString(ctx, text);
+      }
+      JS_FreeValue(ctx, item);
+    }
+  }
+  JS_FreeValue(ctx, results);
+  jsrt_context_free(context);
+
+  if (chdir(original_cwd) != 0) {
+    fprintf(stderr, "cannot restore cwd\n");
+  }
+  char command[4200];
+  snprintf(command, sizeof(command), "rm -rf '%s'", directory);
+  if (system(command) != 0) {
+    fprintf(stderr, "warning: could not remove %s\n", directory);
+  }
+
+  if (failures != 0) {
+    fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
+  printf("all global tests passed\n");
+  return 0;
+}

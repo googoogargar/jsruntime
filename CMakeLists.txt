@@ -90,7 +90,8 @@ set(JSRT_BUILTIN_MODULES
     diagnostic_channel|diagnostic_channel
     inspector|inspector
     perf_hooks|perf_hooks
-    v8|v8)
+    v8|v8
+    global|global)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)
