@@ -9,6 +9,7 @@
 #include "napi/module.h"
 
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1146,6 +1147,237 @@ napi_status napi_reference_unref(napi_env env, napi_ref ref, uint32_t *result) {
   if (result != NULL) {
     *result = 0;
   }
+  return napi_ok;
+}
+
+
+/* ------------------------------------------------------------------------- */
+/* napi_define_properties and threadsafe functions                           */
+/* ------------------------------------------------------------------------- */
+
+napi_status napi_define_properties(napi_env env, napi_value object,
+                                   size_t property_count,
+                                   const napi_property_descriptor *properties) {
+  JSContext *ctx = env->ctx;
+  JSValue target = unwrap_value(env, object);
+  for (size_t i = 0; i < property_count; i++) {
+    const napi_property_descriptor *property = &properties[i];
+    const char *name = property->utf8name;
+    if (name == NULL && property->name != NULL) {
+      name = (const char *)(intptr_t)property->name;
+    }
+    if (name == NULL) {
+      continue;
+    }
+    if (property->method != NULL) {
+      JS_SetPropertyStr(ctx, target, name,
+                        make_method_jsvalue(env, property->method, property->data));
+    } else if (property->getter != NULL || property->setter != NULL) {
+      JSValue getter_value = property->getter != NULL
+          ? make_method_jsvalue(env, property->getter, property->data)
+          : JS_UNDEFINED;
+      JSValue setter_value = property->setter != NULL
+          ? make_method_jsvalue(env, property->setter, property->data)
+          : JS_UNDEFINED;
+      JS_DefinePropertyGetSet(ctx, target, JS_NewAtom(ctx, name), getter_value,
+                              setter_value,
+                              JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE);
+    } else if (property->value != NULL) {
+      JS_SetPropertyStr(ctx, target, name,
+                        JS_DupValue(ctx, unwrap_value(env, property->value)));
+    }
+  }
+  return napi_ok;
+}
+
+typedef struct napi_threadsafe_function__ {
+  napi_env env;
+  JSValue js_func;
+  void *context;
+  napi_threadsafe_function_call_js call_js_cb;
+  int thread_count;
+  int pending;
+  bool finalize_scheduled;
+  pthread_mutex_t lock;
+} napi_threadsafe_function__;
+
+typedef struct {
+  napi_threadsafe_function__ *function;
+  void *data;
+} napi_tsfn_call;
+
+typedef struct {
+  napi_threadsafe_function__ *function;
+} napi_tsfn_finalize;
+
+static void tsfn_free(napi_threadsafe_function__ *function) {
+  JSContext *ctx = function->env ? function->env->ctx : NULL;
+  if (ctx != NULL && !JS_IsUndefined(function->js_func)) {
+    JS_FreeValue(ctx, function->js_func);
+  }
+  pthread_mutex_destroy(&function->lock);
+  free(function);
+}
+
+static void tsfn_finalize_task(void *arg) {
+  napi_tsfn_finalize *finalize = arg;
+  tsfn_free(finalize->function);
+  free(finalize);
+}
+
+static void tsfn_maybe_finalize(napi_threadsafe_function__ *function) {
+  pthread_mutex_lock(&function->lock);
+  bool should_finalize =
+      function->thread_count <= 0 && function->pending == 0 &&
+      !function->finalize_scheduled;
+  if (should_finalize) {
+    function->finalize_scheduled = true;
+  }
+  pthread_mutex_unlock(&function->lock);
+  if (!should_finalize) {
+    return;
+  }
+  napi_tsfn_finalize *finalize = calloc(1, sizeof(*finalize));
+  if (finalize == NULL) {
+    return;
+  }
+  finalize->function = function;
+  jsrt_loop_t *loop = jsrt_context_loop(function->env->context);
+  if (loop == NULL ||
+      jsrt_loop_post_threadsafe(loop, tsfn_finalize_task, finalize) != JSRT_OK) {
+    free(finalize);
+  }
+}
+
+static void tsfn_dispatch(void *arg) {
+  napi_tsfn_call *call = arg;
+  napi_threadsafe_function__ *function = call->function;
+  JSContext *ctx = function->env->ctx;
+  if (function->call_js_cb != NULL) {
+    napi_value__ *wrapper = calloc(1, sizeof(*wrapper));
+    if (wrapper != NULL) {
+      wrapper->value = JS_DupValue(ctx, function->js_func);
+      function->call_js_cb(function->env, (napi_value)wrapper,
+                           function->context, call->data);
+      JS_FreeValue(ctx, wrapper->value);
+      free(wrapper);
+    }
+  } else if (!JS_IsUndefined(function->js_func)) {
+    JSValue result = JS_Call(ctx, function->js_func, JS_UNDEFINED, 0, NULL);
+    if (JS_IsException(result)) {
+      JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    JS_FreeValue(ctx, result);
+  }
+  free(call);
+  pthread_mutex_lock(&function->lock);
+  function->pending--;
+  pthread_mutex_unlock(&function->lock);
+  tsfn_maybe_finalize(function);
+}
+
+napi_status napi_create_threadsafe_function(
+    napi_env env, napi_value func, napi_value async_resource,
+    napi_value async_resource_name, size_t max_queue_size,
+    size_t initial_thread_count, void *thread_finalize_data,
+    napi_finalize thread_finalize_cb, void *context,
+    napi_threadsafe_function_call_js call_js_cb,
+    napi_threadsafe_function *result) {
+  (void)async_resource;
+  (void)async_resource_name;
+  (void)max_queue_size;
+  (void)thread_finalize_data;
+  (void)thread_finalize_cb;
+  if (func == NULL && call_js_cb == NULL) {
+    return napi_invalid_arg;
+  }
+  napi_threadsafe_function__ *function = calloc(1, sizeof(*function));
+  if (function == NULL) {
+    return napi_generic_failure;
+  }
+  pthread_mutex_init(&function->lock, NULL);
+  function->env = env;
+  function->js_func = func != NULL
+      ? JS_DupValue(env->ctx, unwrap_value(env, func))
+      : JS_UNDEFINED;
+  function->context = context;
+  function->call_js_cb = call_js_cb;
+  function->thread_count = (int)initial_thread_count;
+  *result = (napi_threadsafe_function)function;
+  return napi_ok;
+}
+
+napi_status napi_get_threadsafe_function_context(napi_threadsafe_function func,
+                                                 void **result) {
+  if (func == NULL) {
+    return napi_invalid_arg;
+  }
+  *result = func->context;
+  return napi_ok;
+}
+
+napi_status napi_call_threadsafe_function(napi_threadsafe_function func,
+                                          void *data,
+                                          napi_threadsafe_function_call_mode mode) {
+  (void)mode;
+  if (func == NULL) {
+    return napi_invalid_arg;
+  }
+  napi_tsfn_call *call = calloc(1, sizeof(*call));
+  if (call == NULL) {
+    return napi_generic_failure;
+  }
+  call->function = func;
+  call->data = data;
+  pthread_mutex_lock(&func->lock);
+  func->pending++;
+  pthread_mutex_unlock(&func->lock);
+  jsrt_loop_t *loop = jsrt_context_loop(func->env->context);
+  if (loop == NULL ||
+      jsrt_loop_post_threadsafe(loop, tsfn_dispatch, call) != JSRT_OK) {
+    pthread_mutex_lock(&func->lock);
+    func->pending--;
+    pthread_mutex_unlock(&func->lock);
+    free(call);
+    return napi_generic_failure;
+  }
+  return napi_ok;
+}
+
+napi_status napi_acquire_threadsafe_function(napi_threadsafe_function func) {
+  if (func == NULL) {
+    return napi_invalid_arg;
+  }
+  pthread_mutex_lock(&func->lock);
+  func->thread_count++;
+  pthread_mutex_unlock(&func->lock);
+  return napi_ok;
+}
+
+napi_status napi_release_threadsafe_function(
+    napi_threadsafe_function func, napi_threadsafe_function_release_mode mode) {
+  (void)mode;
+  if (func == NULL) {
+    return napi_invalid_arg;
+  }
+  pthread_mutex_lock(&func->lock);
+  func->thread_count--;
+  pthread_mutex_unlock(&func->lock);
+  tsfn_maybe_finalize(func);
+  return napi_ok;
+}
+
+napi_status napi_unref_threadsafe_function(node_api_basic_env env,
+                                           napi_threadsafe_function func) {
+  (void)env;
+  (void)func;
+  return napi_ok;
+}
+
+napi_status napi_ref_threadsafe_function(node_api_basic_env env,
+                                         napi_threadsafe_function func) {
+  (void)env;
+  (void)func;
   return napi_ok;
 }
 

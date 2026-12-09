@@ -58,7 +58,22 @@ int main(void) {
            "check('instance prototype', Object.getPrototypeOf(counter) === addon.Counter.prototype);\n"
            "check('instance method type', typeof counter.increment === 'function');\n"
            "check('napi class method', counter.increment() === 1 && counter.increment() === 2);\n"
-           "check('napi class getter', counter.value === 2);\n",
+           "check('napi class getter', counter.value === 2);\n"
+           "check('napi_define_properties', addon.definedValue === 42);\n"
+           "(async () => {\n"
+           "  try {\n"
+           "    const value = await new Promise((resolve, reject) => {\n"
+           "      try { addon.startThread((threadValue) => resolve(threadValue), 1234); }\n"
+           "      catch (error) { reject(error); }\n"
+           "      setTimeout(() => reject(new Error('threadsafe timeout')), 2000);\n"
+           "    });\n"
+           "    check('napi threadsafe function', value === 1234);\n"
+           "  } catch (error) {\n"
+           "    results.push('not ok - threadsafe function: ' + error.message);\n"
+           "  } finally {\n"
+           "    globalThis.__napiAsyncDone = true;\n"
+           "  }\n"
+           "})();\n",
            ADDON_PATH, ADDON_PATH);
 
   char directory[] = "/tmp/jsrt-napi-XXXXXX";
@@ -94,6 +109,10 @@ int main(void) {
     JS_FreeValue(ctx, exports);
   }
   check(jsrt_context_run(context) == 0, "napi test loop ran");
+  JSValue asyncDone =
+      jsrt_context_eval_value(context, "done.js", "__napiAsyncDone");
+  check(JS_ToBool(ctx, asyncDone) == 1, "napi async checks completed");
+  JS_FreeValue(ctx, asyncDone);
 
   JSValue results = jsrt_context_eval_value(context, "results.js", "__napiResults");
   check(JS_IsArray(ctx, results), "napi results collected");

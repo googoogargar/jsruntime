@@ -1,6 +1,8 @@
 /* Minimal N-API test addon (napi_register_module_v1). */
 #include <node_api.h>
 #include <stdio.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -87,6 +89,66 @@ static napi_value CounterValue(napi_env env, napi_callback_info info) {
   return result;
 }
 
+typedef struct {
+  napi_threadsafe_function function;
+  intptr_t value;
+} ThreadArgs;
+
+static void ThreadsafeCallJs(napi_env env, napi_value callback, void *context,
+                             void *data) {
+  (void)context;
+  napi_value argument;
+  napi_create_int64(env, (intptr_t)data, &argument);
+  napi_value undefined;
+  napi_get_undefined(env, &undefined);
+  napi_call_function(env, undefined, callback, 1, &argument, NULL);
+}
+
+static void *ThreadMain(void *arg) {
+  ThreadArgs *arguments = arg;
+  napi_call_threadsafe_function(arguments->function, (void *)arguments->value,
+                                napi_tsfn_nonblocking);
+  napi_release_threadsafe_function(arguments->function, napi_tsfn_release);
+  free(arguments);
+  return NULL;
+}
+
+static napi_value StartThread(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value args[2];
+  napi_get_cb_info(env, info, &argc, args, NULL, NULL);
+  napi_valuetype type;
+  napi_typeof(env, args[0], &type);
+  if (type != napi_function) {
+    napi_throw_type_error(env, NULL, "callback must be a function");
+    return NULL;
+  }
+  int64_t value = 0;
+  napi_get_value_int64(env, args[1], &value);
+  napi_threadsafe_function function;
+  napi_status status = napi_create_threadsafe_function(
+      env, args[0], NULL, NULL, 0, 1, NULL, NULL, NULL, ThreadsafeCallJs,
+      &function);
+  if (status != napi_ok) {
+    napi_throw_error(env, NULL, "unable to create the threadsafe function");
+    return NULL;
+  }
+  ThreadArgs *arguments = calloc(1, sizeof(*arguments));
+  arguments->function = function;
+  arguments->value = (intptr_t)value;
+  pthread_t thread;
+  if (pthread_create(&thread, NULL, ThreadMain, arguments) != 0) {
+    napi_release_threadsafe_function(function, napi_tsfn_release);
+    free(arguments);
+    napi_throw_error(env, NULL, "unable to start the worker thread");
+    return NULL;
+  }
+  pthread_detach(thread);
+  napi_value undefined;
+  napi_get_undefined(env, &undefined);
+  return undefined;
+}
+
 NAPI_MODULE_INIT() {
   napi_value function;
   napi_create_function(env, "add", NAPI_AUTO_LENGTH, Add, NULL, &function);
@@ -109,5 +171,14 @@ NAPI_MODULE_INIT() {
     return NULL;
   }
   napi_set_named_property(env, exports, "Counter", counter_class);
+  napi_value defined_value;
+  napi_create_int32(env, 42, &defined_value);
+  napi_property_descriptor defined_properties[] = {
+      { .utf8name = "definedValue", .value = defined_value, .attributes = napi_default },
+  };
+  napi_define_properties(env, exports, 1, defined_properties);
+  napi_create_function(env, "startThread", NAPI_AUTO_LENGTH, StartThread, NULL,
+                       &function);
+  napi_set_named_property(env, exports, "startThread", function);
   return exports;
 }
