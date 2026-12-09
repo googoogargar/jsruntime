@@ -263,6 +263,147 @@ static JSValue native_memory_size(JSContext *ctx, JSValueConst this_val, int arg
 }
 
 /* ------------------------------------------------------------------------- */
+/* Host function imports                                                     */
+/* ------------------------------------------------------------------------- */
+
+typedef struct wasm_import_binding {
+  jsrt_context_t *context;
+  JSValue callback;
+  char *signature;
+  struct wasm_import_binding *next;
+} wasm_import_binding;
+
+static wasm_import_binding *import_bindings;
+
+static const void *wasm_import_call(IM3Runtime runtime, IM3ImportContext ctx,
+                                    uint64_t *sp, void *mem) {
+  (void)runtime;
+  (void)mem;
+  wasm_import_binding *binding = (wasm_import_binding *)ctx->userdata;
+  if (binding == NULL) {
+    return "host import is gone";
+  }
+  JSContext *js = jsrt_context_js(binding->context);
+  uint64_t *return_slot = sp;
+  uint64_t *arguments = sp + 1;
+  const char *signature = binding->signature;
+  char return_type = signature[0];
+  const char *cursor = strchr(signature, '(');
+  if (cursor == NULL) {
+    cursor = "";
+  } else {
+    cursor++;
+  }
+  JSValue argv[16];
+  int argc = 0;
+  while (*cursor != '\0' && *cursor != ')' && argc < 16) {
+    switch (*cursor) {
+      case 'i':
+        argv[argc] = JS_NewInt32(js, *(int32_t *)&arguments[argc]);
+        break;
+      case 'I':
+        argv[argc] = JS_NewBigInt64(js, *(int64_t *)&arguments[argc]);
+        break;
+      case 'f':
+        argv[argc] = JS_NewFloat64(js, *(float *)&arguments[argc]);
+        break;
+      case 'F':
+        argv[argc] = JS_NewFloat64(js, *(double *)&arguments[argc]);
+        break;
+      default:
+        argv[argc] = JS_UNDEFINED;
+        break;
+    }
+    argc++;
+    cursor++;
+  }
+  JSValue result = JS_Call(js, binding->callback, JS_UNDEFINED, argc, argv);
+  for (int i = 0; i < argc; i++) {
+    JS_FreeValue(js, argv[i]);
+  }
+  if (JS_IsException(result)) {
+    JS_FreeValue(js, JS_GetException(js));
+    return "host function threw";
+  }
+  if (return_type != 'v') {
+    switch (return_type) {
+      case 'i': {
+        int32_t value = 0;
+        JS_ToInt32(js, &value, result);
+        *(int32_t *)return_slot = value;
+        break;
+      }
+      case 'I': {
+        int64_t value = 0;
+        JS_ToBigInt64(js, &value, result);
+        *(int64_t *)return_slot = value;
+        break;
+      }
+      case 'f': {
+        double value = 0;
+        JS_ToFloat64(js, &value, result);
+        *(float *)return_slot = (float)value;
+        break;
+      }
+      case 'F': {
+        double value = 0;
+        JS_ToFloat64(js, &value, result);
+        *(double *)return_slot = value;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  JS_FreeValue(js, result);
+  return NULL;
+}
+
+static JSValue native_link_import(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 5) {
+    return JS_ThrowTypeError(
+        ctx, "linkImport requires (instance, module, name, signature, callback)");
+  }
+  wasm_instance_t *instance = instance_from(ctx, argv[0]);
+  if (instance == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  const char *module_name = JS_ToCString(ctx, argv[1]);
+  const char *field_name = JS_ToCString(ctx, argv[2]);
+  const char *signature = JS_ToCString(ctx, argv[3]);
+  if (module_name == NULL || field_name == NULL || signature == NULL ||
+      !JS_IsFunction(ctx, argv[4])) {
+    if (module_name != NULL) JS_FreeCString(ctx, module_name);
+    if (field_name != NULL) JS_FreeCString(ctx, field_name);
+    if (signature != NULL) JS_FreeCString(ctx, signature);
+    return JS_ThrowTypeError(ctx, "invalid import binding");
+  }
+  wasm_import_binding *binding = calloc(1, sizeof(*binding));
+  if (binding == NULL) {
+    JS_FreeCString(ctx, module_name);
+    JS_FreeCString(ctx, field_name);
+    JS_FreeCString(ctx, signature);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  binding->context = jsrt_context_owner(ctx);
+  binding->callback = JS_DupValue(ctx, argv[4]);
+  binding->signature = strdup(signature);
+  binding->next = import_bindings;
+  import_bindings = binding;
+  M3Result result = m3_LinkRawFunctionEx(instance->module, module_name, field_name,
+                                         signature, wasm_import_call, binding);
+  JS_FreeCString(ctx, module_name);
+  JS_FreeCString(ctx, field_name);
+  JS_FreeCString(ctx, signature);
+  if (result != m3Err_none) {
+    return wasm_error(ctx, "LinkError", result);
+  }
+  return JS_UNDEFINED;
+}
+
+/* ------------------------------------------------------------------------- */
 /* Function calls                                                            */
 /* ------------------------------------------------------------------------- */
 
@@ -405,6 +546,18 @@ static JSValue native_make_function(JSContext *ctx, JSValueConst this_val,
 
 static void wasm_cleanup(void *arg) {
   jsrt_context_t *context = arg;
+  wasm_import_binding **link = &import_bindings;
+  while (*link != NULL) {
+    wasm_import_binding *binding = *link;
+    if (binding->context == context) {
+      *link = binding->next;
+      JS_FreeValue(jsrt_context_js(context), binding->callback);
+      free(binding->signature);
+      free(binding);
+      continue;
+    }
+    link = &binding->next;
+  }
   for (size_t i = instance_count; i > 0; i--) {
     wasm_instance_t *instance = instances[i - 1];
     if (instance->context != context) {
@@ -437,6 +590,7 @@ int jsrt_wasm_install(jsrt_context_t *context) {
   DEFINE("makeFunction", native_make_function, 2);
   DEFINE("memoryBuffer", native_memory_buffer, 1);
   DEFINE("memorySize", native_memory_size, 1);
+  DEFINE("linkImport", native_link_import, 5);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_wasm", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

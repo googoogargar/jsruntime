@@ -80,20 +80,105 @@ class Module {
   }
 }
 
+function readU32(bytes, state) {
+  let result = 0;
+  let shift = 0;
+  let byte;
+  do {
+    byte = bytes[state.pos++];
+    result |= (byte & 0x7f) << shift;
+    shift += 7;
+  } while ((byte & 0x80) !== 0 && shift < 35);
+  return result >>> 0;
+}
+
+function readName(bytes, state) {
+  const length = readU32(bytes, state);
+  const start = state.pos;
+  state.pos += length;
+  return Buffer.from(bytes.buffer, bytes.byteOffset + start, length).toString("utf8");
+}
+
+function skipLimits(bytes, state) {
+  const flags = readU32(bytes, state);
+  readU32(bytes, state);
+  if ((flags & 1) !== 0) {
+    readU32(bytes, state);
+  }
+}
+
+function valueTypeChar(type) {
+  if (type === 0x7f) return "i";
+  if (type === 0x7e) return "I";
+  if (type === 0x7d) return "f";
+  if (type === 0x7c) return "F";
+  return "i";
+}
+
+function parseWasmImports(bytes) {
+  const state = { pos: 8 };
+  const types = [];
+  const imports = [];
+  while (state.pos < bytes.length) {
+    const sectionId = bytes[state.pos++];
+    const sectionSize = readU32(bytes, state);
+    const sectionEnd = state.pos + sectionSize;
+    if (sectionId === 1) {
+      const count = readU32(bytes, state);
+      for (let i = 0; i < count; i++) {
+        state.pos++; // 0x60 function form
+        const paramCount = readU32(bytes, state);
+        const params = [];
+        for (let p = 0; p < paramCount; p++) {
+          params.push(bytes[state.pos++]);
+        }
+        const resultCount = readU32(bytes, state);
+        const results = [];
+        for (let r = 0; r < resultCount; r++) {
+          results.push(bytes[state.pos++]);
+        }
+        types.push({ params: params, results: results });
+      }
+    } else if (sectionId === 2) {
+      const count = readU32(bytes, state);
+      for (let i = 0; i < count; i++) {
+        const moduleName = readName(bytes, state);
+        const fieldName = readName(bytes, state);
+        const kind = bytes[state.pos++];
+        if (kind === 0) {
+          const typeIndex = readU32(bytes, state);
+          imports.push({
+            module: moduleName,
+            field: fieldName,
+            kind: "function",
+            type: types[typeIndex],
+          });
+        } else if (kind === 1) {
+          state.pos++; // element type
+          skipLimits(bytes, state);
+        } else if (kind === 2) {
+          skipLimits(bytes, state);
+        } else if (kind === 3) {
+          state.pos += 2; // value type + mutability
+        } else if (kind === 4) {
+          state.pos++; // tag attribute
+          readU32(bytes, state); // type index
+        }
+      }
+    }
+    state.pos = sectionEnd;
+  }
+  return imports;
+}
+
 class Instance {
   constructor(module, imports) {
     if (!(module instanceof Module)) {
       throw new TypeError('The "module" argument must be a WebAssembly.Module');
     }
-    if (imports !== undefined && imports !== null) {
-      const keys = Object.keys(imports);
-      if (keys.length > 0) {
-        throw new LinkError(
-          "WebAssembly imports are not supported by this runtime yet"
-        );
-      }
-    }
+    this._imports = imports !== undefined && imports !== null ? imports : {};
     this._id = native.instantiate(module._bytes);
+    this._linkImports(module._bytes);
     this._module = module;
     const self = this;
     this.exports = new Proxy(
@@ -113,6 +198,34 @@ class Instance {
         },
       }
     );
+  }
+
+  _linkImports(bytes) {
+    const imports = parseWasmImports(bytes);
+    for (let i = 0; i < imports.length; i++) {
+      const entry = imports[i];
+      if (entry.kind !== "function") {
+        throw new LinkError(
+          "Unsupported import kind for " + entry.module + "." + entry.field
+        );
+      }
+      const namespace = this._imports[entry.module];
+      const callback = namespace !== undefined && namespace !== null
+        ? namespace[entry.field]
+        : undefined;
+      if (typeof callback !== "function") {
+        throw new LinkError(
+          "Missing import " + entry.module + "." + entry.field
+        );
+      }
+      const results = entry.type.results;
+      const signature =
+        (results.length > 0 ? valueTypeChar(results[0]) : "v") +
+        "(" +
+        entry.type.params.map(valueTypeChar).join("") +
+        ")";
+      native.linkImport(this._id, entry.module, entry.field, signature, callback);
+    }
   }
 
   _export(name) {
