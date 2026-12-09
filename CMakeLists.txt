@@ -85,7 +85,8 @@ set(JSRT_BUILTIN_MODULES
     http|http
     crypto|crypto
     webcrypto|webcrypto
-    https|https)
+    https|https
+    worker_threads|worker_threads)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)
