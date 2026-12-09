@@ -381,6 +381,9 @@
   defineLazyGlobal("Temporal", "node:temporal", function (exports) {
     return exports.Temporal;
   });
+  defineLazyGlobal("WebAssembly", "node:wasm", function (exports) {
+    return exports.WebAssembly;
+  });
   const timerGlobals = [
     "setTimeout",
     "clearTimeout",

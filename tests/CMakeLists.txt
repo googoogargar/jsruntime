@@ -388,3 +388,14 @@ jsrt_c_options(jsrt_test_zlib)
 
 add_test(NAME modules.zlib COMMAND jsrt_test_zlib)
 set_tests_properties(modules.zlib PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_wasm wasm/test_wasm.c)
+target_include_directories(jsrt_test_wasm PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_wasm PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_wasm)
+
+add_test(NAME modules.wasm COMMAND jsrt_test_wasm)
+set_tests_properties(modules.wasm PROPERTIES TIMEOUT 60)
