@@ -242,6 +242,7 @@ static JSValue build_request(JSContext *ctx, parser_t *parser, size_t consumed) 
   snprintf(version, sizeof(version), "%d.%d", parser->http_major, parser->http_minor);
   JS_SetPropertyStr(ctx, result, "httpVersion", JS_NewString(ctx, version));
   JS_SetPropertyStr(ctx, result, "keepAlive", JS_NewBool(ctx, parser->keep_alive));
+  JS_SetPropertyStr(ctx, result, "upgrade", JS_NewBool(ctx, parser->parser.upgrade != 0));
   JSValue headers = JS_NewArray(ctx);
   for (size_t i = 0; i < parser->header_count; i++) {
     JSValue pair = JS_NewArray(ctx);

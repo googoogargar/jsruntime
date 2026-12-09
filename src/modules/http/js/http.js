@@ -401,6 +401,12 @@ class Server extends EventEmitter {
 
   _handleRequest(state, parsed) {
     const request = new IncomingMessage(state.socket, parsed);
+    if (parsed.upgrade === true) {
+      state.processing = true;
+      state.closed = true;
+      this.emit("upgrade", request, state.socket, Buffer.from(state.buffer));
+      return;
+    }
     const response = new ServerResponse(request, state.socket);
     request.res = response;
     this.emit("request", request, response);
