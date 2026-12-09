@@ -94,6 +94,18 @@ static const char *const main_source =
     "  order.push('timer');\n"
     "  check('nextTick args and ordering', order.join(',') === 'tick:12,timer');\n"
     "}, 1);\n"
+    "const stdinChunks = [];\n"
+    "const stdinEnd = new Promise((resolve) => process.stdin.on('end', resolve));\n"
+    "process.stdin.on('data', (chunk) => stdinChunks.push(chunk));\n"
+    "let signalSeen = false;\n"
+    "process.on('SIGUSR1', () => { signalSeen = true; });\n"
+    "process.kill(process.pid, 'SIGUSR1');\n"
+    "setTimeout(async () => {\n"
+    "  await stdinEnd;\n"
+    "  check('process.stdin epoll', Buffer.concat(stdinChunks).toString() === 'hello stdin\\n');\n"
+    "  check('process signal self-pipe', signalSeen === true);\n"
+    "  globalThis.__processAsyncDone = true;\n"
+    "}, 10);\n"
     "let exitCode = null;\n"
     "process.on('exit', (code) => { exitCode = code; });\n"
     "globalThis.__processExitListener = () => exitCode;\n";
@@ -117,6 +129,16 @@ int main(void) {
     return 2;
   }
 
+  int input_pipe[2];
+  if (pipe(input_pipe) == 0) {
+    const char *input = "hello stdin\n";
+    ssize_t ignored = write(input_pipe[1], input, strlen(input));
+    (void)ignored;
+    close(input_pipe[1]);
+    dup2(input_pipe[0], 0);
+    close(input_pipe[0]);
+  }
+
   jsrt_context_t *context = jsrt_context_new();
   check(context != NULL, "context created");
   if (context == NULL) {
@@ -132,6 +154,11 @@ int main(void) {
     JS_FreeValue(jsrt_context_js(context), exports);
   }
   check(jsrt_context_run(context) == 0, "process test loop ran");
+  JSValue asyncDone =
+      jsrt_context_eval_value(context, "done.js", "__processAsyncDone");
+  check(JS_ToBool(jsrt_context_js(context), asyncDone) == 1,
+        "stdin/signal async checks completed");
+  JS_FreeValue(jsrt_context_js(context), asyncDone);
   print_results(context, "__processResults");
 
   /* process.exit(): emits 'exit', stores the code and stops the loop. */

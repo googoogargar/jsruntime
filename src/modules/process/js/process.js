@@ -10,7 +10,59 @@ const EventEmitter = require("node:events");
 const native = globalThis.__jsrt_process;
 const version = "v" + native.versionString;
 
-class Process extends EventEmitter {}
+const SIGNAL_NUMBERS = {
+  SIGHUP: 1,
+  SIGINT: 2,
+  SIGQUIT: 3,
+  SIGTERM: 15,
+  SIGUSR1: 10,
+  SIGUSR2: 12,
+};
+const SIGNAL_NAMES = {};
+for (const name of Object.keys(SIGNAL_NUMBERS)) {
+  SIGNAL_NAMES[SIGNAL_NUMBERS[name]] = name;
+}
+
+let signalsStarted = false;
+
+function isSignalName(name) {
+  return typeof name === "string" && name.slice(0, 3) === "SIG";
+}
+
+function defaultSignal(name) {
+  const codes = { SIGHUP: 129, SIGINT: 130, SIGQUIT: 131, SIGTERM: 143 };
+  if (codes[name] !== undefined) {
+    process.exit(codes[name]);
+  }
+}
+
+function ensureSignals() {
+  if (signalsStarted) {
+    return;
+  }
+  signalsStarted = true;
+  native.signalsStart(function (signum) {
+    const name = SIGNAL_NAMES[signum] || "SIG" + signum;
+    if (process.listenerCount(name) > 0) {
+      process.emit(name, signum);
+    } else {
+      defaultSignal(name);
+    }
+  });
+}
+
+class Process extends EventEmitter {
+  on(name, listener) {
+    if (isSignalName(name)) {
+      ensureSignals();
+    }
+    return super.on(name, listener);
+  }
+
+  addListener(name, listener) {
+    return this.on(name, listener);
+  }
+}
 
 const process = new Process();
 
@@ -116,27 +168,41 @@ process.stderr = {
 
 /* stdin is wired to epoll by the stream/fs milestones; keep a compatible
  * placeholder so programs that reference it do not crash. */
-process.stdin = {
-  fd: 0,
-  isTTY: false,
-  readable: false,
-  on: function on() {
-    return this;
+let stdinStream = null;
+Object.defineProperty(process, "stdin", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    if (stdinStream !== null) {
+      return stdinStream;
+    }
+    const { Readable } = require("node:stream");
+    let started = false;
+    stdinStream = new Readable({
+      read: function () {
+        if (started) {
+          return;
+        }
+        started = true;
+        native.stdinStart(function (chunk) {
+          if (chunk === null) {
+            native.stdinStop();
+            stdinStream.push(null);
+            return;
+          }
+          stdinStream.push(Buffer.from(chunk));
+        });
+      },
+      destroy: function (error, callback) {
+        native.stdinStop();
+        callback(error);
+      },
+    });
+    stdinStream.fd = 0;
+    stdinStream.isTTY = native.isTTY();
+    return stdinStream;
   },
-  once: function once() {
-    return this;
-  },
-  pause: function pause() {
-    return this;
-  },
-  resume: function resume() {
-    return this;
-  },
-  setEncoding: function setEncoding() {
-    return this;
-  },
-  destroy: function destroy() {},
-};
+});
 
 process.exit = function exit(code) {
   let exitCode =
@@ -149,6 +215,20 @@ process.exit = function exit(code) {
 
 process.abort = function abort() {
   native.exit(134);
+};
+
+process.kill = function kill(pid, signal) {
+  let number = 0;
+  if (signal !== undefined) {
+    if (typeof signal === "number") {
+      number = signal;
+    } else if (SIGNAL_NUMBERS[signal] !== undefined) {
+      number = SIGNAL_NUMBERS[signal];
+    } else {
+      throw new TypeError("Unknown signal: " + signal);
+    }
+  }
+  native.kill(Number(pid) || 0, number);
 };
 
 process.umask = function umask() {

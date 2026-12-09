@@ -10,6 +10,8 @@
 #include "process/module.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -302,6 +304,218 @@ static void process_cleanup(void *arg) {
   }
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* stdin (epoll) and signals (self-pipe)                                     */
+/* ------------------------------------------------------------------------- */
+
+static JSValue stdin_callback;
+static jsrt_context_t *stdin_context;
+static bool stdin_watching;
+
+static void stdin_event(jsrt_loop_t *loop, int fd, unsigned events, void *arg) {
+  (void)loop;
+  (void)events;
+  (void)arg;
+  unsigned char buffer[65536];
+  for (;;) {
+    if (!stdin_watching) {
+      return;
+    }
+    ssize_t bytes = read(fd, buffer, sizeof(buffer));
+    if (bytes < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      return;
+    }
+    JSContext *ctx = jsrt_context_js(stdin_context);
+    JSValue argument;
+    if (bytes == 0) {
+      argument = JS_NULL;
+    } else {
+      argument = JS_NewArrayBufferCopy(ctx, buffer, (size_t)bytes);
+    }
+    JSValue callback = JS_DupValue(ctx, stdin_callback);
+    JSValue result = JS_Call(ctx, callback, JS_UNDEFINED, 1, &argument);
+    JS_FreeValue(ctx, callback);
+    JS_FreeValue(ctx, argument);
+    if (JS_IsException(result)) {
+      JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    JS_FreeValue(ctx, result);
+    if (bytes == 0 || (size_t)bytes < sizeof(buffer)) {
+      return;
+    }
+  }
+}
+
+static JSValue native_stdin_start(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1 || !JS_IsFunction(ctx, argv[0])) {
+    return JS_ThrowTypeError(ctx, "stdinStart requires a callback");
+  }
+  jsrt_context_t *context = jsrt_context_owner(ctx);
+  if (stdin_watching) {
+    return JS_UNDEFINED;
+  }
+  int flags = fcntl(0, F_GETFL, 0);
+  if (flags >= 0) {
+    fcntl(0, F_SETFL, flags | O_NONBLOCK);
+  }
+  stdin_context = context;
+  stdin_callback = JS_DupValue(ctx, argv[0]);
+  if (jsrt_loop_add_fd(jsrt_context_loop(context), 0, JSRT_IO_READ, stdin_event,
+                       NULL) != JSRT_OK) {
+    JS_FreeValue(ctx, stdin_callback);
+    stdin_callback = JS_UNDEFINED;
+    return JS_ThrowInternalError(ctx, "unable to watch stdin with epoll");
+  }
+  stdin_watching = true;
+  return JS_UNDEFINED;
+}
+
+static JSValue native_stdin_stop(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  if (stdin_watching) {
+    jsrt_loop_remove_fd(jsrt_context_loop(stdin_context), 0);
+    stdin_watching = false;
+    JS_FreeValue(ctx, stdin_callback);
+    stdin_callback = JS_UNDEFINED;
+  }
+  return JS_UNDEFINED;
+}
+
+static JSValue native_is_tty(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  return JS_NewBool(ctx, isatty(0) == 1);
+}
+
+static int signal_pipe[2] = {-1, -1};
+static JSValue signal_callback;
+static jsrt_context_t *signal_context;
+static bool signals_watching;
+
+static void signal_handler(int signum) {
+  unsigned char byte = (unsigned char)signum;
+  ssize_t ignored = write(signal_pipe[1], &byte, 1);
+  (void)ignored;
+}
+
+static void signal_event(jsrt_loop_t *loop, int fd, unsigned events, void *arg) {
+  (void)loop;
+  (void)events;
+  (void)arg;
+  unsigned char buffer[128];
+  for (;;) {
+    ssize_t bytes = read(fd, buffer, sizeof(buffer));
+    if (bytes <= 0) {
+      return;
+    }
+    JSContext *ctx = jsrt_context_js(signal_context);
+    for (ssize_t i = 0; i < bytes; i++) {
+      if (!signals_watching) {
+        return;
+      }
+      JSValue callback = JS_DupValue(ctx, signal_callback);
+      JSValue argument = JS_NewInt32(ctx, buffer[i]);
+      JSValue result = JS_Call(ctx, callback, JS_UNDEFINED, 1, &argument);
+      JS_FreeValue(ctx, callback);
+      JS_FreeValue(ctx, argument);
+      if (JS_IsException(result)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+      }
+      JS_FreeValue(ctx, result);
+    }
+  }
+}
+
+static JSValue native_signals_start(JSContext *ctx, JSValueConst this_val,
+                                    int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1 || !JS_IsFunction(ctx, argv[0])) {
+    return JS_ThrowTypeError(ctx, "signalsStart requires a callback");
+  }
+  if (signals_watching) {
+    return JS_UNDEFINED;
+  }
+  if (pipe(signal_pipe) != 0) {
+    return JS_ThrowInternalError(ctx, "unable to create the signal pipe");
+  }
+  for (int i = 0; i < 2; i++) {
+    int flags = fcntl(signal_pipe[i], F_GETFL, 0);
+    if (flags >= 0) {
+      fcntl(signal_pipe[i], F_SETFL, flags | O_NONBLOCK);
+    }
+    fcntl(signal_pipe[i], F_SETFD, FD_CLOEXEC);
+  }
+  struct sigaction action;
+  memset(&action, 0, sizeof(action));
+  action.sa_handler = signal_handler;
+  sigemptyset(&action.sa_mask);
+  action.sa_flags = SA_RESTART;
+  const int signals[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2};
+  for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+    sigaction(signals[i], &action, NULL);
+  }
+  signal_context = jsrt_context_owner(ctx);
+  signal_callback = JS_DupValue(ctx, argv[0]);
+  if (jsrt_loop_add_fd_ex(jsrt_context_loop(signal_context), signal_pipe[0],
+                          JSRT_IO_READ, 0, signal_event, NULL) != JSRT_OK) {
+    JS_FreeValue(ctx, signal_callback);
+    signal_callback = JS_UNDEFINED;
+    return JS_ThrowInternalError(ctx, "unable to watch signals with epoll");
+  }
+  signals_watching = true;
+  return JS_UNDEFINED;
+}
+
+static JSValue native_kill(JSContext *ctx, JSValueConst this_val, int argc,
+                           JSValueConst *argv) {
+  (void)this_val;
+  int32_t pid = 0;
+  int32_t signal_number = SIGTERM;
+  if (argc >= 1) {
+    JS_ToInt32(ctx, &pid, argv[0]);
+  }
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &signal_number, argv[1]);
+  }
+  if (kill((pid_t)pid, signal_number) != 0) {
+    return JS_ThrowInternalError(ctx, "unable to send the signal");
+  }
+  return JS_UNDEFINED;
+}
+
+static void process_io_cleanup(void *arg) {
+  jsrt_context_t *context = arg;
+  if (stdin_watching && stdin_context == context) {
+    jsrt_loop_remove_fd(jsrt_context_loop(context), 0);
+    stdin_watching = false;
+    JS_FreeValue(jsrt_context_js(context), stdin_callback);
+    stdin_callback = JS_UNDEFINED;
+  }
+  if (signals_watching && signal_context == context) {
+    jsrt_loop_remove_fd(jsrt_context_loop(context), signal_pipe[0]);
+    for (size_t i = 0; i < 2; i++) {
+      if (signal_pipe[i] >= 0) {
+        close(signal_pipe[i]);
+        signal_pipe[i] = -1;
+      }
+    }
+    signals_watching = false;
+    JS_FreeValue(jsrt_context_js(context), signal_callback);
+    signal_callback = JS_UNDEFINED;
+  }
+}
+
 int jsrt_process_install(jsrt_context_t *context) {
   JSContext *ctx = jsrt_context_js(context);
   JSValue global = JS_GetGlobalObject(ctx);
@@ -333,12 +547,23 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_next_tick, "nextTick", 2));
   define_hidden_property(ctx, native, "exit",
                          JS_NewCFunction(ctx, native_exit, "exit", 1));
+  define_hidden_property(ctx, native, "stdinStart",
+                         JS_NewCFunction(ctx, native_stdin_start, "stdinStart", 1));
+  define_hidden_property(ctx, native, "stdinStop",
+                         JS_NewCFunction(ctx, native_stdin_stop, "stdinStop", 0));
+  define_hidden_property(ctx, native, "isTTY",
+                         JS_NewCFunction(ctx, native_is_tty, "isTTY", 0));
+  define_hidden_property(ctx, native, "signalsStart",
+                         JS_NewCFunction(ctx, native_signals_start, "signalsStart", 1));
+  define_hidden_property(ctx, native, "kill",
+                         JS_NewCFunction(ctx, native_kill, "kill", 2));
+  jsrt_context_add_cleanup(context, process_io_cleanup, context);
   define_hidden_property(ctx, native, "versionString",
                          JS_NewString(ctx, JSRT_RUNTIME_VERSION));
   define_hidden_property(ctx, global, "__jsrt_process", native);
   JS_FreeValue(ctx, global);
 
-  jsrt_context_add_cleanup(context, process_cleanup, context);
+  jsrt_context_add_cleanup(context, process_io_cleanup, context);
   return jsrt_builtin_module_register(context, "node:process",
                                       jsrt_process_qbc,
                                       jsrt_process_qbc_size);
