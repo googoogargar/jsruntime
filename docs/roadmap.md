@@ -69,7 +69,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | ⬜ | |
-| `fs` + 8-thread I/O pool | ⬜ | |
+| `fs` + 8-thread I/O pool | 🚧 | dedicated 8-worker pool (self-pipe, loop refs) with sync/callback/promises APIs: readFile/writeFile/appendFile/stat/lstat/mkdir(recursive)/readdir(withFileTypes)/unlink/rename/access/realpath/existsSync, encodings, Stats/Dirent, ENOENT-style error mapping; fd APIs, streams, copyFile/chmod/truncate/watch pending |
 | `net`, `dgram` | ⬜ | |
 | `http`, `https`, `http2` | ⬜ | |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
@@ -106,3 +106,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 14 | `stream/promises`, `stream/consumers`, `stream/iter`; slash-capable builtin registry; read() chunk granularity aligned with Node. |
 | 15 | Web Streams API (readable/writable/transform/text streams, queuing strategies, lazy globals) with its own test suite. |
 | 16 | `vm` module: realm contexts, current-context/realm evaluation, sandbox copy-in/out, Script, compileFunction, timeout enforcement; 42-assertion test suite. |
+| 17 | `fs` with its dedicated 8-thread I/O pool and core sync/callback/promises APIs; encodings, Stats/Dirent, error mapping, concurrent async I/O test suite. |

@@ -1,0 +1,427 @@
+// node:fs — POSIX file system API.
+//
+// Asynchronous operations run on the fs subproject's dedicated 8-thread I/O
+// pool (never the general pool). This layer provides Node.js shapes: callback
+// APIs, the promises namespace, encoding handling, Stats/Dirent and error
+// mapping (errors come from the native layer with code/errno/syscall/path).
+"use strict";
+
+const { Buffer } = require("node:buffer");
+const native = globalThis.__jsrt_fs;
+
+const F_OK = 0;
+const R_OK = 4;
+const W_OK = 2;
+const X_OK = 1;
+
+const constants = {
+  F_OK: F_OK,
+  R_OK: R_OK,
+  W_OK: W_OK,
+  X_OK: X_OK,
+  COPYFILE_EXCL: 1,
+  O_RDONLY: 0,
+  O_WRONLY: 1,
+  O_RDWR: 2,
+  O_CREAT: 64,
+  O_EXCL: 128,
+  O_TRUNC: 512,
+  O_APPEND: 1024,
+};
+
+function invalidArg(name, expected, actual) {
+  const error = new TypeError(
+    'The "' + name + '" argument must be of type ' + expected + ". Received " +
+      (actual === null ? "null" : "type " + typeof actual)
+  );
+  error.code = "ERR_INVALID_ARG_TYPE";
+  return error;
+}
+
+function toPath(path) {
+  if (typeof path === "string") {
+    return path;
+  }
+  if (Buffer.isBuffer(path)) {
+    return path.toString("utf8");
+  }
+  if (path instanceof Uint8Array) {
+    return Buffer.from(path).toString("utf8");
+  }
+  if (path !== null && typeof path === "object" && typeof path.href === "string") {
+    const { fileURLToPath } = require("node:url");
+    return fileURLToPath(path);
+  }
+  throw invalidArg("path", "string, Buffer, or URL", path);
+}
+
+function toBuffer(data, encoding) {
+  if (typeof data === "string") {
+    return Buffer.from(data, encoding || "utf8");
+  }
+  if (Buffer.isBuffer(data)) {
+    return data;
+  }
+  if (data instanceof Uint8Array) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  throw invalidArg("data", "string or Buffer", data);
+}
+
+function normalizeOptions(options) {
+  if (options === undefined || options === null) {
+    return {};
+  }
+  if (typeof options === "string") {
+    return { encoding: options };
+  }
+  if (typeof options === "object") {
+    return options;
+  }
+  throw invalidArg("options", "string or object", options);
+}
+
+function decodeBuffer(buffer, options) {
+  const encoding = options.encoding;
+  if (encoding === undefined || encoding === "buffer" || encoding === null) {
+    return buffer;
+  }
+  return buffer.toString(encoding);
+}
+
+class Stats {
+  constructor(raw) {
+    Object.assign(this, raw);
+  }
+  isFile() {
+    return (this.mode & 0o170000) === 0o100000;
+  }
+  isDirectory() {
+    return (this.mode & 0o170000) === 0o040000;
+  }
+  isSymbolicLink() {
+    return (this.mode & 0o170000) === 0o120000;
+  }
+  isFIFO() {
+    return (this.mode & 0o170000) === 0o010000;
+  }
+  isSocket() {
+    return (this.mode & 0o170000) === 0o140000;
+  }
+  isCharacterDevice() {
+    return (this.mode & 0o170000) === 0o020000;
+  }
+  isBlockDevice() {
+    return (this.mode & 0o170000) === 0o060000;
+  }
+}
+
+class Dirent {
+  constructor(raw) {
+    this.name = raw.name;
+    this.type = raw.type;
+    this.parentPath = "";
+    this.path = "";
+  }
+  isFile() {
+    return this.type === 0;
+  }
+  isDirectory() {
+    return this.type === 1;
+  }
+  isSymbolicLink() {
+    return this.type === 2;
+  }
+  isFIFO() {
+    return this.type === 3;
+  }
+}
+
+function wrapStats(raw) {
+  return raw instanceof Stats ? raw : new Stats(raw);
+}
+
+function readdirResult(entries, options) {
+  const withFileTypes = options.withFileTypes === true;
+  const encoding = options.encoding;
+  if (withFileTypes) {
+    return entries.map((entry) => new Dirent(entry));
+  }
+  if (encoding === "buffer") {
+    return entries.map((entry) => Buffer.from(entry.name));
+  }
+  if (encoding !== undefined && encoding !== null && encoding !== "utf8" && encoding !== "utf-8") {
+    return entries.map((entry) => Buffer.from(entry.name).toString(encoding));
+  }
+  return entries.map((entry) => entry.name);
+}
+
+function requireCallback(callback) {
+  if (typeof callback !== "function") {
+    throw invalidArg("cb", "function", callback);
+  }
+}
+
+function settle(promise, transform, callback) {
+  promise.then(
+    (value) => {
+      let result;
+      try {
+        result = transform(value);
+      } catch (error) {
+        callback(error);
+        return;
+      }
+      callback(null, result);
+    },
+    (error) => callback(error)
+  );
+}
+
+/* ------------------------------------------------------------------------- */
+/* readFile / writeFile / appendFile                                          */
+/* ------------------------------------------------------------------------- */
+
+function readFileSync(path, options) {
+  const opts = normalizeOptions(options);
+  const buffer = Buffer.from(native.readFileSync(toPath(path)));
+  return decodeBuffer(buffer, opts);
+}
+
+function readFile(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  const promise = native.readFile(toPath(path));
+  settle(promise, (value) => decodeBuffer(Buffer.from(value), opts), callback);
+}
+
+function writeFileSync(path, data, options) {
+  const opts = normalizeOptions(options);
+  const append = typeof opts.flag === "string" && opts.flag.indexOf("a") !== -1;
+  native.writeFileSync(toPath(path), toBuffer(data, opts.encoding), append);
+}
+
+function writeFile(path, data, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  const append = typeof opts.flag === "string" && opts.flag.indexOf("a") !== -1;
+  const promise = native.writeFile(toPath(path), toBuffer(data, opts.encoding), append);
+  settle(promise, () => undefined, callback);
+}
+
+function appendFileSync(path, data, options) {
+  const opts = normalizeOptions(options);
+  writeFileSync(path, data, Object.assign({}, opts, { flag: "a" }));
+}
+
+function appendFile(path, data, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  const promise = native.writeFile(toPath(path), toBuffer(data, opts.encoding), true);
+  settle(promise, () => undefined, callback);
+}
+
+/* ------------------------------------------------------------------------- */
+/* stat / lstat / access / realpath                                           */
+/* ------------------------------------------------------------------------- */
+
+function statSync(path) {
+  return wrapStats(native.statSync(toPath(path), false));
+}
+
+function lstatSync(path) {
+  return wrapStats(native.statSync(toPath(path), true));
+}
+
+function stat(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.stat(toPath(path), false), wrapStats, callback);
+}
+
+function lstat(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.stat(toPath(path), true), wrapStats, callback);
+}
+
+function accessSync(path, mode) {
+  native.accessSync(toPath(path), typeof mode === "number" ? mode : F_OK);
+}
+
+function access(path, mode, callback) {
+  if (typeof mode === "function") {
+    callback = mode;
+    mode = F_OK;
+  }
+  requireCallback(callback);
+  settle(native.access(toPath(path), typeof mode === "number" ? mode : F_OK), () => undefined, callback);
+}
+
+function existsSync(path) {
+  try {
+    native.accessSync(toPath(path), F_OK);
+    return true;
+  } catch (ignored) {
+    return false;
+  }
+}
+
+function realpathSync(path) {
+  return native.realpathSync(toPath(path));
+}
+
+function realpath(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.realpath(toPath(path)), (value) => value, callback);
+}
+
+/* ------------------------------------------------------------------------- */
+/* mkdir / readdir / unlink / rename                                          */
+/* ------------------------------------------------------------------------- */
+
+function mkdirSync(path, options) {
+  const opts = normalizeOptions(options);
+  native.mkdirSync(toPath(path), opts.recursive === true);
+}
+
+function mkdir(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  settle(native.mkdir(toPath(path), opts.recursive === true), () => undefined, callback);
+}
+
+function readdirSync(path, options) {
+  const opts = normalizeOptions(options);
+  return readdirResult(native.readdirSync(toPath(path)), opts);
+}
+
+function readdir(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  settle(native.readdir(toPath(path)), (value) => readdirResult(value, opts), callback);
+}
+
+function unlinkSync(path) {
+  native.unlinkSync(toPath(path));
+}
+
+function unlink(path, callback) {
+  requireCallback(callback);
+  settle(native.unlink(toPath(path)), () => undefined, callback);
+}
+
+function renameSync(oldPath, newPath) {
+  native.renameSync(toPath(oldPath), toPath(newPath));
+}
+
+function rename(oldPath, newPath, callback) {
+  requireCallback(callback);
+  settle(native.rename(toPath(oldPath), toPath(newPath)), () => undefined, callback);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Promises API                                                               */
+/* ------------------------------------------------------------------------- */
+
+const promises = {
+  readFile: async function readFile(path, options) {
+    const opts = normalizeOptions(options);
+    return decodeBuffer(Buffer.from(await native.readFile(toPath(path))), opts);
+  },
+  writeFile: async function writeFile(path, data, options) {
+    const opts = normalizeOptions(options);
+    const append = typeof opts.flag === "string" && opts.flag.indexOf("a") !== -1;
+    await native.writeFile(toPath(path), toBuffer(data, opts.encoding), append);
+  },
+  appendFile: async function appendFile(path, data, options) {
+    const opts = normalizeOptions(options);
+    await native.writeFile(toPath(path), toBuffer(data, opts.encoding), true);
+  },
+  stat: async function stat(path) {
+    return wrapStats(await native.stat(toPath(path), false));
+  },
+  lstat: async function lstat(path) {
+    return wrapStats(await native.stat(toPath(path), true));
+  },
+  mkdir: async function mkdir(path, options) {
+    const opts = normalizeOptions(options);
+    await native.mkdir(toPath(path), opts.recursive === true);
+  },
+  readdir: async function readdir(path, options) {
+    const opts = normalizeOptions(options);
+    return readdirResult(await native.readdir(toPath(path)), opts);
+  },
+  unlink: async function unlink(path) {
+    await native.unlink(toPath(path));
+  },
+  rename: async function rename(oldPath, newPath) {
+    await native.rename(toPath(oldPath), toPath(newPath));
+  },
+  access: async function access(path, mode) {
+    await native.access(toPath(path), typeof mode === "number" ? mode : F_OK);
+  },
+  realpath: async function realpath(path) {
+    return native.realpath(toPath(path));
+  },
+};
+
+module.exports = {
+  constants: constants,
+  Stats: Stats,
+  Dirent: Dirent,
+  readFileSync: readFileSync,
+  readFile: readFile,
+  writeFileSync: writeFileSync,
+  writeFile: writeFile,
+  appendFileSync: appendFileSync,
+  appendFile: appendFile,
+  statSync: statSync,
+  lstatSync: lstatSync,
+  stat: stat,
+  lstat: lstat,
+  accessSync: accessSync,
+  access: access,
+  existsSync: existsSync,
+  realpathSync: realpathSync,
+  realpath: realpath,
+  mkdirSync: mkdirSync,
+  mkdir: mkdir,
+  readdirSync: readdirSync,
+  readdir: readdir,
+  unlinkSync: unlinkSync,
+  unlink: unlink,
+  renameSync: renameSync,
+  rename: rename,
+  promises: promises,
+};
