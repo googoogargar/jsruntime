@@ -259,3 +259,8 @@ directory.
 ## 11. Status
 
 See [roadmap.md](roadmap.md) for the component-by-component status.
+
+## License
+
+The project is released under the GNU Lesser General Public License v3
+(LGPL-3.0-only); see [LICENSE](../LICENSE).

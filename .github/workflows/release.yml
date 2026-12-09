@@ -78,7 +78,7 @@ jobs:
           cp build/okhttp/lib/jsruntime-okhttp.jar "${root}/okhttp/"
           cp build/javaruntime/lib/jsruntime.jar "${root}/java/"
           cp -r build/runtime/include/. "${root}/include/"
-          cp README.md "${root}/"
+          cp README.md LICENSE "${root}/"
           tar -C dist -czf "dist/jsruntime-${version}-android.tar.gz" "jsruntime-${version}"
           cp build/okhttp/lib/jsruntime-okhttp.jar "dist/jsruntime-${version}-okhttp.jar"
           (cd dist && sha256sum "jsruntime-${version}-android.tar.gz" "jsruntime-${version}-okhttp.jar" > "jsruntime-${version}.sha256")

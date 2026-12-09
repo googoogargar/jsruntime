@@ -16,6 +16,17 @@ library on top of it.
    `http`/`https`/`http2` client subprojects (a single jar including all of its
    dependencies).
 
+## License
+
+JSRuntime is licensed under the **GNU Lesser General Public License, version 3
+(LGPL-3.0-only)**. See [LICENSE](LICENSE) for the full text.
+
+The runtime is delivered as a dynamically linked shared library; applications
+may link against it under the LGPL's relinking requirements. Third-party
+components under `3rdParty/` keep their own upstream licenses (see their
+respective `LICENSE` files), and the bundled OkHttp jar retains the Apache-2.0
+license of the OkHttp/Okio/Kotlin components.
+
 ## Releases
 
 Release tags use the date-based format `yyyymmdd-iii` (Asia/Shanghai), for
