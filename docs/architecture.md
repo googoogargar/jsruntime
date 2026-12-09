@@ -151,7 +151,7 @@ hooks, `buffer`, `domain`, `events`, `stream` / `stream/iter`, `path`,
 streams, `console`, `readline`, `tty` (observable behaviour only for the last
 three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
 `punycode`, `querystring`, `string_decoder`, `url` (ada-backed WHATWG URL),
-`console` and the core `util` helpers. `process.stdout`/`stderr` are written
+`console`, `os`, `domain` and the core `util` helpers. `process.stdout`/`stderr` are written
 synchronously; `console` formats through `util.format`/`util.inspect`.
 
 Platform-specific: `os`, `process`. The `process` module is built on native

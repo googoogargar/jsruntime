@@ -48,7 +48,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |
 | `buffer` | ✅ | Uint8Array-based Buffer: from/alloc/concat/compare/copy/fill/slice views/indexOf/toJSON, utf8/ascii/latin1/utf16le/hex/base64/base64url, integer/float read-write, iterators; BigInt accessors and transcode (intl) pending |
-| `domain` | ⬜ | |
+| `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
 | `stream`, `stream/iter` | ⬜ | |
 | `path` | ⬜ | |
@@ -62,7 +62,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | web streams | ⬜ | |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
 | `readline`, `tty` | ⬜ | internal behaviour only |
-| `os`, `process` | 🚧 | `process`: cwd/env/pid/platform/arch/hrtime/uptime/nextTick/stdout/stderr/exit + EventEmitter (`exit`); `os` and stdin/signals pending |
+| `os`, `process` | 🚧 | `process`: cwd/env/pid/platform/arch/hrtime/uptime/nextTick/stdout/stderr/exit + EventEmitter; `os`: platform/arch/uname fields/hostname/homedir/tmpdir/memory/uptime/loadavg/cpus/availableParallelism/endianness/userInfo/networkInterfaces/signals (Android platform differences documented); getPriority/setPriority and stdin/signals pending |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | ⬜ | |
@@ -98,3 +98,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 9 | Cold-start refactor: all builtin modules load lazily on first import (lazy providers + lazy global accessors for process/Buffer/timers), per-context provider lifecycle, laziness test suite; JNI startup unaffected. |
 | 10 | Text modules: string_decoder, querystring, punycode and util; UTF-8 replacement handling aligned with Node (maximal subparts); text module test suite; all four verified against Node behavior. |
 | 11 | `url` on ada (C++ bridge, WHATWG URL/URLSearchParams, helpers) and `console` (internal behaviour, lazy global); URL/console test suites; ada now exercised on both host and Android. |
+| 12 | `os` (POSIX/Android primitives) and `domain` (legacy error domains); both lazy builtins with test suites. |
