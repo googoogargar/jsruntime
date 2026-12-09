@@ -64,7 +64,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
-| `readline`, `tty` | ✅ | Interface (question/prompt/setPrompt/line events/async iterator/close), **readline/promises (Promise question)**, tty.ReadStream/WriteStream with Android-safe isTTY semantics |
+| `readline`, `tty` | ✅ | Interface (question/prompt/setPrompt/line events/async iterator/close), readline/promises, tty.ReadStream/WriteStream with Android-safe isTTY semantics and **getWindowSize/getColorDepth/hasColors** |
 | `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants; process env/cwd/argv/version/hrtime/**cpuUsage/resourceUsage**/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific process fields remain |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
@@ -209,3 +209,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 110 | stream/iter helpers: filter, reduce, toArray, forEach, flatMap, take, drop, some, every and find over async-iterable streams; tests cover the collection helpers. |
 | 111 | stream/consumers.blob: consume a readable stream into a global Blob (size/text) instead of rejecting with ERR_METHOD_NOT_IMPLEMENTED; test covers size and text. |
 | 112 | Buffer constants and copyBytesFrom: Buffer.constants (MAX_LENGTH/MAX_STRING_LENGTH) and Buffer.copyBytesFrom(view, offset, length); tests cover constants and a copied view slice. |
+| 113 | tty.WriteStream helpers: getWindowSize/getColorDepth/hasColors with Android non-TTY semantics; test covers window size and color capability. |

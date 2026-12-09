@@ -48,6 +48,7 @@ static const char *const main_source =
     "check('tty ReadStream', readStream.isTTY === false && readStream.setRawMode(true) === readStream && readStream.isRaw() === true);\n"
     "const writeStream = new tty.WriteStream(1);\n"
     "check('tty WriteStream', writeStream.columns === 80 && writeStream.rows === 24 && writeStream.write('x') === true);\n"
+    "check('tty window/colors', writeStream.getWindowSize().join('x') === '80x24' && writeStream.getColorDepth() === 1 && writeStream.hasColors() === false);\n"
     "function makeInput() {\n"
     "  const input = new EventEmitter();\n"
     "  input.pause = () => {};\n"

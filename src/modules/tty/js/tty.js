@@ -55,6 +55,18 @@ class WriteStream extends EventEmitter {
     this._options = options || {};
   }
 
+  getWindowSize() {
+    return [this.columns, this.rows];
+  }
+
+  getColorDepth() {
+    return 1;
+  }
+
+  hasColors() {
+    return false;
+  }
+
   write(chunk) {
     return true;
   }
