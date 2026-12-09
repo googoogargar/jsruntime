@@ -54,13 +54,13 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `punycode` | ⬜ | |
 | `querystring` | ⬜ | |
 | `string_decoder` | ⬜ | |
-| `timers` | ⬜ | loop primitives ready |
+| `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
 | `url` | ⬜ | ada-url |
 | `util` | ⬜ | |
 | `vm` | ⬜ | |
 | web streams | ⬜ | |
 | `console`, `readline`, `tty` | ⬜ | internal behaviour only |
-| `os`, `process` | ⬜ | platform-specific |
+| `os`, `process` | 🚧 | `process`: cwd/env/pid/platform/arch/hrtime/uptime/nextTick/stdout/stderr/exit + EventEmitter (`exit`); `os` and stdin/signals pending |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | ⬜ | |
@@ -91,3 +91,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 4 | ShadowRealm: isolated realm contexts on the shared runtime, primitive evaluation, cross-realm error propagation, safe reclamation of realm contexts, 20-realm stress test. |
 | 5 | Module system v1: bytecode CommonJS loader, resolution (relative/node_modules/package.json/index/extension), cache, circular deps, JSON modules, builtin registry, main-module API, 25-assertion test suite; shared qbc precompile CMake helper. |
 | 6 | Builtin module architecture (CJS bytecode wrapper, generated registry) plus `events` and `path` subprojects; behavior cross-checked against Node.js; 43-assertion test suite. |
+| 7 | `timers` (loop ref/unref, Timeout#refresh) and `process` (platform primitives, synchronous stdio, nextTick, exit code through JNI); per-context cleanup hooks; timer keep-alive semantics; tests for timers/process and JNI exit code. |

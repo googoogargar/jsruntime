@@ -42,11 +42,12 @@ public final class JsRuntime implements AutoCloseable {
     /**
      * Runs the event loop until it has no more work.
      *
+     * @return the process exit code (0 unless process.exit() was called)
      * @throws RuntimeException on uncaught exceptions or unhandled rejections
      */
-    public void run() {
+    public int run() {
         ensureOpen();
-        nativeRun(handle);
+        return nativeRun(handle);
     }
 
     /** Version of the runtime library, e.g. {@code 0.1.0}. */

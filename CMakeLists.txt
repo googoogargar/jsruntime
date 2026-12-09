@@ -54,7 +54,7 @@ find_package(Threads REQUIRED)
 # its build system under lib/<name>.
 # ---------------------------------------------------------------------------
 # Builtin Node modules installed into every runtime context, in this order.
-set(JSRT_BUILTIN_MODULES events path)
+set(JSRT_BUILTIN_MODULES events path timers process)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(sqlite)

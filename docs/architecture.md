@@ -77,8 +77,9 @@ The loop is the only new public API (`include/jsrt/loop.h`). It provides:
   without keeping the loop alive.
 - `jsrt_loop_ref/unref()` — keeps the loop alive for outstanding asynchronous
   requests that do not own a keep-alive fd.
-- `jsrt_loop_add_timer/cancel_timer()` — monotonic timer heap, one-shot and
-  periodic.
+- `jsrt_loop_add_timer/cancel_timer()` plus `add_timer_ex()`/`timer_set_ref()`
+  — monotonic timer heap, one-shot and periodic, with Node.js Timeout ref/unref
+  semantics (unref'd timers never keep the loop alive).
 - `jsrt_loop_flush_microtasks()` — QuickJS job queue (promise reactions).
 - `jsrt_loop_run()` / `jsrt_loop_stop()` / `jsrt_loop_is_alive()`.
 
@@ -150,9 +151,13 @@ hooks, `buffer`, `domain`, `events`, `stream` / `stream/iter`, `path`,
 streams, `console`, `readline`, `tty` (observable behaviour only for the last
 three).
 
-Platform-specific: `os`, `process`. `process.stdout/stderr` write synchronously
-to the platform log/file descriptors; `stdin` is an epoll fd; signals use a
-self-pipe registered with epoll.
+Platform-specific: `os`, `process`. The `process` module is built on native
+primitives for cwd/env/pid/platform/arch, a monotonic clock (`hrtime`), and
+synchronous `stdout`/`stderr` writes; `process.nextTick` uses the loop's
+nextTick queue and `process.exit()` records the exit code and stops the loop
+(the JNI `run()` returns it). `stdin` via epoll and signal self-pipes arrive
+with the stream/process milestones. `timers` provides Timeout objects with
+ref/unref/refresh on top of the loop timers.
 
 Networking and I/O:
 

@@ -102,3 +102,26 @@ jsrt_c_options(jsrt_test_builtin_modules)
 
 add_test(NAME modules.builtins COMMAND jsrt_test_builtin_modules)
 set_tests_properties(modules.builtins PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_timers timers/test_timers.c)
+target_include_directories(jsrt_test_timers PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal")
+target_link_libraries(jsrt_test_timers PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_timers)
+
+add_test(NAME modules.timers COMMAND jsrt_test_timers)
+set_tests_properties(modules.timers PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_process process/test_process.c)
+target_include_directories(jsrt_test_process PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_process PRIVATE
+  jsrt::runtime
+  jsrt::quickjs)
+jsrt_c_options(jsrt_test_process)
+
+add_test(NAME modules.process COMMAND jsrt_test_process)
+set_tests_properties(modules.process PROPERTIES TIMEOUT 60)

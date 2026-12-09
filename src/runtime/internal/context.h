@@ -95,6 +95,24 @@ JSRT_INTERNAL_API void jsrt_context_queue_dead_realm(jsrt_context_t *context,
 /* Free queued realm contexts and detach them from the live set. */
 JSRT_INTERNAL_API void jsrt_context_collect_realms(jsrt_context_t *context);
 
+/* --- Cleanup hooks ------------------------------------------------------- */
+
+typedef void (*jsrt_cleanup_fn)(void *arg);
+
+/* Register a callback run during jsrt_context_free(), before the event loop is
+ * destroyed. Used by modules that keep per-context native state (timers,
+ * pending native callbacks, ...). */
+JSRT_INTERNAL_API void jsrt_context_add_cleanup(jsrt_context_t *context,
+                                                jsrt_cleanup_fn fn, void *arg);
+
+/* --- Process exit -------------------------------------------------------- */
+
+/* Request process termination with an exit code: stops the loop. */
+JSRT_INTERNAL_API void jsrt_context_request_exit(jsrt_context_t *context,
+                                                 int exit_code);
+JSRT_INTERNAL_API bool jsrt_context_exit_requested(const jsrt_context_t *context);
+JSRT_INTERNAL_API int jsrt_context_exit_code(const jsrt_context_t *context);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

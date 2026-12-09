@@ -50,7 +50,9 @@ typedef struct jsrt_loop_timer {
   uint64_t seq; /* stable ordering for identical deadlines */
   jsrt_timer_cb cb;
   void *arg;
-  bool active; /* false after cancellation */
+  bool active;     /* false after cancellation */
+  bool keep_alive; /* Timeout#unref() clears this */
+  bool counts_alive;
 } jsrt_loop_timer_t;
 
 typedef struct jsrt_loop_fd {
@@ -87,6 +89,7 @@ struct jsrt_loop {
   size_t timer_cap;
   size_t cancelled_timers;
   size_t active_timers;
+  size_t alive_timers; /* active timers that keep the loop alive */
   uint64_t next_timer_id;
   uint64_t timer_seq;
 
@@ -213,6 +216,10 @@ static int timer_push(jsrt_loop_t *loop, jsrt_loop_timer_t *timer) {
   loop->timer_len++;
   if (timer->active) {
     loop->active_timers++;
+    if (timer->keep_alive) {
+      timer->counts_alive = true;
+      loop->alive_timers++;
+    }
   }
   return JSRT_OK;
 }
@@ -229,6 +236,10 @@ static jsrt_loop_timer_t *timer_pop(jsrt_loop_t *loop) {
   }
   if (timer->active) {
     loop->active_timers--;
+    if (timer->counts_alive) {
+      timer->counts_alive = false;
+      loop->alive_timers--;
+    }
   }
   return timer;
 }
@@ -712,7 +723,7 @@ bool jsrt_loop_is_alive(const jsrt_loop_t *loop) {
       atomic_load_explicit(&loop->ts_pending, memory_order_relaxed) != 0) {
     return true;
   }
-  if (loop->active_timers > 0 || loop->alive_fd_count > 0 ||
+  if (loop->alive_timers > 0 || loop->alive_fd_count > 0 ||
       loop->ref_count > 0) {
     return true;
   }
@@ -848,6 +859,12 @@ int jsrt_loop_remove_fd(jsrt_loop_t *loop, int fd) {
 
 uint64_t jsrt_loop_add_timer(jsrt_loop_t *loop, int64_t delay_ms, int64_t repeat_ms,
                              jsrt_timer_cb cb, void *arg) {
+  return jsrt_loop_add_timer_ex(loop, delay_ms, repeat_ms, true, cb, arg);
+}
+
+uint64_t jsrt_loop_add_timer_ex(jsrt_loop_t *loop, int64_t delay_ms,
+                                int64_t repeat_ms, bool keep_alive,
+                                jsrt_timer_cb cb, void *arg) {
   if (loop == NULL || cb == NULL || delay_ms < 0 || repeat_ms < 0) {
     return 0;
   }
@@ -862,6 +879,7 @@ uint64_t jsrt_loop_add_timer(jsrt_loop_t *loop, int64_t delay_ms, int64_t repeat
   timer->cb = cb;
   timer->arg = arg;
   timer->active = true;
+  timer->keep_alive = keep_alive;
   if (timer_push(loop, timer) != JSRT_OK) {
     free(timer);
     return 0;
@@ -881,9 +899,39 @@ int jsrt_loop_cancel_timer(jsrt_loop_t *loop, uint64_t timer_id) {
       }
       timer->active = false;
       loop->active_timers--;
+      if (timer->counts_alive) {
+        timer->counts_alive = false;
+        loop->alive_timers--;
+      }
       loop->cancelled_timers++;
       return JSRT_OK;
     }
+  }
+  return JSRT_ERR_NOT_FOUND;
+}
+
+int jsrt_loop_timer_set_ref(jsrt_loop_t *loop, uint64_t timer_id,
+                            bool keep_alive) {
+  if (loop == NULL || timer_id == 0) {
+    return JSRT_ERR_INVALID;
+  }
+  for (size_t i = 0; i < loop->timer_len; i++) {
+    jsrt_loop_timer_t *timer = loop->timers[i];
+    if (timer->id != timer_id) {
+      continue;
+    }
+    if (!timer->active) {
+      return JSRT_ERR_NOT_FOUND;
+    }
+    timer->keep_alive = keep_alive;
+    if (keep_alive && !timer->counts_alive) {
+      timer->counts_alive = true;
+      loop->alive_timers++;
+    } else if (!keep_alive && timer->counts_alive) {
+      timer->counts_alive = false;
+      loop->alive_timers--;
+    }
+    return JSRT_OK;
   }
   return JSRT_ERR_NOT_FOUND;
 }

@@ -208,7 +208,8 @@ JNIEXPORT jint JNICALL Java_dev_jsruntime_JsRuntime_nativeRun(JNIEnv *env,
                     jsrt_context_last_error(context));
     return -1;
   }
-  return 0;
+  return jsrt_context_exit_requested(context) ? jsrt_context_exit_code(context)
+                                              : 0;
 }
 
 JNIEXPORT jstring JNICALL Java_dev_jsruntime_JsRuntime_nativeVersion(JNIEnv *env,

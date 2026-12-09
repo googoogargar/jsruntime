@@ -160,6 +160,17 @@ JSRT_API int jsrt_loop_remove_fd(jsrt_loop_t *loop, int fd);
 JSRT_API uint64_t jsrt_loop_add_timer(jsrt_loop_t *loop, int64_t delay_ms, int64_t repeat_ms,
                              jsrt_timer_cb cb, void *arg);
 
+/* Like jsrt_loop_add_timer(), with an explicit keep-alive flag. Unref'd timers
+ * still fire while the loop runs for other work, but never keep it alive
+ * (Node.js Timeout#unref semantics). */
+JSRT_API uint64_t jsrt_loop_add_timer_ex(jsrt_loop_t *loop, int64_t delay_ms,
+                                int64_t repeat_ms, bool keep_alive,
+                                jsrt_timer_cb cb, void *arg);
+
+/* Change whether an active timer keeps the loop alive (Timeout#ref/unref). */
+JSRT_API int jsrt_loop_timer_set_ref(jsrt_loop_t *loop, uint64_t timer_id,
+                            bool keep_alive);
+
 /* Cancel a timer. Cancelling an already-fired or unknown id returns
  * JSRT_ERR_NOT_FOUND. */
 JSRT_API int jsrt_loop_cancel_timer(jsrt_loop_t *loop, uint64_t timer_id);

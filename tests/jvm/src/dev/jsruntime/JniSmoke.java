@@ -57,6 +57,11 @@ public final class JniSmoke {
             }
 
             check("7".equals(runtime.eval("3 + 4")), "runtime usable after a rejection");
+
+            check(runtime.run() == 0, "run() returns the default exit code");
+
+            runtime.eval("process.exit(3);");
+            check(runtime.run() == 3, "run() returns the process exit code");
         }
 
         if (failures != 0) {

@@ -47,7 +47,53 @@ struct jsrt_context {
   JSContext **dead_realm_contexts;
   size_t dead_realm_count;
   size_t dead_realm_cap;
+  /* Cleanup hooks run before the loop and QuickJS context are destroyed. */
+  struct {
+    jsrt_cleanup_fn fn;
+    void *arg;
+  } *cleanups;
+  size_t cleanup_count;
+  size_t cleanup_cap;
+  /* process.exit() state. */
+  int exit_code;
+  bool exit_requested;
 };
+
+void jsrt_context_add_cleanup(jsrt_context_t *context, jsrt_cleanup_fn fn,
+                              void *arg) {
+  if (context == NULL || fn == NULL) {
+    return;
+  }
+  if (context->cleanup_count == context->cleanup_cap) {
+    size_t cap = context->cleanup_cap != 0 ? context->cleanup_cap * 2 : 8;
+    void *grown = realloc(context->cleanups, cap * sizeof(*context->cleanups));
+    if (grown == NULL) {
+      return;
+    }
+    context->cleanups = grown;
+    context->cleanup_cap = cap;
+  }
+  context->cleanups[context->cleanup_count].fn = fn;
+  context->cleanups[context->cleanup_count].arg = arg;
+  context->cleanup_count++;
+}
+
+void jsrt_context_request_exit(jsrt_context_t *context, int exit_code) {
+  if (context == NULL) {
+    return;
+  }
+  context->exit_code = exit_code;
+  context->exit_requested = true;
+  jsrt_loop_stop(context->loop);
+}
+
+bool jsrt_context_exit_requested(const jsrt_context_t *context) {
+  return context != NULL && context->exit_requested;
+}
+
+int jsrt_context_exit_code(const jsrt_context_t *context) {
+  return context != NULL ? context->exit_code : 0;
+}
 
 /* --- realm context bookkeeping ------------------------------------------- */
 
@@ -344,6 +390,12 @@ void jsrt_context_free(jsrt_context_t *context) {
   if (context == NULL) {
     return;
   }
+  for (size_t i = context->cleanup_count; i > 0; i--) {
+    context->cleanups[i - 1].fn(context->cleanups[i - 1].arg);
+  }
+  free(context->cleanups);
+  context->cleanups = NULL;
+  context->cleanup_count = 0;
   jsrt_threadpool_free(context->threadpool);
   context->threadpool = NULL;
   jsrt_loop_free(context->loop);
@@ -446,6 +498,10 @@ int jsrt_context_run(jsrt_context_t *context) {
     return -1;
   }
   jsrt_context_collect_realms(context);
+  if (context->exit_requested) {
+    /* process.exit() ran before the loop started. */
+    return 0;
+  }
   int rc = jsrt_loop_run(context->loop, JSRT_RUN_DEFAULT);
   jsrt_context_collect_realms(context);
   if (rc != JSRT_OK) {
