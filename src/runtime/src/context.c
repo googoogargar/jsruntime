@@ -3,6 +3,7 @@
  * and evaluates the precompiled JavaScript bootstrap.
  */
 #include "context.h"
+#include "internal/esm_loader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -376,6 +377,7 @@ jsrt_context_t *jsrt_context_new(void) {
     goto fail;
   }
   JS_SetContextOpaque(context->ctx, context);
+  jsrt_esm_install(context);
   JS_SetHostPromiseRejectionTracker(context->rt, rejection_tracker, context);
   context->loop = jsrt_loop_new(context->rt, context->ctx);
   if (context->loop == NULL) {

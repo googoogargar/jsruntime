@@ -13,6 +13,23 @@
 (function installModuleLoader(native) {
   "use strict";
 
+Object.defineProperty(globalThis, "__jsrt_esm_builtin", {
+  value: function (name) {
+    return native.loadBuiltin(name);
+  },
+  writable: false,
+  configurable: true,
+  enumerable: false,
+});
+Object.defineProperty(globalThis, "__jsrt_esm_transform", {
+  value: function (source, filename) {
+    return require("node:module_transform").stripTypes(source, filename);
+  },
+  writable: false,
+  configurable: true,
+  enumerable: false,
+});
+
   const global = globalThis;
   const cache = Object.create(null);
   let mainModule = null;
@@ -218,6 +235,11 @@
       module.loaded = true;
       return;
     }
+    if (filename.slice(-4) === ".mjs") {
+      module.exports = native.loadEsm(filename);
+      module.loaded = true;
+      return;
+    }
     if (filename.slice(-5) === ".node") {
       const nativeRequire = makeRequire(module);
       module.exports = nativeRequire("node:napi").load(filename);
@@ -238,13 +260,16 @@
     }
     let source = native.readFile(filename);
     if (source !== null && filename.slice(-3) === ".ts") {
-      const transform = makeRequire(module)("node:module_transform");
-      source = transform.stripTypes(source, filename);
-      if (/\b(import|export)\b/.test(source)) {
-        source = transform.esmToCjs(source, filename);
+      const stripped = makeRequire(module)("node:module_transform").stripTypes(
+        source,
+        filename
+      );
+      if (/\b(import|export)\b/.test(stripped)) {
+        module.exports = native.loadEsm(filename);
+        module.loaded = true;
+        return;
       }
-    } else if (source !== null && filename.slice(-4) === ".mjs") {
-      source = makeRequire(module)("node:module_transform").esmToCjs(source, filename);
+      source = stripped;
     }
     if (source === null) {
       throw notFound(

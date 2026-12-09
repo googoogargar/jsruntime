@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "context.h"
+#include "internal/esm_loader.h"
 #include "internal/builtin_module.h"
 #include "quickjs.h"
 
@@ -78,6 +79,22 @@ static JSValue native_cwd(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_ThrowInternalError(ctx, "getcwd failed: %s", strerror(errno));
   }
   return JS_NewString(ctx, buffer);
+}
+
+static JSValue native_load_esm(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "loadEsm requires a filename");
+  }
+  const char *filename = JS_ToCString(ctx, argv[0]);
+  if (filename == NULL) {
+    return JS_EXCEPTION;
+  }
+  jsrt_context_t *context = jsrt_context_owner(ctx);
+  JSValue result = jsrt_esm_load(context, filename);
+  JS_FreeCString(ctx, filename);
+  return result;
 }
 
 static JSValue native_read_file_buffer(JSContext *ctx, JSValueConst this_val,
@@ -266,6 +283,8 @@ static JSValue make_native_object(JSContext *ctx) {
                 JS_NewCFunction(ctx, native_stat_kind, "statKind", 1));
   define_hidden(ctx, native, "readFile",
                 JS_NewCFunction(ctx, native_read_file, "readFile", 1));
+  define_hidden(ctx, native, "loadEsm",
+                JS_NewCFunction(ctx, native_load_esm, "loadEsm", 1));
   define_hidden(ctx, native, "readFileBuffer",
                 JS_NewCFunction(ctx, native_read_file_buffer, "readFileBuffer", 1));
   define_hidden(ctx, native, "compileModule",

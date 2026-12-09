@@ -20,6 +20,7 @@ jsrt_precompile_js(BOOTSTRAP_QBC_C jsrt_bootstrap "${BOOTSTRAP_JS}")
 add_library(jsrt_runtime SHARED
   "${RUNTIME_SRC}/src/loop.c"
   "${RUNTIME_SRC}/src/context.c"
+  "${RUNTIME_SRC}/src/esm_loader.c"
   "${RUNTIME_SRC}/src/jni_bridge.c"
   "${RUNTIME_SRC}/src/shadowrealm.c"
   "${BOOTSTRAP_QBC_C}")
