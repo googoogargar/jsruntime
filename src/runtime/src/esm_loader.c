@@ -35,6 +35,7 @@ static esm_preload_entry *preloaded;
 static size_t preloaded_count;
 static char **scanned_files;
 static size_t scanned_count;
+static bool scan_evaluating;
 
 static esm_builtin_entry *builtin_entries;
 static size_t builtin_count;
@@ -293,7 +294,10 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
             bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
             JS_FreeValue(ctx, is_module);
             if (module_file) {
+              bool previous_scanning = scan_evaluating;
+              scan_evaluating = true;
               JSValue r = jsrt_esm_load(context, resolved);
+              scan_evaluating = previous_scanning;
               JS_FreeValue(ctx, r);
             } else {
               JSValue path_value = JS_NewString(ctx, resolved);
@@ -338,7 +342,8 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
 }
 
 static JSValue get_namespace_for(JSContext *ctx, const char *name,
-                                 JSValue compiled) {
+                                 JSValue compiled, bool *is_async) {
+  (void)name;
   if (JS_IsException(compiled)) {
     return compiled;
   }
@@ -346,6 +351,10 @@ static JSValue get_namespace_for(JSContext *ctx, const char *name,
   JSValue evaluation = JS_EvalFunction(ctx, JS_DupValue(ctx, compiled));
   if (JS_IsException(evaluation)) {
     return evaluation;
+  }
+  if (is_async != NULL) {
+    *is_async = JS_IsObject(evaluation) &&
+                JS_PromiseState(ctx, evaluation) == JS_PROMISE_PENDING;
   }
   JS_FreeValue(ctx, evaluation);
   return JS_GetModuleNamespace(ctx, module);
@@ -469,11 +478,23 @@ JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {
   } else {
     JS_FreeValue(ctx, meta);
   }
-  JSValue namespace_value = get_namespace_for(ctx, filename, compiled);
+  bool is_async = false;
+  JSValue namespace_value = get_namespace_for(ctx, filename, compiled, &is_async);
 
   JS_FreeValue(ctx, compiled);
   if (JS_IsException(namespace_value)) {
     return namespace_value;
+  }
+  if (is_async && !scan_evaluating) {
+    JS_FreeValue(ctx, namespace_value);
+    JSValue error = JS_NewError(ctx);
+    JS_SetPropertyStr(ctx, error, "message",
+                      JS_NewString(ctx,
+                          "require() cannot load an ES module with top-level await; "
+                          "use import() instead"));
+    JS_SetPropertyStr(ctx, error, "code",
+                      JS_NewString(ctx, "ERR_REQUIRE_ASYNC_MODULE"));
+    return JS_Throw(ctx, error);
   }
   cache_entries = realloc(cache_entries, (cache_count + 1) * sizeof(*cache_entries));
   if (cache_entries != NULL) {

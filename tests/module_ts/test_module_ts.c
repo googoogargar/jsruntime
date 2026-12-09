@@ -87,6 +87,13 @@ static const char *const esm_source =
 
 static const char *const package_json_source = "{ \"type\": \"module\" }\n";
 
+static const char *const tla_dep_source =
+    "export const value = await Promise.resolve(40);\n";
+
+static const char *const tla_main_source =
+    "import { value } from './tla_dep.mjs';\n"
+    "export const total = value + 2;\n";
+
 static const char *const pkg_module_source =
     "export const fromPackage = 'module';\n"
     "export default 9;\n";
@@ -124,6 +131,9 @@ static const char *const main_source =
     "let exportsBlocked = null;\n"
     "try { require('exported-pkg/private'); } catch (error) { exportsBlocked = error; }\n"
     "check('package exports blocks unknown subpath', exportsBlocked !== null && exportsBlocked.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');\n"
+    "let tlaError = null;\n"
+    "try { require('./tla_main.mjs'); } catch (error) { tlaError = error; }\n"
+    "check('top-level await require error', tlaError !== null && tlaError.code === 'ERR_REQUIRE_ASYNC_MODULE');\n"
     "const interop = require('./interop.mjs');\n"
     "check('cjs to esm named interop', interop.total === 8 && interop.same === '7:cjs');\n"
     "(async () => {\n"
@@ -149,6 +159,12 @@ int main(void) {
   snprintf(ts_path, sizeof(ts_path), "%s/math.ts", directory);
   snprintf(wasm_path, sizeof(wasm_path), "%s/addon.wasm", directory);
   write_text(main_path, main_source);
+  char tla_dep_path[4096];
+  char tla_main_path[4096];
+  snprintf(tla_dep_path, sizeof(tla_dep_path), "%s/tla_dep.mjs", directory);
+  snprintf(tla_main_path, sizeof(tla_main_path), "%s/tla_main.mjs", directory);
+  write_text(tla_dep_path, tla_dep_source);
+  write_text(tla_main_path, tla_main_source);
   write_text(ts_path, typescript_source);
   char esm_path[4096];
   char esm_dep_path[4096];
