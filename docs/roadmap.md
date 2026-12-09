@@ -80,7 +80,9 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
 | `sqlite` JS module | ⬜ | general pool |
-| `zlib`, `zlib/iter` | ⬜ | |
+| `zlib` | ✅ | zlib/gzip/raw deflate, brotli and zstd compression/decompression (sync + callback + promises); asynchronous work and streams use the general 2-thread pool; levels/options; Node-style ERR_ZLIB_ERROR; buffered stream factories (createGzip/createBrotliCompress/createZstdCompress/...) |
+| `zlib/iter` | ✅ | runtime iterable helpers (gzip/gunzip/deflate/inflate/brotli/zstd) consuming async iterables through node:zlib |
+| `zstd`, `brotli` dependencies | ✅ | vendored sources built as lib/zstd and lib/brotli (portable C, no asm) and linked into node:zlib |
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
@@ -127,3 +129,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 30 | Release size minimisation: Android `libjsruntime.so` stripped with the NDK llvm-strip (15.8 MB → 2.5 MB arm64, 2.6 MB x86_64), JNI exports preserved; release workflow rejects unstripped libraries; verified via auto release 20261209-004. |
 | 31 | npm dependency bundles (minimatch/acorn/@js-temporal/polyfill via esbuild) with CI caching, `temporal` subproject forwarding the polyfill, and Intl `formatToParts`/era formatting to make Temporal time-zone math work through JNI. |
 | 32 | Release notes now use the tagged commit message (verified on 20261209-008); `node:sqlite` subproject with synchronous and general-thread-pool asynchronous APIs, blobs/parameters and error mapping. |
+| 33 | `zstd`/`brotli` vendored builds and `node:zlib` (zlib/gzip/raw/brotli/zstd sync+async, promises, buffered streams) with `zlib/iter`; thread-pool async and stream/iter test coverage. |

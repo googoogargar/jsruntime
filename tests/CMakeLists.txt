@@ -377,3 +377,14 @@ jsrt_c_options(jsrt_test_sqlite)
 
 add_test(NAME modules.sqlite COMMAND jsrt_test_sqlite)
 set_tests_properties(modules.sqlite PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_zlib zlib/test_zlib.c)
+target_include_directories(jsrt_test_zlib PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_zlib PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_zlib)
+
+add_test(NAME modules.zlib COMMAND jsrt_test_zlib)
+set_tests_properties(modules.zlib PROPERTIES TIMEOUT 60)

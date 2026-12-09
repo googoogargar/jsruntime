@@ -158,7 +158,7 @@ resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
 polyfill), `worker_threads` (ShadowRealm
 pseudo workers), the degraded `diagnostic_channel`/`inspector`/`perf_hooks`/`v8`
 stubs, the `global` platform objects (EventTarget, Abort*, Blob/File,
-structuredClone), `sqlite` (sync + thread-pool async), and the degraded `readline`/`tty` modules,
+structuredClone), `sqlite` (sync + thread-pool async), `zlib` (zlib/brotli/zstd, sync + thread-pool async), and the degraded `readline`/`tty` modules,
 the `stream`
 core classes, the Web Streams API, `vm` (realm-backed contexts) and the core
 `util` helpers. `process.stdout`/`stderr` are written

@@ -100,11 +100,15 @@ set(JSRT_BUILTIN_MODULES
     temporal|temporal
     acorn|acorn
     minimatch|minimatch
-    sqlite_module|sqlite)
+    sqlite_module|sqlite
+    zlib|zlib
+    zlib_iter|zlib/iter)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)
 jsrt_add_component(npm)
+jsrt_add_component(zstd)
+jsrt_add_component(brotli)
 jsrt_add_component(okhttp)
 jsrt_add_component(sqlite)
 jsrt_add_component(ada)

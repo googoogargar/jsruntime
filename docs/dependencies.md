@@ -66,3 +66,6 @@ precompiles the result with `qjsc`. `node_modules/` is never committed.
 | Dependency | Used by | Packaging |
 | --- | --- | --- |
 | OkHttp 5 (+ Okio, Kotlin stdlib) | `http`/`https`/`http2` client | single jar `build/okhttp/lib/okhttp-bundle.jar`, produced at build time |
+
+| zstd | ✅ built | vendored `lib/common|compress|decompress` sources, portable C (ZSTD_DISABLE_ASM) → `libjsrt_zstd.a` |
+| brotli | ✅ built | vendored `c/common|enc|dec` sources → `libjsrt_brotli.a`, linked into `node:zlib` |
