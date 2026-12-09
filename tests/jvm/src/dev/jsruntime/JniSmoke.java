@@ -156,6 +156,47 @@ public final class JniSmoke {
             }
         }
 
+        // Internationalisation through JNI (Java/ART CLDR data).
+        try (JsRuntime intlRuntime = new JsRuntime()) {
+            try {
+                Path intlMain = Files.createTempFile("jsrt-intl-", ".js");
+                String intlScript = String.join("\n",
+                        "const util = require('node:util');",
+                        "const assert = require('node:assert');",
+                        "const bufferModule = require('node:buffer');",
+                        "const decoder = new util.TextDecoder('utf-8');",
+                        "assert.strictEqual(decoder.decode(Buffer.from('hé😀')), 'hé😀');",
+                        "const encoder = new util.TextEncoder();",
+                        "assert.deepStrictEqual(Array.from(encoder.encode('hé')), [104, 195, 169]);",
+                        "assert.strictEqual(bufferModule.transcode(Buffer.from('hi', 'utf16le'), 'utf16le', 'utf8').toString(), 'hi');",
+                        "assert.strictEqual(new TextDecoder().decode(Buffer.from('abc')), 'abc');",
+                        "assert.strictEqual(new TextEncoder().encode('A')[0], 65);",
+                        "const en = new Intl.NumberFormat('en-US');",
+                        "assert.ok(en.format(1234.5).indexOf('1,234.5') !== -1, en.format(1234.5));",
+                        "const de = new Intl.NumberFormat('de-DE');",
+                        "assert.ok(de.format(1234.5).indexOf('1.234,5') !== -1, de.format(1234.5));",
+                        "const dt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });",
+                        "const formatted = dt.format(new Date(Date.UTC(2026, 11, 9, 12)));",
+                        "assert.ok(formatted.indexOf('12/09/2026') !== -1, formatted);",
+                        "assert.ok(new Intl.Collator('en').compare('a', 'b') < 0);",
+                        "assert.deepStrictEqual(Intl.getCanonicalLocales(['en-US', 'de-DE']), ['en-US', 'de-DE']);",
+                        "assert.strictEqual(new Intl.PluralRules('en').select(1), 'one');",
+                        "assert.ok(new Intl.RelativeTimeFormat('en').format(-1, 'day').indexOf('ago') !== -1);",
+                        "assert.ok(new Intl.ListFormat('en').format(['a', 'b']).indexOf('and') !== -1);",
+                        "assert.strictEqual(new Intl.DisplayNames('en', { type: 'language' }).of('fr'), 'fr');",
+                        "assert.ok(new Intl.Segmenter('en', { granularity: 'word' }).segment('a b').length >= 3);",
+                        "globalThis.__intlDone = true;");
+                Files.write(intlMain, intlScript.getBytes(StandardCharsets.UTF_8));
+                check(intlRuntime.runMain(intlMain.toString()) == 0,
+                        "intl entry point ran");
+                check("true".equals(intlRuntime.eval("globalThis.__intlDone === true")),
+                        "Intl/TextDecoder/transcode through JNI");
+                Files.deleteIfExists(intlMain);
+            } catch (IOException error) {
+                check(false, "intl test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);

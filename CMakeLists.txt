@@ -93,7 +93,8 @@ set(JSRT_BUILTIN_MODULES
     v8|v8
     global|global
     readline|readline
-    tty|tty)
+    tty|tty
+    intl|intl)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

@@ -369,6 +369,15 @@
   defineLazyGlobal("global", "node:global", function () {
     return globalThis;
   });
+  defineLazyGlobal("Intl", "node:intl", function (exports) {
+    return exports.Intl;
+  });
+  defineLazyGlobal("TextDecoder", "node:intl", function (exports) {
+    return exports.TextDecoder;
+  });
+  defineLazyGlobal("TextEncoder", "node:intl", function (exports) {
+    return exports.TextEncoder;
+  });
   const timerGlobals = [
     "setTimeout",
     "clearTimeout",

@@ -452,3 +452,20 @@ module.exports = {
   deprecate: deprecate,
   debuglog: debuglog,
 };
+
+/* TextDecoder/TextEncoder live in the intl subproject (JNI-backed); the
+ * getters keep util loadable without touching the Java runtime. */
+Object.defineProperty(module.exports, "TextDecoder", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return require("node:intl").TextDecoder;
+  },
+});
+Object.defineProperty(module.exports, "TextEncoder", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return require("node:intl").TextEncoder;
+  },
+});

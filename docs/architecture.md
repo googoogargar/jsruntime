@@ -154,7 +154,7 @@ three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
 `console`, `os`, `domain`, `fs` (dedicated 8-thread I/O pool), `dns` (POSIX
 resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
 `http` (llhttp server + OkHttp client), `https` (OkHttp client),
-`crypto`/`webcrypto` (JNI to Java/ART), `worker_threads` (ShadowRealm
+`crypto`/`webcrypto` and `intl` (JNI to Java/ART), `worker_threads` (ShadowRealm
 pseudo workers), the degraded `diagnostic_channel`/`inspector`/`perf_hooks`/`v8`
 stubs, the `global` platform objects (EventTarget, Abort*, Blob/File,
 structuredClone), and the degraded `readline`/`tty` modules,

@@ -122,3 +122,5 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 25 | `worker_threads` pseudo implementation on ShadowRealm (Worker/MessageChannel/ports, message queueing), SharedArrayBuffer/Atomics availability (QuickJS CONFIG_ATOMICS + single-threaded fallbacks), GitHub repository/CI/release workflow with yyyymmdd-iii tags. |
 | 26 | LGPL-3.0 license, GitHub release/CI fixes (runner SDK NDK, javac classpath), degraded stubs (diagnostic_channel/inspector/perf_hooks/v8) and the `global` module (EventTarget, Abort*, Blob/File, atob/btoa, structuredClone, lazy URL globals). |
 | 27 | First public releases (20261209-001/002) with verified Android arm64-v8a/x86_64 runtimes, OkHttp jar and checksums; `readline`/`tty` degraded modules; Maven mirror fallback + Actions cache for rate-limit resilience. |
+| 28 | Automatic `yyyymmdd-iii` tag generation on main pushes, release dispatch, top-level `metadata.json` generation/commit/asset; verified release 20261209-003 end-to-end. |
+| 29 | `intl` subproject through JNI: Intl built-ins, util.TextDecoder/TextEncoder and buffer.transcode backed by Java/ART CLDR + charsets; UTF-16 string marshalling; JVM test coverage. |

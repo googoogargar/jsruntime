@@ -803,3 +803,12 @@ Object.defineProperty(globalThis, "Buffer", {
   configurable: true,
   enumerable: false,
 });
+
+/* transcode() is provided by the intl subproject (JNI charset conversion). */
+Object.defineProperty(module.exports, "transcode", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return require("node:intl").transcode;
+  },
+});
