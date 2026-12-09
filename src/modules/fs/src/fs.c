@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -61,6 +62,7 @@ typedef enum {
   kOpFchown,
   kOpFchmod,
   kOpFtruncate,
+  kOpStatfs,
 } fs_op_t;
 
 typedef struct {
@@ -86,6 +88,7 @@ typedef struct {
   double mtime;
   int uid;
   int gid;
+  struct statfs fs_stats;
   JSValue buffer;
   size_t offset;
   size_t length;
@@ -525,6 +528,13 @@ static void run_fchmod(jsrt_fs_task_t *base) {
   }
 }
 
+static void run_statfs(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (statfs(task->path, &task->fs_stats) != 0) {
+    base->error = errno;
+  }
+}
+
 static void run_ftruncate(jsrt_fs_task_t *base) {
   fs_task_t *task = (fs_task_t *)base;
   if (ftruncate(task->fd, (off_t)task->length) != 0) {
@@ -600,6 +610,17 @@ static JSValue build_result(JSContext *ctx, fs_task_t *task) {
     }
     case kOpWrite:
       return JS_NewInt64(ctx, (int64_t)task->result_size);
+    case kOpStatfs: {
+      JSValue stats = JS_NewObject(ctx);
+      JS_SetPropertyStr(ctx, stats, "type", JS_NewFloat64(ctx, (double)task->fs_stats.f_type));
+      JS_SetPropertyStr(ctx, stats, "bsize", JS_NewFloat64(ctx, (double)task->fs_stats.f_bsize));
+      JS_SetPropertyStr(ctx, stats, "blocks", JS_NewFloat64(ctx, (double)task->fs_stats.f_blocks));
+      JS_SetPropertyStr(ctx, stats, "bfree", JS_NewFloat64(ctx, (double)task->fs_stats.f_bfree));
+      JS_SetPropertyStr(ctx, stats, "bavail", JS_NewFloat64(ctx, (double)task->fs_stats.f_bavail));
+      JS_SetPropertyStr(ctx, stats, "files", JS_NewFloat64(ctx, (double)task->fs_stats.f_files));
+      JS_SetPropertyStr(ctx, stats, "ffree", JS_NewFloat64(ctx, (double)task->fs_stats.f_ffree));
+      return stats;
+    }
     case kOpMkdtemp:
     case kOpReadlink:
       return JS_NewString(ctx, task->out_str != NULL ? task->out_str : "");
@@ -1539,6 +1560,30 @@ static JSValue native_symlink(JSContext *ctx, JSValueConst this_val, int argc,
   return start_async(ctx, task);
 }
 
+static JSValue native_statfs_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpStatfs);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_statfs;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_statfs(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpStatfs);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_statfs;
+  return start_async(ctx, task);
+}
+
 static JSValue native_readlink_sync(JSContext *ctx, JSValueConst this_val, int argc,
                                     JSValueConst *argv) {
   (void)this_val;
@@ -1838,6 +1883,8 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "mkdtemp", native_mkdtemp, 1);
   define_native(ctx, native, "symlinkSync", native_symlink_sync, 3);
   define_native(ctx, native, "symlink", native_symlink, 3);
+  define_native(ctx, native, "statfsSync", native_statfs_sync, 1);
+  define_native(ctx, native, "statfs", native_statfs, 1);
   define_native(ctx, native, "readlinkSync", native_readlink_sync, 2);
   define_native(ctx, native, "readlink", native_readlink, 2);
   define_native(ctx, native, "linkSync", native_link_sync, 2);

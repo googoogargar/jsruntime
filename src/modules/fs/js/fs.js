@@ -1037,6 +1037,154 @@ promises.ftruncate = async function (fd, length) {
   await native.ftruncate(fd, length === undefined ? 0 : length);
 };
 
+
+/* ------------------------------------------------------------------------- */
+/* statfs and watchFile (polled StatWatcher)                                 */
+/* ------------------------------------------------------------------------- */
+
+function statfsSync(path) {
+  return native.statfsSync(toPath(path));
+}
+
+function statfs(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  settle(native.statfs(toPath(path)), (value) => value, callback);
+}
+
+promises.statfs = async function (path) {
+  return native.statfs(toPath(path));
+};
+
+const statWatchers = new Map();
+
+function statSignature(stats) {
+  return [
+    stats.ino,
+    stats.size,
+    stats.mtimeMs,
+    stats.ctimeMs,
+    stats.mode,
+    stats.nlink,
+    stats.uid,
+    stats.gid,
+  ].join(":");
+}
+
+class StatWatcher {
+  constructor(filename, options, listener) {
+    const { EventEmitter } = require("node:events");
+    this._emitter = new EventEmitter();
+    this._filename = filename;
+    this._listeners = [listener];
+    this._interval = options.interval || 5007;
+    this._persistent = options.persistent !== false;
+    this._previous = null;
+    this._timer = null;
+    this._closed = false;
+    this._poll();
+  }
+
+  _poll() {
+    if (this._closed) {
+      return;
+    }
+    let current;
+    try {
+      current = statSync(this._filename);
+    } catch (ignored) {
+      current = null;
+    }
+    if (current !== null) {
+      const signature = statSignature(current);
+      if (this._previous !== null && this._previous.signature !== signature) {
+        for (const listener of this._listeners) {
+          listener(current, this._previous.stats);
+        }
+        this._emitter.emit("change", current, this._previous.stats);
+      }
+      this._previous = { signature: signature, stats: current };
+    }
+    if (!this._closed) {
+      this._timer = setTimeout(() => this._poll(), this._interval);
+      if (!this._persistent && this._timer && this._timer.unref) {
+        this._timer.unref();
+      }
+    }
+  }
+
+  on(event, listener) {
+    this._emitter.on(event, listener);
+    return this;
+  }
+
+  addListener(event, listener) {
+    return this.on(event, listener);
+  }
+
+  close() {
+    if (this._closed) {
+      return;
+    }
+    this._closed = true;
+    if (this._timer !== null) {
+      clearTimeout(this._timer);
+      this._timer = null;
+    }
+    statWatchers.delete(this._filename);
+    this._emitter.emit("close");
+  }
+
+  ref() {
+    this._persistent = true;
+    return this;
+  }
+
+  unref() {
+    this._persistent = false;
+    return this;
+  }
+}
+
+function watchFile(filename, options, listener) {
+  if (typeof options === "function") {
+    listener = options;
+    options = {};
+  }
+  options = options || {};
+  requireCallback(listener);
+  const key = toPath(filename);
+  let watcher = statWatchers.get(key);
+  if (watcher === undefined || watcher._closed) {
+    watcher = new StatWatcher(key, options, listener);
+    statWatchers.set(key, watcher);
+  } else {
+    watcher._listeners.push(listener);
+  }
+  return watcher;
+}
+
+function unwatchFile(filename, listener) {
+  const key = toPath(filename);
+  const watcher = statWatchers.get(key);
+  if (watcher === undefined) {
+    return;
+  }
+  if (typeof listener === "function") {
+    const index = watcher._listeners.indexOf(listener);
+    if (index !== -1) {
+      watcher._listeners.splice(index, 1);
+    }
+    if (watcher._listeners.length > 0) {
+      return;
+    }
+  }
+  watcher.close();
+}
+
 module.exports = {
   constants: constants,
   Stats: Stats,
@@ -1107,6 +1255,10 @@ module.exports = {
   createReadStream: createReadStream,
   createWriteStream: createWriteStream,
   watch: watch,
+  watchFile: watchFile,
+  unwatchFile: unwatchFile,
+  statfsSync: statfsSync,
+  statfs: statfs,
   FileHandle: FileHandle,
   promises: promises,
 };

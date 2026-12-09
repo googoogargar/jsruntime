@@ -151,8 +151,8 @@ hooks, `buffer`, `domain`, `events`, `stream` / `stream/iter`, `path`,
 streams, `console`, `readline`, `tty` (observable behaviour only for the last
 three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
 `punycode`, `querystring`, `string_decoder`, `url` (ada-backed WHATWG URL),
-`console`, `os`, `domain`, `fs` (dedicated 8-thread I/O pool, streams/inotify watches and the full
-POSIX metadata API), `dns` (POSIX
+`console`, `os`, `domain`, `fs` (dedicated 8-thread I/O pool, streams, inotify/polled watchers, statfs
+and the full POSIX metadata API), `dns` (POSIX
 resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
 `http` (llhttp server + OkHttp client), `https` (OkHttp client),
 `crypto`/`webcrypto` (JNI to Java/ART: JCE AES/RSA; WebCrypto key
