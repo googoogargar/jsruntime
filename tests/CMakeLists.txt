@@ -37,3 +37,34 @@ jsrt_cxx_options(jsrt_test_ada_sqlite)
 
 add_test(NAME deps.ada_sqlite COMMAND jsrt_test_ada_sqlite)
 set_tests_properties(deps.ada_sqlite PROPERTIES TIMEOUT 30)
+
+# --- JNI smoke test (host only) --------------------------------------------
+find_package(Java COMPONENTS Runtime Development REQUIRED)
+
+set(JVM_TEST_SRC "${RUNTIME_ROOT_DIR}/tests/jvm/src/dev/jsruntime/JniSmoke.java")
+set(JVM_TEST_CLASSES "${CMAKE_CURRENT_BINARY_DIR}/jvm-classes")
+set(JVM_TEST_CLASS "${JVM_TEST_CLASSES}/dev/jsruntime/JniSmoke.class")
+
+add_custom_command(
+  OUTPUT "${JVM_TEST_CLASS}"
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf "${JVM_TEST_CLASSES}"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${JVM_TEST_CLASSES}"
+  COMMAND "${Java_JAVAC_EXECUTABLE}" --release 8 -Xlint:-options
+          -cp "${JSRT_JAVARUNTIME_JAR}" -d "${JVM_TEST_CLASSES}" "${JVM_TEST_SRC}"
+  DEPENDS "${JVM_TEST_SRC}" "${JSRT_JAVARUNTIME_JAR}"
+  COMMENT "Compiling the JNI smoke test"
+  VERBATIM)
+
+add_custom_target(jsrt_test_jvm_classes ALL DEPENDS "${JVM_TEST_CLASS}")
+add_dependencies(jsrt_test_jvm_classes jsrt_runtime jsrt_javaruntime)
+
+# The sanitizer runtime cannot be loaded into an uninstrumented JVM, so the
+# in-process JNI test is only registered for regular host builds.
+if(NOT RUNTIME_OUTPUT_VARIANT STREQUAL "asan")
+  add_test(NAME runtime.jni
+    COMMAND "${Java_JAVA_EXECUTABLE}"
+            "-Djava.library.path=$<TARGET_FILE_DIR:jsrt_runtime>"
+            -cp "${JSRT_JAVARUNTIME_JAR}:${JVM_TEST_CLASSES}"
+            dev.jsruntime.JniSmoke)
+  set_tests_properties(runtime.jni PROPERTIES TIMEOUT 60)
+endif()

@@ -72,7 +72,11 @@ The loop is the only new public API (`include/jsrt/loop.h`). It provides:
 
 - `jsrt_loop_next_tick()` — Node-style nextTick queue.
 - `jsrt_loop_post_threadsafe()` — cross-thread queue + self-pipe wakeup.
-- `jsrt_loop_add_fd/update_fd/remove_fd()` — level-triggered epoll readiness.
+- `jsrt_loop_add_fd/update_fd/remove_fd()` — level-triggered epoll readiness;
+  `add_fd_ex()` registers internal plumbing (thread pool completion pipe)
+  without keeping the loop alive.
+- `jsrt_loop_ref/unref()` — keeps the loop alive for outstanding asynchronous
+  requests that do not own a keep-alive fd.
 - `jsrt_loop_add_timer/cancel_timer()` — monotonic timer heap, one-shot and
   periodic.
 - `jsrt_loop_flush_microtasks()` — QuickJS job queue (promise reactions).
@@ -87,7 +91,10 @@ that modules can rely on it:
 4. `epoll_wait` with a timeout derived from the earliest timer.
 5. Dispatch I/O callbacks; flush nextTick + microtasks after each callback.
 6. Run due timers in deadline order; flush nextTick + microtasks after each.
-7. Loop while there is work (fds, timers, queued tasks, pending jobs).
+7. Loop while there is work: queued tasks/jobs, timers, keep-alive fds,
+   outstanding references. A loop with nothing alive returns before blocking
+   in epoll, so idle internal pipes (thread pool, fs pool) never pin the
+   process.
 
 Uncaught exceptions in microtasks stop the loop and surface as an error from
 `jsrt_loop_run()`; the context layer reports them. Promises rejected without a
@@ -168,7 +175,19 @@ Node.js-compatible resolution (CommonJS + ESM interop), plus:
 - JSON modules and import attributes.
 - Built-in modules resolved from embedded bytecode, not from the filesystem.
 
-## 8. Error handling and diagnostics
+## 8. JNI boundary
+
+`libruntime.so` exports `JNI_OnLoad` (caches the `JavaVM` and injects it into
+the context thread pool so workers attach their own `JNIEnv`) and the native
+methods of `dev.jsruntime.JsRuntime`: create/destroy a context, evaluate a
+script, run the loop. All calls must happen on the thread that created the
+instance; that thread becomes the loop thread while `run()` executes. Script
+exceptions and unhandled rejections are converted to `RuntimeException` with
+the formatted JS message. The Java class is built into `jsruntime.jar`
+(`lib/javaruntime`) and the JNI/Node-API headers are staged into the SDK include
+directory.
+
+## 9. Error handling and diagnostics
 
 - Native errors use `jsrt_status` codes internally and become JS exceptions at
   the boundary.
@@ -176,7 +195,7 @@ Node.js-compatible resolution (CommonJS + ESM interop), plus:
   loop, mirroring Node.js.
 - Debug-only subsystems are stubs; the runtime must be usable without them.
 
-## 9. Testing strategy
+## 10. Testing strategy
 
 - Host build runs the native test suite (`tests/`), exercising loop semantics,
   module behaviour and integration with a real filesystem/network.
@@ -186,6 +205,6 @@ Node.js-compatible resolution (CommonJS + ESM interop), plus:
 - Future: test262 subset for the engine/ShadowRealm, Node.js compatibility
   tests imported selectively.
 
-## 10. Status
+## 11. Status
 
 See [roadmap.md](roadmap.md) for the component-by-component status.

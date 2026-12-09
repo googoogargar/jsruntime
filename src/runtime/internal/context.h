@@ -60,8 +60,16 @@ JSRT_INTERNAL_API JSValue jsrt_context_eval_value(jsrt_context_t *context, const
  * raised an uncaught exception. */
 JSRT_INTERNAL_API int jsrt_context_run(jsrt_context_t *context);
 
-/* Print and clear the pending exception (if any). */
+/* Print and clear the pending exception (if any), storing a copy of the
+ * message as the context's last error. */
 JSRT_INTERNAL_API void jsrt_context_dump_exception(jsrt_context_t *context);
+
+/* Message of the most recent uncaught exception or unhandled rejection
+ * (borrowed; owned by the context). NULL when nothing failed. */
+JSRT_INTERNAL_API const char *jsrt_context_last_error(const jsrt_context_t *context);
+
+/* Forget the stored error message. */
+JSRT_INTERNAL_API void jsrt_context_clear_error(jsrt_context_t *context);
 
 #ifdef __cplusplus
 } /* extern "C" */

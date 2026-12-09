@@ -21,6 +21,7 @@ PINS=(
   "wasm3|https://github.com/wasm3/wasm3.git|tag|v0.9.1-beta.1|ac3c1dd1386e83be7de548211efd02805eb1dcee"
   "zstd|https://github.com/facebook/zstd.git|tag|v1.6.0|916e8e70b33317d469a41ee837e47317807815c8"
   "brotli|https://github.com/google/brotli.git|tag|v1.2.1|db24a98aed38a16de78cc05ca15cdd8dc2a0d92d"
+  "node-api-headers|https://github.com/nodejs/node-api-headers.git|tag|v1.9.0|8d0ef96a771d67f79b5436604d8c697ea70b618e"
 )
 
 fail() { echo "error: $*" >&2; exit 1; }

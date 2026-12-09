@@ -20,19 +20,10 @@ jsrt_c_options(jsrt_threadpool)
 
 # JNI: the pool keeps one JNIEnv per worker. On Android jni.h comes from the
 # NDK sysroot; on the host we use the JDK headers when available.
-if(RUNTIME_PLATFORM STREQUAL "android")
-  set(_threadpool_jni TRUE)
-else()
-  find_package(JNI QUIET)
-  if(JNI_FOUND)
-    set(_threadpool_jni TRUE)
-  endif()
-endif()
-if(_threadpool_jni)
+include(FindJniHeaders)
+if(JSRT_JNI_FOUND)
   target_compile_definitions(jsrt_threadpool PRIVATE JSRT_HAVE_JNI=1)
-  if(JNI_FOUND)
-    target_include_directories(jsrt_threadpool PRIVATE ${JNI_INCLUDE_DIRS})
-  endif()
+  target_include_directories(jsrt_threadpool PRIVATE ${JSRT_JNI_INCLUDE_DIRS})
 endif()
 
 add_library(jsrt::threadpool ALIAS jsrt_threadpool)

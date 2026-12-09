@@ -57,6 +57,8 @@ typedef struct jsrt_loop_fd {
   jsrt_fd_cb cb;
   void *arg;
   unsigned events;
+  bool keep_alive;
+  bool counts_alive; /* currently contributing to alive_fd_count */
   bool in_use;
 } jsrt_loop_fd_t;
 
@@ -91,7 +93,9 @@ struct jsrt_loop {
   /* fd registrations indexed by file descriptor */
   jsrt_loop_fd_t *fds;
   size_t fd_cap;
-  size_t fd_count;
+  size_t fd_count;      /* registered descriptors (epoll slots) */
+  size_t alive_fd_count; /* descriptors that keep the loop alive */
+  size_t ref_count;     /* outstanding asynchronous requests */
 };
 
 /* ------------------------------------------------------------------------- */
@@ -522,6 +526,11 @@ static int loop_iterate(jsrt_loop_t *loop, jsrt_run_mode mode) {
   if (atomic_load_explicit(&loop->stop_requested, memory_order_relaxed)) {
     return JSRT_OK;
   }
+  /* Nothing keeps the loop alive (internal pipes are not keep-alive fds):
+   * return instead of blocking in epoll. */
+  if (mode == JSRT_RUN_DEFAULT && !jsrt_loop_is_alive(loop)) {
+    return JSRT_OK;
+  }
 
   struct epoll_event events[JSRT_MAX_EPOLL_EVENTS];
   const int timeout = (mode == JSRT_RUN_NOWAIT) ? 0 : next_timeout_ms(loop);
@@ -675,6 +684,18 @@ int jsrt_loop_run(jsrt_loop_t *loop, jsrt_run_mode mode) {
   return rc;
 }
 
+void jsrt_loop_ref(jsrt_loop_t *loop) {
+  if (loop != NULL) {
+    loop->ref_count++;
+  }
+}
+
+void jsrt_loop_unref(jsrt_loop_t *loop) {
+  if (loop != NULL && loop->ref_count > 0) {
+    loop->ref_count--;
+  }
+}
+
 void jsrt_loop_stop(jsrt_loop_t *loop) {
   if (loop == NULL) {
     return;
@@ -691,7 +712,8 @@ bool jsrt_loop_is_alive(const jsrt_loop_t *loop) {
       atomic_load_explicit(&loop->ts_pending, memory_order_relaxed) != 0) {
     return true;
   }
-  if (loop->active_timers > 0 || loop->fd_count > 0) {
+  if (loop->active_timers > 0 || loop->alive_fd_count > 0 ||
+      loop->ref_count > 0) {
     return true;
   }
   if (loop->ctx != NULL && JS_IsJobPending(loop->rt)) {
@@ -732,6 +754,11 @@ int jsrt_loop_flush_microtasks(jsrt_loop_t *loop) {
 
 int jsrt_loop_add_fd(jsrt_loop_t *loop, int fd, unsigned events, jsrt_fd_cb cb,
                      void *arg) {
+  return jsrt_loop_add_fd_ex(loop, fd, events, JSRT_FD_KEEP_ALIVE, cb, arg);
+}
+
+int jsrt_loop_add_fd_ex(jsrt_loop_t *loop, int fd, unsigned events,
+                        unsigned flags, jsrt_fd_cb cb, void *arg) {
   if (loop == NULL || cb == NULL || events == 0) {
     return JSRT_ERR_INVALID;
   }
@@ -752,8 +779,13 @@ int jsrt_loop_add_fd(jsrt_loop_t *loop, int fd, unsigned events, jsrt_fd_cb cb,
   loop->fds[fd].cb = cb;
   loop->fds[fd].arg = arg;
   loop->fds[fd].events = events;
+  loop->fds[fd].keep_alive = (flags & JSRT_FD_KEEP_ALIVE) != 0;
+  loop->fds[fd].counts_alive = loop->fds[fd].keep_alive;
   loop->fds[fd].in_use = true;
   loop->fd_count++;
+  if (loop->fds[fd].counts_alive) {
+    loop->alive_fd_count++;
+  }
   return JSRT_OK;
 }
 
@@ -768,9 +800,14 @@ int jsrt_loop_update_fd(jsrt_loop_t *loop, int fd, unsigned events) {
   struct epoll_event event;
   memset(&event, 0, sizeof(event));
   if (events == 0) {
-    /* Temporarily disable without losing the registration. */
+    /* Temporarily disable without losing the registration; a disabled fd must
+     * not keep the loop alive. */
     if (epoll_ctl(loop->epfd, EPOLL_CTL_DEL, fd, NULL) != 0) {
       return JSRT_ERR_IO;
+    }
+    if (registration->counts_alive) {
+      registration->counts_alive = false;
+      loop->alive_fd_count--;
     }
     registration->events = 0;
     return JSRT_OK;
@@ -780,6 +817,10 @@ int jsrt_loop_update_fd(jsrt_loop_t *loop, int fd, unsigned events) {
   const int op = registration->events == 0 ? EPOLL_CTL_ADD : EPOLL_CTL_MOD;
   if (epoll_ctl(loop->epfd, op, fd, &event) != 0) {
     return JSRT_ERR_IO;
+  }
+  if (!registration->counts_alive && registration->keep_alive) {
+    registration->counts_alive = true;
+    loop->alive_fd_count++;
   }
   registration->events = events;
   return JSRT_OK;
@@ -796,6 +837,9 @@ int jsrt_loop_remove_fd(jsrt_loop_t *loop, int fd) {
   if (registration->events != 0 &&
       epoll_ctl(loop->epfd, EPOLL_CTL_DEL, fd, NULL) != 0) {
     return JSRT_ERR_IO;
+  }
+  if (registration->counts_alive) {
+    loop->alive_fd_count--;
   }
   memset(registration, 0, sizeof(*registration));
   loop->fd_count--;

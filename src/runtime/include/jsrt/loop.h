@@ -50,6 +50,9 @@ typedef struct jsrt_loop jsrt_loop_t;
 #define JSRT_IO_ERROR 0x04u
 #define JSRT_IO_HANGUP 0x08u
 
+/* Registration flag: the fd keeps the loop alive (default for add_fd). */
+#define JSRT_FD_KEEP_ALIVE 0x01u
+
 typedef enum jsrt_status {
   JSRT_OK = 0,
   JSRT_ERR_INVALID = -1,  /* invalid argument */
@@ -97,9 +100,15 @@ JSRT_API int jsrt_loop_run(jsrt_loop_t *loop, jsrt_run_mode mode);
  * call from a callback and from other threads. */
 JSRT_API void jsrt_loop_stop(jsrt_loop_t *loop);
 
-/* True when the loop still has tasks, timers, file descriptors or pending
- * microtasks. */
+/* True when the loop still has tasks, timers, keep-alive file descriptors,
+ * pending microtasks or outstanding references. */
 JSRT_API bool jsrt_loop_is_alive(const jsrt_loop_t *loop);
+
+/* Reference counting for asynchronous requests that do not own a keep-alive
+ * fd (thread pool work, in-flight DNS lookups, ...). While the count is above
+ * zero the loop keeps running. Both calls must be made from the loop thread. */
+JSRT_API void jsrt_loop_ref(jsrt_loop_t *loop);
+JSRT_API void jsrt_loop_unref(jsrt_loop_t *loop);
 
 /* Monotonic clock used for timers, in milliseconds. */
 JSRT_API int64_t jsrt_loop_now_ms(const jsrt_loop_t *loop);
@@ -127,6 +136,12 @@ JSRT_API int jsrt_loop_flush_microtasks(jsrt_loop_t *loop);
  * not close it. Returns JSRT_OK or a negative jsrt_status. */
 JSRT_API int jsrt_loop_add_fd(jsrt_loop_t *loop, int fd, unsigned events, jsrt_fd_cb cb,
                      void *arg);
+
+/* Like jsrt_loop_add_fd(), with explicit flags (JSRT_FD_KEEP_ALIVE). Internal
+ * plumbing such as the thread pool completion pipe registers without the flag
+ * so it cannot keep the process alive. */
+JSRT_API int jsrt_loop_add_fd_ex(jsrt_loop_t *loop, int fd, unsigned events,
+                        unsigned flags, jsrt_fd_cb cb, void *arg);
 
 /* Change the event mask of a registered fd. events may be 0 to temporarily
  * disable readiness notification without removing the registration. */

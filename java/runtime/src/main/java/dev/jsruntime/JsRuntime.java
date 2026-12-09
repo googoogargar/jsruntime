@@ -1,0 +1,82 @@
+package dev.jsruntime;
+
+/**
+ * Java entry point for the JSRuntime native library.
+ *
+ * <p>All methods must be used from the thread that created the instance: that
+ * thread is the JavaScript event loop thread while {@link #run()} executes.
+ * An instance is not thread safe.</p>
+ */
+public final class JsRuntime implements AutoCloseable {
+    static {
+        System.loadLibrary("jsruntime");
+    }
+
+    private long handle;
+
+    public JsRuntime() {
+        handle = nativeCreate();
+        if (handle == 0) {
+            throw new IllegalStateException("cannot create the JavaScript runtime");
+        }
+    }
+
+    /** Evaluates a classic script in the global scope; returns its completion value. */
+    public String eval(String source) {
+        return eval(source, "<eval>");
+    }
+
+    /**
+     * Evaluates a classic script in the global scope.
+     *
+     * @param source    JavaScript source code
+     * @param filename  name used in stack traces
+     * @return the completion value converted to a string
+     * @throws RuntimeException when the script throws
+     */
+    public String eval(String source, String filename) {
+        ensureOpen();
+        return nativeEval(handle, source, filename);
+    }
+
+    /**
+     * Runs the event loop until it has no more work.
+     *
+     * @throws RuntimeException on uncaught exceptions or unhandled rejections
+     */
+    public void run() {
+        ensureOpen();
+        nativeRun(handle);
+    }
+
+    /** Version of the runtime library, e.g. {@code 0.1.0}. */
+    public static String version() {
+        return nativeVersion();
+    }
+
+    @Override
+    public void close() {
+        if (handle != 0) {
+            nativeDestroy(handle);
+            handle = 0;
+        }
+    }
+
+    private void ensureOpen() {
+        if (handle == 0) {
+            throw new IllegalStateException("JSRuntime instance is closed");
+        }
+    }
+
+    // --- native methods ----------------------------------------------------
+
+    private static native long nativeCreate();
+
+    private static native void nativeDestroy(long handle);
+
+    private static native String nativeEval(long handle, String source, String filename);
+
+    private static native int nativeRun(long handle);
+
+    private static native String nativeVersion();
+}

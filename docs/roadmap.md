@@ -37,7 +37,8 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | Runtime context + qbc bootstrap | ✅ | `JS_ReadObject` bootstrap, max stack, error reporting |
 | Host test suite | ✅ | event-loop semantics (6 scenarios) |
 | General thread pool (size 2) | ✅ | self-pipe in epoll, per-worker JNIEnv, shutdown drains queue |
-| JNI runtime bootstrap (`JNI_OnLoad`, Java API) | ⬜ | |
+| JNI runtime bootstrap (`JNI_OnLoad`, Java API) | ✅ | `dev.jsruntime.JsRuntime`: create/eval/run/destroy, exceptions as Java exceptions |
+| JNI/Node-API SDK headers | ✅ | `jni.h` + `jni_md.h` and node-api headers staged in `build/runtime/include` |
 | ShadowRealm | ⬜ | |
 | Module system (CJS/ESM, TS strip, wasm imports) | ⬜ | |
 | `assert` | ⬜ | |
@@ -83,3 +84,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | --- | --- |
 | 1 | Monorepo, 8 pinned submodules, host/Android build system, event loop with tests, qbc bootstrap pipeline, architecture docs. |
 | 2 | General thread pool (2 workers, self-pipe, JNIEnv, shutdown), sqlite + ada local amalgamation with smoke tests, output variants for dev presets. |
+| 3 | JNI runtime bridge + Java jar, JNI/N-API SDK headers, loop keep-alive/fd ref semantics (fixes loop hanging on internal pipes), exception/rejection message formatting, host JVM test. |

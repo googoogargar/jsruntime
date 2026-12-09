@@ -161,9 +161,50 @@ static void test_shutdown_drains_queue(void) {
 
 /* ------------------------------------------------------------------------- */
 
+static atomic_int quick_delivered;
+
+static void quick_work(void *arg) {
+  (void)arg;
+  usleep(10 * 1000);
+}
+
+static void quick_after(void *arg, int status) {
+  (void)arg;
+  (void)status;
+  atomic_store(&quick_delivered, 1);
+}
+
+static void test_loop_lifetime(void) {
+  jsrt_context_t *context = jsrt_context_new();
+  check(context != NULL, "context created for loop lifetime test");
+  if (context == NULL) {
+    return;
+  }
+  jsrt_loop_t *loop = jsrt_context_loop(context);
+  jsrt_threadpool_t *pool = jsrt_context_threadpool(context);
+  check(pool != NULL, "pool exists");
+
+  /* An idle pool must not keep the process alive: its completion pipe is
+   * registered with epoll, but without the keep-alive flag. */
+  check(jsrt_loop_run(loop, JSRT_RUN_DEFAULT) == JSRT_OK,
+        "loop returns immediately with an idle pool");
+  check(!jsrt_loop_is_alive(loop), "idle pool does not keep the loop alive");
+
+  /* Pending work does keep the loop alive until its completion is delivered. */
+  atomic_init(&quick_delivered, 0);
+  check(jsrt_threadpool_submit(pool, quick_work, quick_after, NULL) == JSRT_OK,
+        "work submitted without timers or fds");
+  check(jsrt_loop_run(loop, JSRT_RUN_DEFAULT) == JSRT_OK,
+        "loop waited for the pending work item");
+  check(atomic_load(&quick_delivered) == 1, "completion delivered before loop exit");
+  check(!jsrt_loop_is_alive(loop), "loop is idle again after the completion");
+  jsrt_context_free(context);
+}
+
 int main(void) {
   test_concurrent_workers();
   test_shutdown_drains_queue();
+  test_loop_lifetime();
 
   if (failures != 0) {
     fprintf(stderr, "%d check(s) failed\n", failures);

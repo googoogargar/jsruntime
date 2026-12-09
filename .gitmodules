@@ -24,3 +24,6 @@
 [submodule "3rdParty/brotli"]
 	path = 3rdParty/brotli
 	url = https://github.com/google/brotli.git
+[submodule "3rdParty/node-api-headers"]
+	path = 3rdParty/node-api-headers
+	url = https://github.com/nodejs/node-api-headers.git

@@ -52,6 +52,11 @@ struct jsrt_threadpool {
   jsrt_threadpool_task_t *done_head;
   jsrt_threadpool_task_t *done_tail;
 
+  /* Work items queued, running or completed-but-not-yet-delivered. While it is
+   * non-zero the loop holds a reference so it cannot exit before the after
+   * callback runs (loop-thread only bookkeeping). */
+  size_t outstanding;
+
   jsrt_threadpool_worker_t workers[JSRT_THREADPOOL_SIZE];
   bool shutdown;
   jsrt_javavm_t *vm;
@@ -188,6 +193,9 @@ static void on_completions(jsrt_loop_t *loop, int fd, unsigned events, void *arg
 
   while (list != NULL) {
     jsrt_threadpool_task_t *next = list->next;
+    if (--pool->outstanding == 0) {
+      jsrt_loop_unref(pool->loop);
+    }
     if (list->after != NULL) {
       list->after(list->arg, JSRT_THREADPOOL_OK);
     }
@@ -231,8 +239,8 @@ jsrt_threadpool_t *jsrt_threadpool_new(jsrt_loop_t *loop) {
     return NULL;
   }
 
-  if (jsrt_loop_add_fd(loop, pool->pipe_fds[0], JSRT_IO_READ, on_completions,
-                       pool) != JSRT_OK) {
+  if (jsrt_loop_add_fd_ex(loop, pool->pipe_fds[0], JSRT_IO_READ, 0,
+                          on_completions, pool) != JSRT_OK) {
     pthread_cond_destroy(&pool->work_cond);
     pthread_mutex_destroy(&pool->lock);
     close(pool->pipe_fds[0]);
@@ -288,17 +296,27 @@ void jsrt_threadpool_free(jsrt_threadpool_t *pool) {
 
   /* Drop queued work and undelivered completions. Callers must not free the
    * pool while the loop (or JavaScript) still expects after callbacks. */
+  size_t dropped = 0;
   jsrt_threadpool_task_t *task = pool->work_head;
   while (task != NULL) {
     jsrt_threadpool_task_t *next = task->next;
     free(task);
+    dropped++;
     task = next;
   }
   task = pool->done_head;
   while (task != NULL) {
     jsrt_threadpool_task_t *next = task->next;
     free(task);
+    dropped++;
     task = next;
+  }
+  if (dropped > 0) {
+    size_t accounted = dropped < pool->outstanding ? dropped : pool->outstanding;
+    pool->outstanding -= accounted;
+    if (pool->outstanding == 0) {
+      jsrt_loop_unref(pool->loop);
+    }
   }
 
   pthread_cond_destroy(&pool->work_cond);
@@ -339,6 +357,10 @@ int jsrt_threadpool_submit(jsrt_threadpool_t *pool, jsrt_threadpool_work_cb work
   }
   pool->work_tail = task;
   pool->work_count++;
+  if (pool->outstanding++ == 0) {
+    /* Keep the loop alive until the completion callback has been delivered. */
+    jsrt_loop_ref(pool->loop);
+  }
   pthread_cond_signal(&pool->work_cond);
   pthread_mutex_unlock(&pool->lock);
   return JSRT_OK;

@@ -59,8 +59,11 @@ build/
 │   ├── include/quickjs*.h
 │   └── lib/libquickjs{,-libc}.a
 ├── runtime/
-│   ├── include/jsrt/loop.h
+│   ├── include/jsrt/loop.h      # only new runtime API header
+│   ├── include/jni.h, jni_md.h  # platform JNI headers (NDK / JDK)
+│   ├── include/node_api*.h      # Node-API headers
 │   └── lib/libjsruntime.so      # host
+├── javaruntime/lib/jsruntime.jar  # Java bridge used by embedders and tests
 └── runtime/arm64-v8a/lib/libjsruntime.so   # Android
 ```
 
@@ -72,6 +75,15 @@ Development builds that must not clobber the default host products set
 `build/runtime/asan/lib/libjsruntime.so`. Android builds use the ABI segment
 instead. The default `host` preset uses the plain `build/<name>/{bin,include,lib}`
 layout.
+
+### JNI bridge and Java jar
+
+`lib/runtime` implements the native methods of `dev.jsruntime.JsRuntime` and
+exports `JNI_OnLoad`; `lib/javaruntime` compiles the Java class into
+`build/javaruntime/lib/jsruntime.jar` (Java 8 bytecode, plain `java.*` only, so
+the same jar works on Android and in the host JNI tests). The JNI header set
+(NDK sysroot on Android, JDK on the host) and the Node-API headers are staged
+into `build/runtime/include` as part of the SDK.
 
 ### Amalgamated dependencies
 

@@ -18,8 +18,6 @@
     });
   };
 
-  defineHidden(global, "__jsrt_version__", "0.1.0");
-
   if (typeof global.queueMicrotask !== "function") {
     defineHidden(global, "queueMicrotask", function queueMicrotask(callback) {
       if (typeof callback !== "function") {

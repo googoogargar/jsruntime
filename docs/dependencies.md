@@ -15,6 +15,7 @@ and never modify the upstream sources.
 | wasm3 | [wasm3/wasm3](https://github.com/wasm3/wasm3) | `v0.9.1-beta.1` | `ac3c1dd1` | MIT | `lib/wasm3` |
 | zstd | [facebook/zstd](https://github.com/facebook/zstd) | `release` (v1.6.0) | `916e8e70` | BSD-3-Clause / GPL-2.0 | `lib/zstd` |
 | brotli | [google/brotli](https://github.com/google/brotli) | `v1.2.1` | `db24a98a` | MIT | `lib/brotli` |
+| node-api-headers | [nodejs/node-api-headers](https://github.com/nodejs/node-api-headers) | `v1.9.0` | `8d0ef96a` | MIT | staged into the SDK include dir |
 
 ## Policies
 
@@ -42,6 +43,7 @@ and never modify the upstream sources.
 | --- | --- | --- |
 | sqlite | ✅ built | local amalgamation (configure + make out of tree, host tools), `-DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION` |
 | ada-url | ✅ built | `singleheader/amalgamate.py` → `ada.h`/`ada.cpp`, C++20, verified by the dependency smoke test |
+| node-api-headers | ✅ shipped | `node_api.h`, `node_api_types.h`, `js_native_api*.h` staged into `build/runtime/include` (N-API implementation itself lands with the `napi` subproject) |
 | llhttp | planned (networking milestone) | server-side HTTP parsing |
 | nghttp2 | planned (networking milestone) | HTTP/2 server |
 | wasm3 | planned (ecosystem milestone) | interpreter only, no JIT |
