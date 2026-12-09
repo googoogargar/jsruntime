@@ -65,7 +65,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
 | `readline`, `tty` | ✅ | Interface (question/prompt/setPrompt/line events/async iterator/close), **readline/promises (Promise question)**, tty.ReadStream/WriteStream with Android-safe isTTY semantics |
-| `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants (signals/errno/priority/dlopen); process env/cwd/argv/version/hrtime/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific process fields remain |
+| `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants; process env/cwd/argv/version/hrtime/**cpuUsage/resourceUsage**/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific process fields remain |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
@@ -202,3 +202,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 103 | node:readline/promises: Promise-based Interface wrapper (question returns a Promise) registered alongside node:readline from the readline component; test checks the exports/question Promise. |
 | 104 | Buffer helpers: isAscii/isUtf8 validators and module-level atob/btoa exports (plus Buffer.atob/btoa); tests cover validators and base64 helpers. |
 | 105 | Legacy url APIs: url.parse (fields + query parsing), url.format, url.resolve and url.resolveObject; tests cover field extraction, formatting and relative resolution. |
+| 106 | process.cpuUsage/resourceUsage: getrusage-backed user/system CPU usage (with delta form) and full resource usage fields; tests cover both APIs. |

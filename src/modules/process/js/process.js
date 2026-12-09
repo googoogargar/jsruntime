@@ -111,6 +111,19 @@ process.hrtime.bigint = function bigint() {
   return native.hrtimeNs();
 };
 
+process.cpuUsage = function cpuUsage(previous) {
+  const usage = native.cpuUsage();
+  if (previous !== undefined && previous !== null) {
+    usage.user -= Number(previous.user) || 0;
+    usage.system -= Number(previous.system) || 0;
+  }
+  return usage;
+};
+
+process.resourceUsage = function resourceUsage() {
+  return native.resourceUsage();
+};
+
 process.uptime = function uptime() {
   return native.uptimeMs() / 1000;
 };

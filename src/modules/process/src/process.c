@@ -12,6 +12,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -228,6 +229,55 @@ static JSValue native_hrtime_ns(JSContext *ctx, JSValueConst this_val, int argc,
     start_ns = monotonic_ns();
   }
   return JS_NewBigInt64(ctx, monotonic_ns() - start_ns);
+}
+
+static JSValue native_cpu_usage(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  struct rusage usage;
+  memset(&usage, 0, sizeof(usage));
+  getrusage(RUSAGE_SELF, &usage);
+  JSValue result = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, result, "user",
+                    JS_NewFloat64(ctx,
+                        (double)usage.ru_utime.tv_sec * 1000000.0 +
+                        (double)usage.ru_utime.tv_usec));
+  JS_SetPropertyStr(ctx, result, "system",
+                    JS_NewFloat64(ctx,
+                        (double)usage.ru_stime.tv_sec * 1000000.0 +
+                        (double)usage.ru_stime.tv_usec));
+  return result;
+}
+
+static JSValue native_resource_usage(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  struct rusage usage;
+  memset(&usage, 0, sizeof(usage));
+  getrusage(RUSAGE_SELF, &usage);
+  JSValue result = JS_NewObject(ctx);
+#define SET_RUSAGE_FIELD(name, value) \
+  JS_SetPropertyStr(ctx, result, name, JS_NewInt64(ctx, (int64_t)(value)))
+  SET_RUSAGE_FIELD("maxRSS", usage.ru_maxrss);
+  SET_RUSAGE_FIELD("sharedMemorySize", usage.ru_ixrss);
+  SET_RUSAGE_FIELD("unsharedDataSize", usage.ru_idrss);
+  SET_RUSAGE_FIELD("unsharedStackSize", usage.ru_isrss);
+  SET_RUSAGE_FIELD("minorPageFault", usage.ru_minflt);
+  SET_RUSAGE_FIELD("majorPageFault", usage.ru_majflt);
+  SET_RUSAGE_FIELD("swappedOut", usage.ru_nswap);
+  SET_RUSAGE_FIELD("fsRead", usage.ru_inblock);
+  SET_RUSAGE_FIELD("fsWrite", usage.ru_oublock);
+  SET_RUSAGE_FIELD("ipcSent", usage.ru_msgsnd);
+  SET_RUSAGE_FIELD("ipcReceived", usage.ru_msgrcv);
+  SET_RUSAGE_FIELD("signalsCount", usage.ru_nsignals);
+  SET_RUSAGE_FIELD("voluntaryContextSwitches", usage.ru_nvcsw);
+  SET_RUSAGE_FIELD("involuntaryContextSwitches", usage.ru_nivcsw);
+#undef SET_RUSAGE_FIELD
+  return result;
 }
 
 static JSValue native_uptime_ms(JSContext *ctx, JSValueConst this_val, int argc,
@@ -540,6 +590,10 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_hrtime_ns, "hrtimeNs", 0));
   define_hidden_property(ctx, native, "uptimeMs",
                          JS_NewCFunction(ctx, native_uptime_ms, "uptimeMs", 0));
+  define_hidden_property(ctx, native, "cpuUsage",
+                         JS_NewCFunction(ctx, native_cpu_usage, "cpuUsage", 0));
+  define_hidden_property(ctx, native, "resourceUsage",
+                         JS_NewCFunction(ctx, native_resource_usage, "resourceUsage", 0));
   define_hidden_property(
       ctx, native, "writeSync",
       JS_NewCFunction(ctx, native_write_sync, "writeSync", 2));
