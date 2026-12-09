@@ -160,7 +160,7 @@ polyfill), `worker_threads` (ShadowRealm
 pseudo workers), the degraded `diagnostic_channel`/`inspector`/`perf_hooks`/`v8`
 stubs, the `global` platform objects (EventTarget, Abort*, Blob/File,
 structuredClone), `sqlite` (sync + thread-pool async), `zlib` (zlib/brotli/zstd, sync + thread-pool async), `wasm` (wasm3
-interpreter, no JIT), `child_process` (JNI Runtime.exec), `http2` (nghttp2 h2c server), `napi` (N-API subset + .node loader), `async_hooks`/`async_context`, and the degraded `readline`/`tty` modules,
+interpreter, no JIT), `child_process` (JNI Runtime.exec), `http2` (nghttp2 h2c server), `napi` (N-API subset + .node loader, classes/wrap/externals), `async_hooks`/`async_context`, and the degraded `readline`/`tty` modules,
 the `stream`
 core classes, the Web Streams API, `vm` (realm-backed contexts) and the core
 `util` helpers. `process.stdout`/`stderr` are written

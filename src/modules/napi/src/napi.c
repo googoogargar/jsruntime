@@ -79,6 +79,7 @@ static void free_values_until(napi_env env, napi_value mark) {
 }
 
 static napi_env__ *env_list;
+static void *get_wrap_object(JSContext *ctx, JSValueConst value);
 static napi_env__ *last_env;
 
 typedef struct napi_async_work__ {
@@ -307,6 +308,8 @@ napi_status napi_typeof(napi_env env, napi_value value, napi_valuetype *result) 
     *result = napi_bigint;
   } else if (JS_IsFunction(env->ctx, input)) {
     *result = napi_function;
+  } else if (get_wrap_object(env->ctx, input) != NULL) {
+    *result = napi_external;
   } else {
     *result = napi_object;
   }
@@ -760,6 +763,8 @@ static JSValue native_load(JSContext *ctx, JSValueConst this_val, int argc,
   return output;
 }
 
+static void napi_cleanup_classes(jsrt_context_t *context);
+
 static void napi_cleanup(void *arg) {
   jsrt_context_t *context = arg;
   napi_env__ **link = &env_list;
@@ -781,6 +786,367 @@ static void napi_cleanup(void *arg) {
     }
     link = &env->next_env;
   }
+  napi_cleanup_classes(context);
+}
+
+
+/* ------------------------------------------------------------------------- */
+/* Classes, wrapping, externals and references                               */
+/* ------------------------------------------------------------------------- */
+
+typedef struct {
+  void *data;
+  napi_finalize finalize;
+  void *hint;
+} napi_wrap_data;
+
+typedef struct napi_ref__ {
+  JSValue value;
+} napi_ref__;
+
+static JSClassID napi_wrap_class_id;
+static bool napi_wrap_class_created;
+
+static void napi_wrap_finalizer(JSRuntime *rt, JSValue value) {
+  (void)rt;
+  napi_wrap_data *data = JS_GetOpaque(value, napi_wrap_class_id);
+  if (data == NULL) {
+    return;
+  }
+  if (data->finalize != NULL) {
+    data->finalize(NULL, data->data, data->hint);
+  }
+  free(data);
+}
+
+static const JSClassDef k_napi_wrap_class = {
+    .class_name = "NapiWrap",
+    .finalizer = napi_wrap_finalizer,
+};
+
+static void ensure_wrap_class(JSContext *ctx) {
+  if (!napi_wrap_class_created) {
+    JS_NewClassID(&napi_wrap_class_id);
+    napi_wrap_class_created = true;
+  }
+  (void)JS_NewClass(JS_GetRuntime(ctx), napi_wrap_class_id, &k_napi_wrap_class);
+}
+
+static JSValue make_wrap_object(JSContext *ctx, void *native,
+                                napi_finalize finalize, void *hint) {
+  ensure_wrap_class(ctx);
+  JSValue object = JS_NewObjectClass(ctx, (int)napi_wrap_class_id);
+  if (JS_IsException(object)) {
+    return object;
+  }
+  napi_wrap_data *data = calloc(1, sizeof(*data));
+  if (data == NULL) {
+    JS_FreeValue(ctx, object);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  data->data = native;
+  data->finalize = finalize;
+  data->hint = hint;
+  JS_SetOpaque(object, data);
+  return object;
+}
+
+static void *get_wrap_object(JSContext *ctx, JSValueConst value) {
+  if (!napi_wrap_class_created || !JS_IsObject(value)) {
+    return NULL;
+  }
+  return JS_GetOpaque(value, napi_wrap_class_id);
+}
+
+static JSValue make_method_jsvalue(napi_env env, napi_callback callback,
+                                   void *data) {
+  JSValue values[3];
+  values[0] = JS_NewInt64(env->ctx, (int64_t)(intptr_t)env);
+  values[1] = JS_NewInt64(env->ctx, (int64_t)(intptr_t)callback);
+  values[2] = JS_NewInt64(env->ctx, (int64_t)(intptr_t)data);
+  JSValue function = JS_NewCFunctionData(env->ctx, napi_function_trampoline, 0, 0,
+                                         3, values);
+  for (int i = 0; i < 3; i++) {
+    JS_FreeValue(env->ctx, values[i]);
+  }
+  return function;
+}
+
+typedef struct {
+  napi_env env;
+  napi_callback constructor;
+  void *data;
+  napi_property_descriptor *properties;
+  size_t property_count;
+  JSValue prototype;
+  uint64_t context;
+} napi_class_data;
+
+static napi_class_data **class_registry;
+static size_t class_registry_count;
+
+static void napi_cleanup_classes(jsrt_context_t *context) {
+  size_t write = 0;
+  for (size_t i = 0; i < class_registry_count; i++) {
+    napi_class_data *class_data = class_registry[i];
+    if (class_data->context != (uint64_t)(uintptr_t)context) {
+      class_registry[write++] = class_data;
+      continue;
+    }
+    JS_FreeValue(jsrt_context_js(context), class_data->prototype);
+    free(class_data);
+  }
+  class_registry_count = write;
+}
+
+static JSValue napi_class_trampoline(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv, int magic) {
+  if (magic < 0 || (size_t)magic >= class_registry_count) {
+    return JS_ThrowInternalError(ctx, "napi class is gone");
+  }
+  napi_class_data *class_data = class_registry[magic];
+  napi_env env = class_data->env;
+  napi_callback constructor = class_data->constructor;
+  void *data_pointer = class_data->data;
+  if (env == NULL) {
+    return JS_ThrowInternalError(ctx, "napi environment is gone");
+  }
+  JSValue instance = JS_NewObjectProto(ctx, class_data->prototype);
+  if (JS_IsException(instance)) {
+    return instance;
+  }
+  napi_value mark = env->values;
+  struct napi_callback_info__ info;
+  memset(&info, 0, sizeof(info));
+  info.argc = (size_t)argc;
+  info.argv = calloc((size_t)argc, sizeof(napi_value));
+  if (argc > 0 && info.argv == NULL) {
+    JS_FreeValue(ctx, instance);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  for (int i = 0; i < argc; i++) {
+    info.argv[i] = wrap_value(env, JS_DupValue(ctx, argv[i]));
+  }
+  info.this_value = wrap_value(env, JS_DupValue(ctx, instance));
+  info.data = data_pointer;
+  napi_value result = constructor(env, &info);
+  JSValue output = instance;
+  if (result != NULL) {
+    JSValue value = ((napi_value__ *)result)->value;
+    if (!JS_IsUndefined(value) && !JS_IsNull(value)) {
+      JS_FreeValue(ctx, output);
+      output = JS_DupValue(ctx, value);
+    }
+  }
+  JSValue exception = JS_UNDEFINED;
+  bool pending = env->pending;
+  if (pending) {
+    exception = env->last_exception;
+    env->last_exception = JS_UNDEFINED;
+    env->pending = false;
+    JS_FreeValue(ctx, output);
+  }
+  free(info.argv);
+  free_values_until(env, mark);
+  return pending ? exception : output;
+}
+
+napi_status napi_define_class(napi_env env, const char *utf8name, size_t length,
+                              napi_callback constructor, void *data,
+                              size_t property_count,
+                              const napi_property_descriptor *properties,
+                              napi_value *result) {
+  (void)length;
+  JSContext *ctx = env->ctx;
+  napi_class_data *class_data = calloc(1, sizeof(*class_data));
+  if (class_data == NULL) {
+    return napi_generic_failure;
+  }
+  class_data->env = env;
+  class_data->constructor = constructor;
+  class_data->data = data;
+  class_data->context = (uint64_t)(uintptr_t)env->context;
+  napi_class_data **grown = realloc(class_registry,
+                                    (class_registry_count + 1) * sizeof(*grown));
+  if (grown == NULL) {
+    free(class_data);
+    return napi_generic_failure;
+  }
+  class_registry = grown;
+  int magic = (int)class_registry_count;
+  class_registry[class_registry_count++] = class_data;
+  JSValue constructor_value = JS_NewCFunctionMagic(
+      ctx, napi_class_trampoline, utf8name != NULL ? utf8name : "NapiClass", 0,
+      JS_CFUNC_constructor_magic, magic);
+  if (JS_IsException(constructor_value)) {
+    return napi_pending_exception;
+  }
+  if (utf8name != NULL) {
+    JS_DefinePropertyValueStr(ctx, constructor_value, "name",
+                              JS_NewString(ctx, utf8name),
+                              JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  }
+  JSValue prototype = JS_NewObject(ctx);
+  class_data->prototype = JS_DupValue(ctx, prototype);
+  JS_SetPropertyStr(ctx, constructor_value, "prototype", JS_DupValue(ctx, prototype));
+  JS_SetConstructor(ctx, constructor_value, prototype);
+  JS_SetPropertyStr(ctx, prototype, "constructor", JS_DupValue(ctx, constructor_value));
+  for (size_t i = 0; i < property_count; i++) {
+    const napi_property_descriptor *property = &properties[i];
+    const char *name = property->utf8name;
+    if (name == NULL && property->name != NULL) {
+      name = (const char *)(intptr_t)property->name;
+    }
+    if (name == NULL) {
+      continue;
+    }
+    JSValue target = (property->attributes & napi_static) != 0 ? constructor_value
+                                                              : prototype;
+    if (property->method != NULL) {
+      JS_SetPropertyStr(ctx, target, name,
+                        make_method_jsvalue(env, property->method, property->data));
+    } else if (property->getter != NULL || property->setter != NULL) {
+      JSValue getter_value = property->getter != NULL
+          ? make_method_jsvalue(env, property->getter, property->data)
+          : JS_UNDEFINED;
+      JSValue setter_value = property->setter != NULL
+          ? make_method_jsvalue(env, property->setter, property->data)
+          : JS_UNDEFINED;
+      JS_DefinePropertyGetSet(ctx, target, JS_NewAtom(ctx, name), getter_value,
+                              setter_value,
+                              JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE);
+    } else if (property->value != NULL) {
+      JS_SetPropertyStr(ctx, target, name,
+                        JS_DupValue(ctx, unwrap_value(env, property->value)));
+    }
+  }
+  JS_FreeValue(ctx, prototype);
+  *result = wrap_value(env, constructor_value);
+  return napi_ok;
+}
+
+napi_status napi_wrap(napi_env env, napi_value js_object, void *native_object,
+                      napi_finalize finalize_cb, void *finalize_hint,
+                      napi_ref *result) {
+  JSContext *ctx = env->ctx;
+  JSValue wrapper = make_wrap_object(ctx, native_object, finalize_cb, finalize_hint);
+  if (JS_IsException(wrapper)) {
+    return napi_pending_exception;
+  }
+  JS_SetPropertyStr(ctx, unwrap_value(env, js_object), "__jsrt_napi_wrap",
+                    JS_DupValue(ctx, wrapper));
+  if (result != NULL) {
+    napi_ref__ *reference = calloc(1, sizeof(*reference));
+    if (reference != NULL) {
+      reference->value = JS_DupValue(ctx, unwrap_value(env, js_object));
+      *result = (napi_ref)reference;
+    }
+  }
+  JS_FreeValue(ctx, wrapper);
+  return napi_ok;
+}
+
+napi_status napi_unwrap(napi_env env, napi_value js_object, void **result) {
+  JSContext *ctx = env->ctx;
+  JSValue wrapper = JS_GetPropertyStr(ctx, unwrap_value(env, js_object),
+                                      "__jsrt_napi_wrap");
+  if (JS_IsException(wrapper) || JS_IsUndefined(wrapper)) {
+    JS_FreeValue(ctx, wrapper);
+    return napi_invalid_arg;
+  }
+  napi_wrap_data *data = (napi_wrap_data *)get_wrap_object(ctx, wrapper);
+  JS_FreeValue(ctx, wrapper);
+  if (data == NULL) {
+    return napi_invalid_arg;
+  }
+  *result = data->data;
+  return napi_ok;
+}
+
+napi_status napi_remove_wrap(napi_env env, napi_value js_object, void **result) {
+  JSContext *ctx = env->ctx;
+  JSValue wrapper = JS_GetPropertyStr(ctx, unwrap_value(env, js_object),
+                                      "__jsrt_napi_wrap");
+  if (JS_IsException(wrapper) || JS_IsUndefined(wrapper)) {
+    JS_FreeValue(ctx, wrapper);
+    return napi_invalid_arg;
+  }
+  napi_wrap_data *data = (napi_wrap_data *)get_wrap_object(ctx, wrapper);
+  if (data != NULL && result != NULL) {
+    *result = data->data;
+  }
+  JS_SetPropertyStr(ctx, unwrap_value(env, js_object), "__jsrt_napi_wrap",
+                    JS_UNDEFINED);
+  JS_FreeValue(ctx, wrapper);
+  return data != NULL ? napi_ok : napi_invalid_arg;
+}
+
+napi_status napi_create_external(napi_env env, void *data,
+                                 napi_finalize finalize_cb, void *finalize_hint,
+                                 napi_value *result) {
+  JSValue wrapper = make_wrap_object(env->ctx, data, finalize_cb, finalize_hint);
+  if (JS_IsException(wrapper)) {
+    return napi_pending_exception;
+  }
+  *result = wrap_value(env, wrapper);
+  return napi_ok;
+}
+
+napi_status napi_get_value_external(napi_env env, napi_value value, void **result) {
+  napi_wrap_data *data = (napi_wrap_data *)get_wrap_object(env->ctx, unwrap_value(env, value));
+  if (data == NULL) {
+    return napi_invalid_arg;
+  }
+  *result = data->data;
+  return napi_ok;
+}
+
+napi_status napi_create_reference(napi_env env, napi_value value, uint32_t refcount,
+                                  napi_ref *result) {
+  (void)refcount;
+  napi_ref__ *reference = calloc(1, sizeof(*reference));
+  if (reference == NULL) {
+    return napi_generic_failure;
+  }
+  reference->value = JS_DupValue(env->ctx, unwrap_value(env, value));
+  *result = (napi_ref)reference;
+  return napi_ok;
+}
+
+napi_status napi_delete_reference(napi_env env, napi_ref ref) {
+  if (ref != NULL) {
+    JS_FreeValue(env->ctx, ref->value);
+    free(ref);
+  }
+  return napi_ok;
+}
+
+napi_status napi_get_reference_value(napi_env env, napi_ref ref,
+                                     napi_value *result) {
+  if (ref == NULL) {
+    *result = NULL;
+    return napi_invalid_arg;
+  }
+  *result = wrap_value(env, JS_DupValue(env->ctx, ref->value));
+  return napi_ok;
+}
+
+napi_status napi_reference_ref(napi_env env, napi_ref ref, uint32_t *result) {
+  (void)env;
+  (void)ref;
+  if (result != NULL) {
+    *result = 1;
+  }
+  return napi_ok;
+}
+
+napi_status napi_reference_unref(napi_env env, napi_ref ref, uint32_t *result) {
+  (void)env;
+  (void)ref;
+  if (result != NULL) {
+    *result = 0;
+  }
+  return napi_ok;
 }
 
 /* ------------------------------------------------------------------------- */

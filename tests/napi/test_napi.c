@@ -51,7 +51,14 @@ int main(void) {
            "check('greet', addon.greet('napi') === 'hello napi');\n"
            "const object = addon.makeObject();\n"
            "check('object property', object !== null && object.answer === 42);\n"
-           "check('module cache', require('%s') === addon);\n",
+           "check('module cache', require('%s') === addon);\n"
+           "check('class export type', typeof addon.Counter === 'function');\n"
+           "const counter = new addon.Counter();\n"
+           "check('ctor prototype method', typeof addon.Counter.prototype.increment === 'function');\n"
+           "check('instance prototype', Object.getPrototypeOf(counter) === addon.Counter.prototype);\n"
+           "check('instance method type', typeof counter.increment === 'function');\n"
+           "check('napi class method', counter.increment() === 1 && counter.increment() === 2);\n"
+           "check('napi class getter', counter.value === 2);\n",
            ADDON_PATH, ADDON_PATH);
 
   char directory[] = "/tmp/jsrt-napi-XXXXXX";
