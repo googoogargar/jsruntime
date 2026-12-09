@@ -1,0 +1,52 @@
+name: Auto Release Tag
+
+# Generates the next yyyymmdd-iii tag (Asia/Shanghai) for every push to main
+# and starts the release workflow for it. Tags are never chosen by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute the next tag
+        id: tag
+        run: |
+          date="$(TZ=Asia/Shanghai date +%Y%m%d)"
+          existing="$(git ls-remote --tags origin "refs/tags/${date}-*" \
+            | awk -F/ '{print $NF}' \
+            | sed "s/^${date}-//" \
+            | grep -E '^[0-9]+$' \
+            | sort -n \
+            | tail -n 1 || true)"
+          next=1
+          if [[ -n "${existing}" ]]; then
+            next=$((10#${existing} + 1))
+          fi
+          tag="$(printf '%s-%03d' "${date}" "${next}")"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Next release tag: ${tag}"
+
+      - name: Create the tag and dispatch the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ steps.tag.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${tag}" -m "JSRuntime ${tag}"
+          git push origin "${tag}"
+          # Pushes made with GITHUB_TOKEN do not trigger other workflows, so
+          # dispatch the release explicitly.
+          gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref main \
+            -f tag="${tag}"

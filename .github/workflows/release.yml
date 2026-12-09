@@ -8,6 +8,10 @@ on:
     tags:
       - '[0-9]*-[0-9]*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build and release (e.g. 20261209-003)'
+        required: false
 
 permissions:
   contents: write
@@ -21,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           submodules: recursive
           fetch-depth: 0
 
@@ -69,12 +74,14 @@ jobs:
       - name: Resolve version
         id: version
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+          version="${{ inputs.tag }}"
+          if [[ -z "${version}" && "${GITHUB_REF_TYPE}" == "tag" ]]; then
             version="${GITHUB_REF_NAME}"
-          else
+          fi
+          if [[ -z "${version}" ]]; then
             version="manual-${GITHUB_SHA::8}"
           fi
-          if [[ "${GITHUB_REF_TYPE}" == "tag" && ! "${version}" =~ ^[0-9]{8}-[0-9]{3}$ ]]; then
+          if [[ "${version}" != manual-* && ! "${version}" =~ ^[0-9]{8}-[0-9]{3}$ ]]; then
             echo "Tag '${version}' does not match yyyymmdd-iii" >&2
             exit 1
           fi
@@ -103,7 +110,7 @@ jobs:
           path: dist/*
 
       - name: Publish GitHub release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -114,3 +121,44 @@ jobs:
             "dist/jsruntime-${version}.sha256" \
             --title "${version}" \
             --notes "Automated release for tag ${version}. Artifacts: Android arm64-v8a/x86_64 libjsruntime.so (qbc bundled, JNI surface), bundled OkHttp single jar, JSRuntime Java bridge jar and SDK headers."
+
+      - name: Update metadata.json
+        if: github.ref_type == 'tag' || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          commit="$(git rev-parse HEAD)"
+          repo="${GITHUB_REPOSITORY}"
+          release_url="https://github.com/${repo}/releases/tag/${version}"
+          asset_base="https://github.com/${repo}/releases/download/${version}"
+          generated_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          generated_at_cst="$(TZ=Asia/Shanghai date +%Y-%m-%dT%H:%M:%S)+08:00"
+          cat > /tmp/metadata.json <<JSON
+          {
+            "tag": "${version}",
+            "generated_at": "${generated_at}",
+            "generated_at_cst": "${generated_at_cst}",
+            "commit": "${commit}",
+            "repository": "${repo}",
+            "release_url": "${release_url}",
+            "artifacts": {
+              "android_runtime": "${asset_base}/jsruntime-${version}-android.tar.gz",
+              "okhttp_jar": "${asset_base}/jsruntime-${version}-okhttp.jar",
+              "sha256": "${asset_base}/jsruntime-${version}.sha256"
+            }
+          }
+          JSON
+          gh release upload "${version}" /tmp/metadata.json --clobber
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp /tmp/metadata.json metadata.json
+          git add metadata.json
+          if git diff --cached --quiet; then
+            echo "metadata.json already up to date"
+          else
+            git commit -m "chore: update metadata.json for ${version}"
+            git push origin main
+          fi
