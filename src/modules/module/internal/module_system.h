@@ -27,6 +27,21 @@ JSRT_INTERNAL_API int jsrt_module_register_builtin(jsrt_context_t *context,
                                                    const char *name,
                                                    JSValue exports);
 
+/* --- Lazy builtin modules ------------------------------------------------ */
+
+/* Loads (and registers) a builtin module on first use. Returns 0 on success. */
+typedef int (*jsrt_builtin_provider_fn)(jsrt_context_t *context);
+
+/* Declare a builtin module without evaluating it. The provider runs the first
+ * time the module is required (or one of its lazy globals is touched), which
+ * keeps runtime startup independent of the number of builtin modules. */
+JSRT_INTERNAL_API int jsrt_module_register_provider(
+    jsrt_context_t *context, const char *name, jsrt_builtin_provider_fn load);
+
+/* True when the provider for `name` has already been evaluated. */
+JSRT_INTERNAL_API bool jsrt_module_is_builtin_loaded(jsrt_context_t *context,
+                                                     const char *name);
+
 /* Load `filename` (absolute, or relative to the current directory) as the main
  * CommonJS module and return its exports. Returns JS_EXCEPTION when the module
  * cannot be loaded; the exception is set on the context. */

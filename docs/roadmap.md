@@ -44,7 +44,8 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `assert` | ✅ | AssertionError, ok/equal/notEqual/strict*/deep*/throws/doesNotThrow/rejects/doesNotReject/match/doesNotMatch/fail/ifError, strict mode; deep equality with prototypes, arrays, Map/Set, typed arrays |
 | `events` | 🚧 | EventEmitter core: on/once/off/emit/prepend, meta events, error semantics, listeners/rawListeners, listenerCount, removeAllListeners, eventNames, `events.once`; static `events.on` async iterator pending |
 | `path` | ✅ | POSIX implementation: normalize/join/resolve/relative/dirname/basename/extname/parse/format/isAbsolute/toNamespacedPath, sep/delimiter, `posix` self-reference; verified against Node |
-| builtin module registry | ✅ | generated install hook from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
+| builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
+| lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |
 | `buffer` | ✅ | Uint8Array-based Buffer: from/alloc/concat/compare/copy/fill/slice views/indexOf/toJSON, utf8/ascii/latin1/utf16le/hex/base64/base64url, integer/float read-write, iterators; BigInt accessors and transcode (intl) pending |
 | `domain` | ⬜ | |
@@ -93,3 +94,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 6 | Builtin module architecture (CJS bytecode wrapper, generated registry) plus `events` and `path` subprojects; behavior cross-checked against Node.js; 43-assertion test suite. |
 | 7 | `timers` (loop ref/unref, Timeout#refresh) and `process` (platform primitives, synchronous stdio, nextTick, exit code through JNI); per-context cleanup hooks; timer keep-alive semantics; tests for timers/process and JNI exit code. |
 | 8 | `buffer` (encodings, views, numeric accessors, iterators) and `assert` (deep equality, throws/rejects); `jsrt_builtin_module` CMake helper; buffer/assert test suites. |
+| 9 | Cold-start refactor: all builtin modules load lazily on first import (lazy providers + lazy global accessors for process/Buffer/timers), per-context provider lifecycle, laziness test suite; JNI startup unaffected. |

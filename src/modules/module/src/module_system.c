@@ -21,6 +21,34 @@
 extern const uint8_t jsrt_module_loader[];
 extern const uint32_t jsrt_module_loader_size;
 
+typedef struct {
+  char *name; /* canonical, e.g. "node:events" */
+  jsrt_builtin_provider_fn load;
+  bool loaded;
+} builtin_provider_t;
+
+typedef struct {
+  jsrt_context_t *context;
+  builtin_provider_t *items;
+  size_t count;
+  size_t cap;
+} builtin_provider_list_t;
+
+/* Providers are per-context; the runtime is single threaded, so a plain list
+ * is sufficient. Freed by the context cleanup hook. */
+static builtin_provider_list_t *provider_lists;
+static size_t provider_list_count;
+
+static builtin_provider_list_t *provider_list_for(jsrt_context_t *context,
+                                                  bool create);
+static builtin_provider_t *find_provider(jsrt_context_t *context,
+                                         const char *request);
+static void providers_cleanup(void *arg);
+static JSValue native_is_builtin(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv);
+static JSValue native_load_builtin(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv);
+
 /* ------------------------------------------------------------------------- */
 /* Hidden helpers                                                             */
 /* ------------------------------------------------------------------------- */
@@ -192,6 +220,10 @@ static JSValue make_native_object(JSContext *ctx) {
                 JS_NewCFunction(ctx, native_read_file, "readFile", 1));
   define_hidden(ctx, native, "compileModule",
                 JS_NewCFunction(ctx, native_compile_module, "compileModule", 2));
+  define_hidden(ctx, native, "isBuiltin",
+                JS_NewCFunction(ctx, native_is_builtin, "isBuiltin", 1));
+  define_hidden(ctx, native, "loadBuiltin",
+                JS_NewCFunction(ctx, native_load_builtin, "loadBuiltin", 1));
   return native;
 }
 
@@ -241,7 +273,45 @@ int jsrt_module_install(jsrt_context_t *context) {
     return -1;
   }
   JS_FreeValue(ctx, result);
+  jsrt_context_add_cleanup(context, providers_cleanup, context);
   return 0;
+}
+
+int jsrt_module_register_provider(jsrt_context_t *context, const char *name,
+                                  jsrt_builtin_provider_fn load) {
+  if (context == NULL || name == NULL || load == NULL) {
+    return -1;
+  }
+  builtin_provider_list_t *list = provider_list_for(context, true);
+  if (list == NULL) {
+    return -1;
+  }
+  if (list->count == list->cap) {
+    size_t cap = list->cap != 0 ? list->cap * 2 : 8;
+    builtin_provider_t *grown = realloc(list->items, cap * sizeof(*grown));
+    if (grown == NULL) {
+      return -1;
+    }
+    list->items = grown;
+    list->cap = cap;
+  }
+  char *copy = strdup(name);
+  if (copy == NULL) {
+    return -1;
+  }
+  list->items[list->count].name = copy;
+  list->items[list->count].load = load;
+  list->items[list->count].loaded = false;
+  list->count++;
+  return 0;
+}
+
+bool jsrt_module_is_builtin_loaded(jsrt_context_t *context, const char *name) {
+  if (context == NULL || name == NULL) {
+    return false;
+  }
+  builtin_provider_t *provider = find_provider(context, name);
+  return provider != NULL && provider->loaded;
 }
 
 int jsrt_module_register_builtin(jsrt_context_t *context, const char *name,
@@ -289,27 +359,182 @@ JSValue jsrt_module_load_main(jsrt_context_t *context, const char *filename) {
 /* Builtin modules                                                            */
 /* ------------------------------------------------------------------------- */
 
-/* Resolve a builtin name from a request, accepting "node:x", "x" and "x"
- * when the registry stores "node:x". */
-static JSValue lookup_builtin(JSContext *ctx, JSValueConst builtins,
-                              const char *request) {
-  JSValue result = JS_GetPropertyStr(ctx, builtins, request);
-  if (!JS_IsUndefined(result)) {
-    return result;
+
+static builtin_provider_list_t *provider_list_for(jsrt_context_t *context,
+                                                  bool create) {
+  for (size_t i = 0; i < provider_list_count; i++) {
+    if (provider_lists[i].context == context) {
+      return &provider_lists[i];
+    }
   }
-  JS_FreeValue(ctx, result);
+  if (!create) {
+    return NULL;
+  }
+  builtin_provider_list_t *grown =
+      realloc(provider_lists, (provider_list_count + 1) * sizeof(*grown));
+  if (grown == NULL) {
+    return NULL;
+  }
+  provider_lists = grown;
+  builtin_provider_list_t *list = &provider_lists[provider_list_count++];
+  memset(list, 0, sizeof(*list));
+  list->context = context;
+  return list;
+}
+
+static void providers_cleanup(void *arg) {
+  jsrt_context_t *context = arg;
+  for (size_t i = 0; i < provider_list_count; i++) {
+    if (provider_lists[i].context != context) {
+      continue;
+    }
+    for (size_t j = 0; j < provider_lists[i].count; j++) {
+      free(provider_lists[i].items[j].name);
+    }
+    free(provider_lists[i].items);
+    provider_lists[i] = provider_lists[--provider_list_count];
+    if (provider_list_count == 0) {
+      free(provider_lists);
+      provider_lists = NULL;
+    }
+    return;
+  }
+}
+
+/* Resolve a request to a canonical provider name ("node:x" form). */
+static const char *canonical_builtin_name(const char *request) {
   if (strncmp(request, "node:", 5) == 0) {
-    return JS_GetPropertyStr(ctx, builtins, request + 5);
+    return request;
   }
-  size_t length = strlen(request) + 6;
-  char *prefixed = malloc(length);
-  if (prefixed == NULL) {
-    return JS_ThrowOutOfMemory(ctx);
+  return NULL; /* resolved by the caller with a temporary buffer */
+}
+
+static builtin_provider_t *find_provider(jsrt_context_t *context,
+                                         const char *request) {
+  builtin_provider_list_t *list = provider_list_for(context, false);
+  if (list == NULL) {
+    return NULL;
   }
-  snprintf(prefixed, length, "node:%s", request);
-  result = JS_GetPropertyStr(ctx, builtins, prefixed);
-  free(prefixed);
+  char prefixed[512];
+  const char *canonical = canonical_builtin_name(request);
+  if (canonical == NULL) {
+    size_t length = strlen(request) + 6;
+    if (length > sizeof(prefixed)) {
+      return NULL;
+    }
+    snprintf(prefixed, sizeof(prefixed), "node:%s", request);
+    canonical = prefixed;
+  }
+  for (size_t i = 0; i < list->count; i++) {
+    if (strcmp(list->items[i].name, canonical) == 0) {
+      return &list->items[i];
+    }
+  }
+  return NULL;
+}
+
+/* Fetch a builtin's exports from the JS registry object. */
+static JSValue builtin_exports(JSContext *ctx, const char *canonical) {
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue builtins = JS_GetPropertyStr(ctx, global, "__jsrt_builtins");
+  JS_FreeValue(ctx, global);
+  if (!JS_IsObject(builtins)) {
+    JS_FreeValue(ctx, builtins);
+    return JS_UNDEFINED;
+  }
+  JSValue exports = JS_GetPropertyStr(ctx, builtins, canonical);
+  JS_FreeValue(ctx, builtins);
+  return exports;
+}
+
+/* Exports of a builtin that was registered directly through
+ * jsrt_module_register_builtin() (without a lazy provider). */
+static JSValue registered_builtin_exports(JSContext *ctx, const char *request) {
+  const char *candidates[3];
+  size_t candidate_count = 0;
+  candidates[candidate_count++] = request;
+  if (strncmp(request, "node:", 5) == 0) {
+    candidates[candidate_count++] = request + 5;
+  } else {
+    static char prefixed[512];
+    size_t length = strlen(request) + 6;
+    if (length <= sizeof(prefixed)) {
+      snprintf(prefixed, sizeof(prefixed), "node:%s", request);
+      candidates[candidate_count++] = prefixed;
+    }
+  }
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue builtins = JS_GetPropertyStr(ctx, global, "__jsrt_builtins");
+  JS_FreeValue(ctx, global);
+  if (!JS_IsObject(builtins)) {
+    JS_FreeValue(ctx, builtins);
+    return JS_UNDEFINED;
+  }
+  JSValue result = JS_UNDEFINED;
+  for (size_t i = 0; i < candidate_count; i++) {
+    result = JS_GetPropertyStr(ctx, builtins, candidates[i]);
+    if (!JS_IsUndefined(result)) {
+      break;
+    }
+    JS_FreeValue(ctx, result);
+  }
+  JS_FreeValue(ctx, builtins);
   return result;
+}
+
+/* Resolve (loading on first use) a builtin module's exports. Returns
+ * JS_UNDEFINED for unknown builtins and JS_EXCEPTION on load failure. */
+static JSValue load_builtin(jsrt_context_t *context, const char *request) {
+  JSContext *ctx = jsrt_context_js(context);
+  builtin_provider_t *provider = find_provider(context, request);
+  if (provider == NULL) {
+    return registered_builtin_exports(ctx, request);
+  }
+  if (!provider->loaded) {
+    provider->loaded = true;
+    if (provider->load(context) != 0) {
+      provider->loaded = false;
+      return JS_EXCEPTION;
+    }
+  }
+  return builtin_exports(ctx, provider->name);
+}
+
+static JSValue native_is_builtin(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  jsrt_context_t *context = jsrt_context_owner(ctx);
+  if (context == NULL || argc < 1) {
+    return JS_FALSE;
+  }
+  const char *request = JS_ToCString(ctx, argv[0]);
+  if (request == NULL) {
+    return JS_EXCEPTION;
+  }
+  bool found = find_provider(context, request) != NULL;
+  if (!found) {
+    JSValue exports = registered_builtin_exports(ctx, request);
+    found = !JS_IsUndefined(exports) && !JS_IsException(exports);
+    JS_FreeValue(ctx, exports);
+  }
+  JS_FreeCString(ctx, request);
+  return JS_NewBool(ctx, found);
+}
+
+static JSValue native_load_builtin(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  jsrt_context_t *context = jsrt_context_owner(ctx);
+  if (context == NULL || argc < 1) {
+    return JS_UNDEFINED;
+  }
+  const char *request = JS_ToCString(ctx, argv[0]);
+  if (request == NULL) {
+    return JS_EXCEPTION;
+  }
+  JSValue exports = load_builtin(context, request);
+  JS_FreeCString(ctx, request);
+  return exports;
 }
 
 static JSValue builtin_require(JSContext *ctx, JSValueConst this_val, int argc,
@@ -318,32 +543,20 @@ static JSValue builtin_require(JSContext *ctx, JSValueConst this_val, int argc,
   if (argc < 1) {
     return JS_ThrowTypeError(ctx, "require() requires a module name");
   }
+  jsrt_context_t *context = jsrt_context_owner(ctx);
   const char *request = JS_ToCString(ctx, argv[0]);
   if (request == NULL) {
     return JS_EXCEPTION;
   }
-  JSValue global = JS_GetGlobalObject(ctx);
-  JSValue builtins = JS_GetPropertyStr(ctx, global, "__jsrt_builtins");
-  JS_FreeValue(ctx, global);
-  if (!JS_IsObject(builtins)) {
-    JS_FreeValue(ctx, builtins);
-    JS_FreeCString(ctx, request);
-    return JS_ThrowInternalError(ctx, "builtin module registry is missing");
-  }
-  JSValue exports = lookup_builtin(ctx, builtins, request);
-  JS_FreeValue(ctx, builtins);
-  if (JS_IsException(exports)) {
+  JSValue exports = load_builtin(context, request);
+  if (JS_IsException(exports) || !JS_IsUndefined(exports)) {
     JS_FreeCString(ctx, request);
     return exports;
   }
-  if (JS_IsUndefined(exports)) {
-    JS_FreeValue(ctx, exports);
-    JSValue error = JS_ThrowTypeError(ctx, "Cannot find module '%s'", request);
-    JS_FreeCString(ctx, request);
-    return error;
-  }
+  JS_FreeValue(ctx, exports);
+  JSValue error = JS_ThrowTypeError(ctx, "Cannot find module '%s'", request);
   JS_FreeCString(ctx, request);
-  return exports;
+  return error;
 }
 
 int jsrt_builtin_module_register(jsrt_context_t *context, const char *name,

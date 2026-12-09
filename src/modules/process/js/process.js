@@ -159,6 +159,11 @@ process.emitWarning = function emitWarning(warning) {
   native.writeSync(2, "Warning: " + String(warning) + "\n");
 };
 
-globalThis.process = process;
+Object.defineProperty(globalThis, "process", {
+  value: process,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});
 
 module.exports = process;

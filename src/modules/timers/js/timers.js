@@ -147,13 +147,23 @@ globalThis.__jsrt_timer_dispatch = function dispatchTimer(handle) {
   }
 };
 
-// Node.js exposes the timer functions as globals.
-globalThis.setTimeout = setTimeout;
-globalThis.clearTimeout = clearTimeout;
-globalThis.setInterval = setInterval;
-globalThis.clearInterval = clearInterval;
-globalThis.setImmediate = setImmediate;
-globalThis.clearImmediate = clearImmediate;
+// Node.js exposes the timer functions as globals. The loader installs lazy
+// getters for them; replace those with the real functions.
+function exposeGlobal(name, value) {
+  Object.defineProperty(globalThis, name, {
+    value: value,
+    writable: true,
+    configurable: true,
+    enumerable: false,
+  });
+}
+
+exposeGlobal("setTimeout", setTimeout);
+exposeGlobal("clearTimeout", clearTimeout);
+exposeGlobal("setInterval", setInterval);
+exposeGlobal("clearInterval", clearInterval);
+exposeGlobal("setImmediate", setImmediate);
+exposeGlobal("clearImmediate", clearImmediate);
 
 module.exports = {
   setTimeout: setTimeout,

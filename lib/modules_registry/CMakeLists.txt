@@ -18,7 +18,7 @@ endforeach()
 string(APPEND _registry "\nint jsrt_builtin_modules_install(jsrt_context_t *context) {\n")
 foreach(module IN LISTS JSRT_BUILTIN_MODULES)
   string(APPEND _registry
-    "  if (jsrt_${module}_install(context) != 0) {\n    return -1;\n  }\n")
+    "  if (jsrt_module_register_provider(context, \"node:${module}\", jsrt_${module}_install) != 0) {\n    return -1;\n  }\n")
 endforeach()
 string(APPEND _registry "  return 0;\n}\n")
 

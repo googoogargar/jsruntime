@@ -782,4 +782,9 @@ Buffer.prototype.entries = function* entries() {
 };
 
 module.exports = { Buffer: Buffer };
-globalThis.Buffer = Buffer;
+Object.defineProperty(globalThis, "Buffer", {
+  value: Buffer,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});

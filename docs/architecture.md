@@ -193,6 +193,15 @@ Implemented as its own subproject (`src/modules/module`, `lib/module`):
 - Builtin modules are their own subprojects (`src/modules/<name>`, `lib/<name>`),
   generated through the `jsrt_builtin_module()` CMake helper (module.h,
   src/<name>.c, js/<name>.js).
+- **Lazy loading (cold start)**: the generated registry only declares
+  per-context providers (`jsrt_module_register_provider`); module bytecode is
+  evaluated the first time the module is required. Node.js globals that must
+  exist at startup (`process`, `Buffer`, `setTimeout`/`setInterval`/
+  `setImmediate` and their clears) are defined as lazy accessors that load the
+  corresponding module on first property access and then replace themselves
+  with the real value. Creating a context therefore evaluates only the engine
+  bootstrap, the loader and the ShadowRealm intrinsic, independent of how many
+  builtin modules are linked in.
   Their CommonJS sources are precompiled with the wrapper
   (`jsrt_precompile_cjs_js`) and registered by
   `jsrt_builtin_module_register()`. The top-level `JSRT_BUILTIN_MODULES` list

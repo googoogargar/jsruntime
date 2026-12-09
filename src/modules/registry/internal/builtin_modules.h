@@ -8,7 +8,7 @@
 #ifndef JSRT_MODULES_REGISTRY_BUILTIN_MODULES_H
 #define JSRT_MODULES_REGISTRY_BUILTIN_MODULES_H
 
-#include "context.h"
+#include "internal/module_system.h"
 
 #ifdef __cplusplus
 extern "C" {

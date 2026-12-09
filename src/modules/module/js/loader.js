@@ -10,7 +10,7 @@
 // __filename/__dirname, shebang stripping.
 // Not yet: ESM, TypeScript type stripping, wasm imports, symlink realpath,
 // package "exports" maps.
-(function installModuleLoader(native, builtins) {
+(function installModuleLoader(native) {
   "use strict";
 
   const global = globalThis;
@@ -76,24 +76,15 @@
     return normalized.slice(0, index);
   }
 
+  /* Builtin availability and loading are lazy: the C side evaluates a
+   * module's bytecode the first time it is required (or a lazy global such as
+   * setTimeout/process/Buffer is read). */
   function isBuiltin(request) {
-    if (Object.prototype.hasOwnProperty.call(builtins, request)) {
-      return true;
-    }
-    if (request.length > 5 && request.slice(0, 5) === "node:") {
-      return Object.prototype.hasOwnProperty.call(builtins, request.slice(5));
-    }
-    return Object.prototype.hasOwnProperty.call(builtins, "node:" + request);
+    return native.isBuiltin(request);
   }
 
   function getBuiltin(request) {
-    if (Object.prototype.hasOwnProperty.call(builtins, request)) {
-      return builtins[request];
-    }
-    if (request.length > 5 && request.slice(0, 5) === "node:") {
-      return builtins[request.slice(5)];
-    }
-    return builtins["node:" + request];
+    return native.loadBuiltin(request);
   }
 
   function loadAsFile(path) {
@@ -312,10 +303,56 @@
     enumerable: false,
     configurable: true,
   });
+  /* Node.js exposes process/Buffer/timers as globals without evaluating their
+   * modules at startup. Define lazy getters that load the module on first
+   * access and then replace themselves with the real value. */
+  function defineLazyGlobal(name, moduleName, select) {
+    if (name in global) {
+      return;
+    }
+    Object.defineProperty(global, name, {
+      configurable: true,
+      enumerable: false,
+      get() {
+        const exports = native.loadBuiltin(moduleName);
+        const value = select(exports);
+        Object.defineProperty(global, name, {
+          value: value,
+          writable: true,
+          configurable: true,
+          enumerable: false,
+        });
+        return value;
+      },
+    });
+  }
+
+  defineLazyGlobal("process", "node:process", function (exports) {
+    return exports;
+  });
+  defineLazyGlobal("Buffer", "node:buffer", function (exports) {
+    return exports.Buffer;
+  });
+  const timerGlobals = [
+    "setTimeout",
+    "clearTimeout",
+    "setInterval",
+    "clearInterval",
+    "setImmediate",
+    "clearImmediate",
+  ];
+  for (let i = 0; i < timerGlobals.length; i++) {
+    (function (name) {
+      defineLazyGlobal(name, "node:timers", function (exports) {
+        return exports[name];
+      });
+    })(timerGlobals[i]);
+  }
+
   Object.defineProperty(global, "__jsrt_module_cache", {
     value: cache,
     writable: false,
     enumerable: false,
     configurable: true,
   });
-})(globalThis.__jsrt_native, globalThis.__jsrt_builtins);
+})(globalThis.__jsrt_native);
