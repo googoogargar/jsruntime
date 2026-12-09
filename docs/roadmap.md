@@ -65,7 +65,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
 | `readline`, `tty` | ✅ | degraded TTY (isatty=false, Read/WriteStream) and readline Interface: line splitting/buffering, question, prompt, pause/resume, close, async iterator; terminal escape helpers are no-ops |
-| `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo; process env/cwd/argv/version/hrtime/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and **loadEnvFile**. Some Android-specific process fields remain |
+| `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants (signals/errno/priority/dlopen); process env/cwd/argv/version/hrtime/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific process fields remain |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
@@ -193,3 +193,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 94 | Global completeness: queueMicrotask, lazy performance (perf_hooks), crypto (webcrypto module) and navigator (userAgent/platform/hardwareConcurrency/language) globals; tests cover existence and microtask execution (fixed the performance getter returning the whole module). |
 | 95 | WebAssembly.Module.imports/exports: import/export sections are parsed into {module,name,kind} descriptors; tests check function/memory descriptors of the sample modules. |
 | 96 | ESM cycle handling: the scanner tracks the in-progress module stack and raises ERR_ESM_CYCLE_NOT_SUPPORTED instead of failing with a cryptic "not preloaded" error; test covers a two-module cycle. |
+| 97 | os.constants completion: errno (Linux values), priority and dlopen maps alongside signals; tests check representative entries. |

@@ -64,7 +64,10 @@ static const char *const main_source =
     "const user = os.userInfo();\n"
     "check('userInfo', typeof user.uid === 'number' && typeof user.gid === 'number' && typeof user.username === 'string' && typeof user.shell === 'string');\n"
     "check('networkInterfaces', typeof os.networkInterfaces() === 'object' && os.networkInterfaces() !== null);\n"
-    "check('signals constants', os.constants.signals.SIGTERM === 15 && os.constants.signals.SIGINT === 2);\n";
+    "check('signals constants', os.constants.signals.SIGTERM === 15 && os.constants.signals.SIGINT === 2);\n"
+    "check('errno constants', os.constants.errno.ENOENT === 2 && os.constants.errno.EACCES === 13 && os.constants.errno.ETIMEDOUT === 110);\n"
+    "check('priority constants', os.constants.priority.PRIORITY_LOW === 19 && os.constants.priority.PRIORITY_HIGHEST === -20);\n"
+    "check('dlopen constants', os.constants.dlopen.RTLD_LAZY === 1 && os.constants.dlopen.RTLD_NOW === 2);\n";
 
 int main(void) {
   char directory[] = "/tmp/jsrt-os-XXXXXX";
