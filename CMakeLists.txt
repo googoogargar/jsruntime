@@ -96,10 +96,14 @@ set(JSRT_BUILTIN_MODULES
     global|global
     readline|readline
     tty|tty
-    intl|intl)
+    intl|intl
+    temporal|temporal
+    acorn|acorn
+    minimatch|minimatch)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)
+jsrt_add_component(npm)
 jsrt_add_component(okhttp)
 jsrt_add_component(sqlite)
 jsrt_add_component(ada)

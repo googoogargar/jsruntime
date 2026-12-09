@@ -355,3 +355,14 @@ jsrt_c_options(jsrt_test_readline)
 
 add_test(NAME modules.readline COMMAND jsrt_test_readline)
 set_tests_properties(modules.readline PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_temporal temporal/test_temporal.c)
+target_include_directories(jsrt_test_temporal PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_temporal PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_temporal)
+
+add_test(NAME modules.temporal COMMAND jsrt_test_temporal)
+set_tests_properties(modules.temporal PROPERTIES TIMEOUT 60)

@@ -185,6 +185,13 @@ public final class JniSmoke {
                         "assert.ok(new Intl.ListFormat('en').format(['a', 'b']).indexOf('and') !== -1);",
                         "assert.strictEqual(new Intl.DisplayNames('en', { type: 'language' }).of('fr'), 'fr');",
                         "assert.ok(new Intl.Segmenter('en', { granularity: 'word' }).segment('a b').length >= 3);",
+                        "const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.UTC(2026, 11, 9)));",
+                        "assert.ok(parts.some((part) => part.type === 'year' && part.value === '2026'));",
+                        "assert.ok(parts.some((part) => part.type === 'month' && part.value === '12'));",
+                        "const { Temporal } = require('node:temporal');",
+                        "assert.strictEqual(Temporal.PlainDate.from('2020-01-31').add({ months: 1 }).toString(), '2020-02-29');",
+                        "assert.strictEqual(Temporal.Instant.fromEpochMilliseconds(0).toString(), '1970-01-01T00:00:00Z');",
+                        "assert.ok(Temporal.ZonedDateTime.from('2020-01-01T00:00[UTC]').toString().indexOf('[UTC]') !== -1);",
                         "globalThis.__intlDone = true;");
                 Files.write(intlMain, intlScript.getBytes(StandardCharsets.UTF_8));
                 check(intlRuntime.runMain(intlMain.toString()) == 0,

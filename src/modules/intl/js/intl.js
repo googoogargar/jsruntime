@@ -141,11 +141,12 @@ class DateTimeFormat {
     this._dateStyle = opts.dateStyle !== undefined ? String(opts.dateStyle) : "";
     this._timeStyle = opts.timeStyle !== undefined ? String(opts.timeStyle) : "";
     const fields = [];
-    const names = ["year", "month", "day", "weekday", "hour", "minute", "second"];
+    const names = ["era", "year", "month", "day", "weekday", "hour", "minute", "second"];
     for (let i = 0; i < names.length; i++) {
       if (opts[names[i]] !== undefined) fields.push(names[i] + ":" + String(opts[names[i]]));
     }
     if (opts.hour12 !== undefined) fields.push("hour12:" + String(opts.hour12 === true));
+    if (opts.timeZoneName !== undefined) fields.push("timeZoneName:" + String(opts.timeZoneName));
     this._fields = fields.join(",");
     if (this._dateStyle === "" && this._timeStyle === "" && this._fields === "") {
       this._dateStyle = "short";
@@ -158,7 +159,17 @@ class DateTimeFormat {
     return native.formatDate(milliseconds, this._locale, this._timeZone, this._dateStyle, this._timeStyle, this._fields);
   }
   formatToParts(date) {
-    return [{ type: "literal", value: this.format(date) }];
+    const milliseconds =
+      date === undefined ? Date.now() : date instanceof Date ? date.getTime() : Number(date);
+    const json = native.formatParts(
+      milliseconds,
+      this._locale,
+      this._timeZone,
+      this._dateStyle,
+      this._timeStyle,
+      this._fields
+    );
+    return JSON.parse(json);
   }
   resolvedOptions() {
     const options = {

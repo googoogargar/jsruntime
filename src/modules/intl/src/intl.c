@@ -308,6 +308,61 @@ static JSValue native_format_date(JSContext *ctx, JSValueConst this_val,
   return output;
 }
 
+static JSValue native_format_parts(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 6) {
+    return JS_ThrowTypeError(
+        ctx, "formatParts requires (ms, locale, timeZone, dateStyle, timeStyle, fields)");
+  }
+  JNIEnv *env = require_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  double milliseconds = 0;
+  JS_ToFloat64(ctx, &milliseconds, argv[0]);
+  const char *locale = JS_ToCString(ctx, argv[1]);
+  const char *time_zone = JS_ToCString(ctx, argv[2]);
+  const char *fields = JS_ToCString(ctx, argv[5]);
+  if (locale == NULL || time_zone == NULL || fields == NULL) {
+    if (locale != NULL) JS_FreeCString(ctx, locale);
+    if (time_zone != NULL) JS_FreeCString(ctx, time_zone);
+    if (fields != NULL) JS_FreeCString(ctx, fields);
+    return JS_EXCEPTION;
+  }
+  jclass bridge = bridge_class(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    JS_FreeCString(ctx, locale);
+    JS_FreeCString(ctx, time_zone);
+    JS_FreeCString(ctx, fields);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "IntlBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "formatParts",
+      "(DLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+  jstring jlocale = (*env)->NewStringUTF(env, locale);
+  jstring jzone = (*env)->NewStringUTF(env, time_zone);
+  jstring jfields = (*env)->NewStringUTF(env, fields);
+  jstring result = (jstring)(*env)->CallStaticObjectMethod(
+      env, bridge, method, (jdouble)milliseconds, jlocale, jzone, jfields);
+  JS_FreeCString(ctx, locale);
+  JS_FreeCString(ctx, time_zone);
+  JS_FreeCString(ctx, fields);
+  JSValue output;
+  if (result == NULL) {
+    output = java_error(ctx, env, "ERR_INTL");
+  } else {
+    output = jsstring_to_js(ctx, env, result);
+    (*env)->DeleteLocalRef(env, result);
+  }
+  (*env)->DeleteLocalRef(env, jlocale);
+  (*env)->DeleteLocalRef(env, jzone);
+  (*env)->DeleteLocalRef(env, jfields);
+  (*env)->DeleteLocalRef(env, bridge);
+  return output;
+}
+
 static JSValue native_compare(JSContext *ctx, JSValueConst this_val, int argc,
                               JSValueConst *argv) {
   (void)this_val;
@@ -521,6 +576,7 @@ int jsrt_intl_install(jsrt_context_t *context) {
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE)
   DEFINE("formatNumber", native_format_number, 7);
   DEFINE("formatDate", native_format_date, 6);
+  DEFINE("formatParts", native_format_parts, 6);
   DEFINE("compare", native_compare, 4);
   DEFINE("decode", native_decode, 4);
   DEFINE("encode", native_encode, 2);

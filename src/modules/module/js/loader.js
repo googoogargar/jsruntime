@@ -378,6 +378,9 @@
   defineLazyGlobal("TextEncoder", "node:intl", function (exports) {
     return exports.TextEncoder;
   });
+  defineLazyGlobal("Temporal", "node:temporal", function (exports) {
+    return exports.Temporal;
+  });
   const timerGlobals = [
     "setTimeout",
     "clearTimeout",

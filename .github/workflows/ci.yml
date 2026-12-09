@@ -17,6 +17,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Cache npm bundles
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/npm/work/node_modules
+            build/npm/.npm-cache
+          key: npm-bundles-minimatch-11.0.12-acorn-8.19.0-temporal-0.5.1-esbuild-0.28.2
       - name: Cache Maven artifacts
         uses: actions/cache@v4
         with:

@@ -10,9 +10,16 @@ import java.text.Collator;
 import java.text.DateFormat;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Currency;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.TimeZone;
 
 /**
@@ -63,6 +70,14 @@ public final class IntlBridge {
                 ? TimeZone.getDefault()
                 : TimeZone.getTimeZone(timeZoneId);
         Date date = new Date((long) epochMilliseconds);
+        if (fields != null && fields.contains("era:")) {
+            // The Temporal polyfill asks for era plus numeric fields and parses
+            // the formatted string into exactly seven word tokens
+            // (year month day era hour minute second).
+            SimpleDateFormat canonical = new SimpleDateFormat("M d yyyy G H mm ss", Locale.ENGLISH);
+            canonical.setTimeZone(zone);
+            return canonical.format(date);
+        }
         if (fields != null && !fields.isEmpty()) {
             SimpleDateFormat format = new SimpleDateFormat(buildPattern(locale, fields), locale);
             format.setTimeZone(zone);
@@ -75,6 +90,132 @@ public final class IntlBridge {
                 : DateFormat.getDateTimeInstance(ds, ts, locale);
         format.setTimeZone(zone);
         return format.format(date);
+    }
+
+    /** Returns Intl.DateTimeFormat#formatToParts-style fields as JSON. */
+    public static String formatParts(double epochMilliseconds, String localeTag,
+            String timeZoneId, String fields) {
+        Locale locale = localeFor(localeTag);
+        ZoneId zone = (timeZoneId == null || timeZoneId.isEmpty())
+                ? ZoneId.systemDefault()
+                : ZoneId.of(timeZoneId);
+        ZonedDateTime time = Instant.ofEpochMilli((long) epochMilliseconds).atZone(zone);
+        Map<String, String> options = new HashMap<>();
+        if (fields != null && !fields.isEmpty()) {
+            for (String part : fields.split(",")) {
+                int colon = part.indexOf(':');
+                if (colon < 0) {
+                    options.put(part, "numeric");
+                } else {
+                    options.put(part.substring(0, colon), part.substring(colon + 1));
+                }
+            }
+        }
+        StringBuilder out = new StringBuilder("[");
+        boolean first = true;
+        String year = options.get("year");
+        if (year != null) {
+            first = appendPart(out, "year", time.format(
+                    DateTimeFormatter.ofPattern("2-digit".equals(year) ? "yy" : "yyyy", locale)), first);
+        }
+        String month = options.get("month");
+        if (month != null) {
+            String pattern = "2-digit".equals(month) ? "MM" : "long".equals(month) ? "MMMM"
+                    : "short".equals(month) ? "MMM" : "narrow".equals(month) ? "MMMMM" : "M";
+            first = appendPart(out, "month",
+                    time.format(DateTimeFormatter.ofPattern(pattern, locale)), first);
+        }
+        String day = options.get("day");
+        if (day != null) {
+            first = appendPart(out, "day",
+                    time.format(DateTimeFormatter.ofPattern("2-digit".equals(day) ? "dd" : "d", locale)),
+                    first);
+        }
+        String weekday = options.get("weekday");
+        if (weekday != null) {
+            first = appendPart(out, "weekday",
+                    time.format(DateTimeFormatter.ofPattern("long".equals(weekday) ? "EEEE" : "EEE", locale)),
+                    first);
+        }
+        String hour = options.get("hour");
+        if (hour != null) {
+            boolean hour12 = "true".equals(options.get("hour12"));
+            String pattern = hour12 ? ("2-digit".equals(hour) ? "hh" : "h")
+                    : ("2-digit".equals(hour) ? "HH" : "H");
+            first = appendPart(out, "hour",
+                    time.format(DateTimeFormatter.ofPattern(pattern, locale)), first);
+        }
+        String minute = options.get("minute");
+        if (minute != null) {
+            first = appendPart(out, "minute",
+                    time.format(DateTimeFormatter.ofPattern(
+                            "2-digit".equals(minute) || "numeric".equals(minute) ? "mm" : "m", locale)),
+                    first);
+        }
+        String second = options.get("second");
+        if (second != null) {
+            first = appendPart(out, "second",
+                    time.format(DateTimeFormatter.ofPattern(
+                            "2-digit".equals(second) || "numeric".equals(second) ? "ss" : "s", locale)),
+                    first);
+        }
+        String era = options.get("era");
+        if (era != null) {
+            first = appendPart(out, "era",
+                    time.format(DateTimeFormatter.ofPattern("long".equals(era) ? "GGGG" : "G", locale)),
+                    first);
+        }
+        String timeZoneName = options.get("timeZoneName");
+        if (timeZoneName != null) {
+            String offset = time.getOffset().getId();
+            if ("Z".equals(offset)) {
+                offset = "";
+            }
+            first = appendPart(out, "timeZoneName", "GMT" + offset, first);
+        }
+        out.append("]");
+        return out.toString();
+    }
+
+    private static boolean appendPart(StringBuilder out, String type, String value,
+            boolean first) {
+        if (!first) {
+            out.append(',');
+        }
+        out.append("{\"type\":\"").append(escapeJson(type)).append("\",\"value\":\"")
+                .append(escapeJson(value)).append("\"}");
+        return false;
+    }
+
+    private static String escapeJson(String text) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '"':
+                    out.append("\\\"");
+                    break;
+                case '\\':
+                    out.append("\\\\");
+                    break;
+                case '\n':
+                    out.append("\\n");
+                    break;
+                case '\r':
+                    out.append("\\r");
+                    break;
+                case '\t':
+                    out.append("\\t");
+                    break;
+                default:
+                    if (c < 0x20) {
+                        out.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+            }
+        }
+        return out.toString();
     }
 
     private static int styleFor(String style, int fallback) {
