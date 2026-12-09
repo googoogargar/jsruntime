@@ -82,6 +82,7 @@ static const char *const main_source =
     "check('URL globals are the module classes', URL === urlModule.URL && URLSearchParams === urlModule.URLSearchParams);\n"
     "const globalModule = require('node:global');\n"
     "check('global module identity', globalModule.Blob === Blob && globalModule.structuredClone === structuredClone);\n"
+    "check('message channel globals', typeof MessageChannel === 'function' && typeof MessagePort === 'function' && typeof BroadcastChannel === 'function');\n"
     "const watchdog = setTimeout(() => { globalThis.__globalTimedOut = true; }, 5000);\n"
     "(async () => {\n"
     "  try {\n"

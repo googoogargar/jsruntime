@@ -100,6 +100,62 @@ class MessagePort extends EventEmitter {
   }
 }
 
+const broadcastRegistry = new Map();
+
+class BroadcastChannel extends EventEmitter {
+  constructor(name) {
+    super();
+    this.name = String(name);
+    this._closed = false;
+    if (!broadcastRegistry.has(this.name)) {
+      broadcastRegistry.set(this.name, new Set());
+    }
+    broadcastRegistry.get(this.name).add(this);
+  }
+
+  postMessage(value) {
+    if (this._closed) {
+      return;
+    }
+    const peers = broadcastRegistry.get(this.name);
+    if (peers === undefined) {
+      return;
+    }
+    for (const peer of peers) {
+      if (peer !== this && !peer._closed) {
+        process.nextTick(function () {
+          if (!peer._closed) {
+            peer.emit("message", value);
+          }
+        });
+      }
+    }
+  }
+
+  close() {
+    if (this._closed) {
+      return;
+    }
+    this._closed = true;
+    const peers = broadcastRegistry.get(this.name);
+    if (peers !== undefined) {
+      peers.delete(this);
+      if (peers.size === 0) {
+        broadcastRegistry.delete(this.name);
+      }
+    }
+    this.emit("close");
+  }
+
+  ref() {
+    return this;
+  }
+
+  unref() {
+    return this;
+  }
+}
+
 function MessageChannel() {
   this.port1 = new MessagePort();
   this.port2 = new MessagePort();
@@ -350,6 +406,7 @@ module.exports = {
   workerData: workerData,
   Worker: Worker,
   MessageChannel: MessageChannel,
+  BroadcastChannel: BroadcastChannel,
   MessagePort: MessagePort,
   receiveMessageOnPort: receiveMessageOnPort,
   getEnvironmentData: getEnvironmentData,

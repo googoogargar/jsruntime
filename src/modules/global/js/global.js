@@ -340,6 +340,20 @@ function structuredClone(value, options) {
   return cloned;
 }
 
+function defineLazyGlobal(name, moduleName, exportName) {
+  Object.defineProperty(globalThis, name, {
+    configurable: true,
+    enumerable: false,
+    get: function () {
+      return require(moduleName)[exportName];
+    },
+  });
+}
+
+defineLazyGlobal("MessageChannel", "node:worker_threads", "MessageChannel");
+defineLazyGlobal("MessagePort", "node:worker_threads", "MessagePort");
+defineLazyGlobal("BroadcastChannel", "node:worker_threads", "BroadcastChannel");
+
 const exported = {
   Event: Event,
   EventTarget: EventTarget,
