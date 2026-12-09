@@ -134,3 +134,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 35 | `node:child_process` through JNI `Runtime.exec()` (spawn/exec/execFile, streams, process lifecycle, thread-pool I/O); JVM end-to-end spawn/stdin/exec test. |
 | 36 | `napi` subproject: N-API subset, `.node` addon loading, callback/scopes/error handling, async work and a uv_queue_work shim on the general pool; C test addon loaded through the module system. |
 | 37 | `async_hooks`/`async_context` modules (AsyncResource/AsyncLocalStorage, hooks) and child_process exit detection moved to epoll-timer polling so no thread-pool wait is blocked; IPC entry points report ERR_IPC_NOT_SUPPORTED. |
+| 38 | `crypto` expansion through Java JCE: AES-CBC streaming, AES-GCM with auth tag, RSA key generation and sign/verify (PEM), getCiphers; JVM tests with AES vectors and RSA round trips. |

@@ -638,7 +638,472 @@ static JSValue native_pbkdf2_async(JSContext *ctx, JSValueConst this_val,
   return start_crypto_task(ctx, task);
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* AES ciphers and RSA signatures through Java JCE                           */
+/* ------------------------------------------------------------------------- */
+
+typedef struct {
+  uint64_t id;
+  jobject cipher;
+} crypto_cipher_t;
+
+static crypto_cipher_t *ciphers;
+static size_t cipher_count;
+static size_t cipher_cap;
+static uint64_t next_cipher_id;
+
+static crypto_cipher_t *find_cipher(uint64_t id) {
+  for (size_t i = 0; i < cipher_count; i++) {
+    if (ciphers[i].id == id) {
+      return &ciphers[i];
+    }
+  }
+  return NULL;
+}
+
+static void remove_cipher(size_t index) {
+  ciphers[index] = ciphers[--cipher_count];
+}
+
+static JSValue buffer_from_bytes(JSContext *ctx, const uint8_t *data, size_t length) {
+  return JS_NewArrayBufferCopy(ctx, data != NULL ? data : (const uint8_t *)"",
+                               length);
+}
+
+static jbyteArray jbyte_array(JNIEnv *env, const uint8_t *data, size_t length) {
+  jbyteArray array = (*env)->NewByteArray(env, (jsize)length);
+  if (length > 0 && data != NULL) {
+    (*env)->SetByteArrayRegion(env, array, 0, (jsize)length, (const jbyte *)data);
+  }
+  return array;
+}
+
+static JSValue byte_array_to_buffer(JSContext *ctx, JNIEnv *env, jbyteArray array) {
+  if (array == NULL) {
+    return buffer_from_bytes(ctx, NULL, 0);
+  }
+  jsize length = (*env)->GetArrayLength(env, array);
+  uint8_t *bytes = malloc((size_t)(length > 0 ? length : 1));
+  if (bytes == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  (*env)->GetByteArrayRegion(env, array, 0, length, (jbyte *)bytes);
+  JSValue result = JS_NewArrayBufferCopy(ctx, bytes, (size_t)length);
+  free(bytes);
+  return result;
+}
+
+static jclass crypto_bridge(JNIEnv *env) {
+  return (*env)->FindClass(env, "dev/jsruntime/CryptoBridge");
+}
+
+static JSValue native_cbc_init(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 3) {
+    return JS_ThrowTypeError(ctx, "cbcInit requires (key, iv, encrypt)");
+  }
+  JNIEnv *env = require_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *key = NULL;
+  size_t key_len = 0;
+  const uint8_t *iv = NULL;
+  size_t iv_len = 0;
+  if (value_bytes(ctx, argv[0], &key, &key_len) != 0 ||
+      value_bytes(ctx, argv[1], &iv, &iv_len) != 0) {
+    return JS_ThrowTypeError(ctx, "key and iv must be Buffers");
+  }
+  bool encrypt = JS_ToBool(ctx, argv[2]) != 0;
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "cbcInit", "([B[BZ)Ljavax/crypto/Cipher;");
+  jbyteArray jkey = jbyte_array(env, key, key_len);
+  jbyteArray jiv = jbyte_array(env, iv, iv_len);
+  jobject cipher = (*env)->CallStaticObjectMethod(env, bridge, method, jkey, jiv,
+                                                  (jboolean)encrypt);
+  (*env)->DeleteLocalRef(env, jkey);
+  (*env)->DeleteLocalRef(env, jiv);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (cipher == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  jobject global = (*env)->NewGlobalRef(env, cipher);
+  (*env)->DeleteLocalRef(env, cipher);
+  if (cipher_count == cipher_cap) {
+    size_t cap = cipher_cap != 0 ? cipher_cap * 2 : 8;
+    crypto_cipher_t *grown = realloc(ciphers, cap * sizeof(*grown));
+    if (grown == NULL) {
+      (*env)->DeleteGlobalRef(env, global);
+      return JS_ThrowOutOfMemory(ctx);
+    }
+    ciphers = grown;
+    cipher_cap = cap;
+  }
+  uint64_t id = ++next_cipher_id;
+  ciphers[cipher_count].id = id;
+  ciphers[cipher_count].cipher = global;
+  cipher_count++;
+  return JS_NewInt64(ctx, (int64_t)id);
+}
+
+static JSValue cipher_call(JSContext *ctx, uint64_t id, const uint8_t *data,
+                           size_t data_len, const char *method_name,
+                           const char *signature, bool final_call) {
+  JNIEnv *env = require_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  crypto_cipher_t *entry = find_cipher(id);
+  if (entry == NULL) {
+    return js_error(ctx, "ERR_CRYPTO", "unknown cipher handle");
+  }
+  jclass cipher_class = (*env)->FindClass(env, "javax/crypto/Cipher");
+  if (cipher_class == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "javax.crypto.Cipher is unavailable");
+  }
+  jmethodID method = (*env)->GetMethodID(env, cipher_class, method_name, signature);
+  jbyteArray input = jbyte_array(env, data, data_len);
+  jbyteArray output = (jbyteArray)(*env)->CallObjectMethod(env, entry->cipher, method, input);
+  (*env)->DeleteLocalRef(env, input);
+  (*env)->DeleteLocalRef(env, cipher_class);
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    if (final_call) {
+      size_t index = (size_t)(entry - ciphers);
+      (*env)->DeleteGlobalRef(env, entry->cipher);
+      remove_cipher(index);
+    }
+    return js_error(ctx, "ERR_CRYPTO", "cipher operation failed");
+  }
+  JSValue result = byte_array_to_buffer(ctx, env, output);
+  if (output != NULL) {
+    (*env)->DeleteLocalRef(env, output);
+  }
+  if (final_call) {
+    size_t index = (size_t)(entry - ciphers);
+    (*env)->DeleteGlobalRef(env, entry->cipher);
+    remove_cipher(index);
+  }
+  return result;
+}
+
+static JSValue native_cbc_update(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 2 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "cbcUpdate requires (handle, data)");
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (value_bytes(ctx, argv[1], &data, &length) != 0) {
+    return JS_ThrowTypeError(ctx, "data must be a Buffer");
+  }
+  return cipher_call(ctx, (uint64_t)id, data, length, "update", "([B)[B", false);
+}
+
+static JSValue native_cbc_final(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  int64_t id = 0;
+  if (argc < 1 || JS_ToInt64(ctx, &id, argv[0]) < 0) {
+    return JS_ThrowTypeError(ctx, "cbcFinal requires a handle");
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (argc >= 2 && !JS_IsUndefined(argv[1])) {
+    if (value_bytes(ctx, argv[1], &data, &length) != 0) {
+      return JS_ThrowTypeError(ctx, "data must be a Buffer");
+    }
+  }
+  return cipher_call(ctx, (uint64_t)id, data, length, "doFinal", "([B)[B", true);
+}
+
+static JSValue native_gcm_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 4) {
+    return JS_ThrowTypeError(ctx, "gcmEncrypt requires (key, iv, aad, data)");
+  }
+  JNIEnv *env = require_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *key = NULL;
+  size_t key_len = 0;
+  const uint8_t *iv = NULL;
+  size_t iv_len = 0;
+  const uint8_t *aad = NULL;
+  size_t aad_len = 0;
+  const uint8_t *data = NULL;
+  size_t data_len = 0;
+  if (value_bytes(ctx, argv[0], &key, &key_len) != 0 ||
+      value_bytes(ctx, argv[1], &iv, &iv_len) != 0 ||
+      value_bytes(ctx, argv[3], &data, &data_len) != 0) {
+    return JS_ThrowTypeError(ctx, "key, iv and data must be Buffers");
+  }
+  if (!JS_IsUndefined(argv[2]) && !JS_IsNull(argv[2])) {
+    if (value_bytes(ctx, argv[2], &aad, &aad_len) != 0) {
+      return JS_ThrowTypeError(ctx, "aad must be a Buffer");
+    }
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "gcmEncrypt", "([B[B[B[B)[[B");
+  jbyteArray jkey = jbyte_array(env, key, key_len);
+  jbyteArray jiv = jbyte_array(env, iv, iv_len);
+  jbyteArray jaad = aad != NULL ? jbyte_array(env, aad, aad_len) : NULL;
+  jbyteArray jdata = jbyte_array(env, data, data_len);
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jkey, jiv, jaad, jdata);
+  (*env)->DeleteLocalRef(env, jkey);
+  (*env)->DeleteLocalRef(env, jiv);
+  if (jaad != NULL) {
+    (*env)->DeleteLocalRef(env, jaad);
+  }
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue array = JS_NewArray(ctx);
+  for (int i = 0; i < 2; i++) {
+    jbyteArray part = (jbyteArray)(*env)->GetObjectArrayElement(env, result, i);
+    JS_SetPropertyUint32(ctx, array, (uint32_t)i, byte_array_to_buffer(ctx, env, part));
+    if (part != NULL) {
+      (*env)->DeleteLocalRef(env, part);
+    }
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return array;
+}
+
+static JSValue native_gcm_decrypt(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 5) {
+    return JS_ThrowTypeError(ctx, "gcmDecrypt requires (key, iv, aad, data, tag)");
+  }
+  JNIEnv *env = require_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *key = NULL;
+  size_t key_len = 0;
+  const uint8_t *iv = NULL;
+  size_t iv_len = 0;
+  const uint8_t *aad = NULL;
+  size_t aad_len = 0;
+  const uint8_t *data = NULL;
+  size_t data_len = 0;
+  const uint8_t *tag = NULL;
+  size_t tag_len = 0;
+  if (value_bytes(ctx, argv[0], &key, &key_len) != 0 ||
+      value_bytes(ctx, argv[1], &iv, &iv_len) != 0 ||
+      value_bytes(ctx, argv[3], &data, &data_len) != 0 ||
+      value_bytes(ctx, argv[4], &tag, &tag_len) != 0) {
+    return JS_ThrowTypeError(ctx, "key, iv, data and tag must be Buffers");
+  }
+  if (!JS_IsUndefined(argv[2]) && !JS_IsNull(argv[2])) {
+    if (value_bytes(ctx, argv[2], &aad, &aad_len) != 0) {
+      return JS_ThrowTypeError(ctx, "aad must be a Buffer");
+    }
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "gcmDecrypt", "([B[B[B[B[B)[B");
+  jbyteArray jkey = jbyte_array(env, key, key_len);
+  jbyteArray jiv = jbyte_array(env, iv, iv_len);
+  jbyteArray jaad = aad != NULL ? jbyte_array(env, aad, aad_len) : NULL;
+  jbyteArray jdata = jbyte_array(env, data, data_len);
+  jbyteArray jtag = jbyte_array(env, tag, tag_len);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jkey, jiv, jaad, jdata, jtag);
+  (*env)->DeleteLocalRef(env, jkey);
+  (*env)->DeleteLocalRef(env, jiv);
+  if (jaad != NULL) {
+    (*env)->DeleteLocalRef(env, jaad);
+  }
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, jtag);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JNIEnv *crypto_env_or_error(JSContext *ctx) {
+  return require_env(ctx);
+}
+
+static jstring jstring_from_js(JNIEnv *env, JSContext *ctx, JSValueConst value) {
+  const char *text = JS_ToCString(ctx, value);
+  if (text == NULL) {
+    return NULL;
+  }
+  jstring result = (*env)->NewStringUTF(env, text);
+  JS_FreeCString(ctx, text);
+  return result;
+}
+
+static JSValue native_generate_key_pair(JSContext *ctx, JSValueConst this_val,
+                                        int argc, JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  int32_t bits = 2048;
+  if (argc >= 1) {
+    JS_ToInt32(ctx, &bits, argv[0]);
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "generateRsaKeyPair", "(I)[Ljava/lang/String;");
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, (jint)bits);
+  if (result == NULL) {
+    (*env)->DeleteLocalRef(env, bridge);
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue object = JS_NewObject(ctx);
+  const char *names[2] = {"privateKey", "publicKey"};
+  for (int i = 0; i < 2; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, names[i], JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      (*env)->ReleaseStringUTFChars(env, value, text);
+    }
+    if (value != NULL) {
+      (*env)->DeleteLocalRef(env, value);
+    }
+  }
+  (*env)->DeleteLocalRef(env, result);
+  (*env)->DeleteLocalRef(env, bridge);
+  return object;
+}
+
+static JSValue native_sign(JSContext *ctx, JSValueConst this_val, int argc,
+                           JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 3) {
+    return JS_ThrowTypeError(ctx, "sign requires (algorithm, data, key)");
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t data_len = 0;
+  if (value_bytes(ctx, argv[1], &data, &data_len) != 0) {
+    return JS_ThrowTypeError(ctx, "data must be a Buffer");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "sign", "(Ljava/lang/String;[BLjava/lang/String;)[B");
+  jstring algorithm = jstring_from_js(env, ctx, argv[0]);
+  jbyteArray jdata = jbyte_array(env, data, data_len);
+  jstring key = jstring_from_js(env, ctx, argv[2]);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, algorithm, jdata, key);
+  (*env)->DeleteLocalRef(env, algorithm);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, key);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JSValue native_verify(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 4) {
+    return JS_ThrowTypeError(ctx, "verify requires (algorithm, data, key, signature)");
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t data_len = 0;
+  const uint8_t *signature = NULL;
+  size_t signature_len = 0;
+  if (value_bytes(ctx, argv[1], &data, &data_len) != 0 ||
+      value_bytes(ctx, argv[3], (const uint8_t **)&signature, &signature_len) != 0) {
+    return JS_ThrowTypeError(ctx, "data and signature must be Buffers");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "verify",
+      "(Ljava/lang/String;[BLjava/lang/String;[B)Z");
+  jstring algorithm = jstring_from_js(env, ctx, argv[0]);
+  jbyteArray jdata = jbyte_array(env, data, data_len);
+  jstring key = jstring_from_js(env, ctx, argv[2]);
+  jbyteArray jsignature = jbyte_array(env, signature, signature_len);
+  jboolean result = (*env)->CallStaticBooleanMethod(
+      env, bridge, method, algorithm, jdata, key, jsignature);
+  (*env)->DeleteLocalRef(env, algorithm);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, key);
+  (*env)->DeleteLocalRef(env, jsignature);
+  (*env)->DeleteLocalRef(env, bridge);
+  if ((*env)->ExceptionCheck(env)) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  return JS_NewBool(ctx, result);
+}
+
+static void crypto_cleanup(void *arg) {
+  jsrt_context_t *context = arg;
+  (void)context;
+  JNIEnv *env = jsrt_jni_env_get();
+  if (env == NULL) {
+    return;
+  }
+  for (size_t i = cipher_count; i > 0; i--) {
+    (*env)->DeleteGlobalRef(env, ciphers[i - 1].cipher);
+  }
+  cipher_count = 0;
+}
+
 int jsrt_crypto_install(jsrt_context_t *context) {
+  jsrt_context_add_cleanup(context, crypto_cleanup, context);
   JSContext *ctx = jsrt_context_js(context);
   JSValue global = JS_GetGlobalObject(ctx);
   JSValue native = JS_NewObject(ctx);
@@ -656,6 +1121,14 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("pbkdf2Sync", native_pbkdf2_sync, 5);
   DEFINE("digestAsync", native_digest_async, 2);
   DEFINE("pbkdf2Async", native_pbkdf2_async, 5);
+  DEFINE("cbcInit", native_cbc_init, 3);
+  DEFINE("cbcUpdate", native_cbc_update, 2);
+  DEFINE("cbcFinal", native_cbc_final, 2);
+  DEFINE("gcmEncrypt", native_gcm_encrypt, 4);
+  DEFINE("gcmDecrypt", native_gcm_decrypt, 5);
+  DEFINE("generateKeyPair", native_generate_key_pair, 1);
+  DEFINE("sign", native_sign, 3);
+  DEFINE("verify", native_verify, 4);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_crypto", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

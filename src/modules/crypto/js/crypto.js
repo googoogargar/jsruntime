@@ -202,6 +202,187 @@ function getHashes() {
   return ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"];
 }
 
+/* ------------------------------------------------------------------------- */
+/* AES ciphers (CBC streaming, GCM one-shot with separate auth tag)          */
+/* ------------------------------------------------------------------------- */
+
+function toBuffer(data, encoding) {
+  if (Buffer.isBuffer(data)) {
+    return data;
+  }
+  if (data instanceof Uint8Array) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (typeof data === "string") {
+    return Buffer.from(data, encoding || "utf8");
+  }
+  throw new TypeError("data must be a Buffer, Uint8Array or string");
+}
+
+function outputValue(buffer, encoding) {
+  return encoding ? buffer.toString(encoding) : buffer;
+}
+
+class Cipheriv {
+  constructor(algorithm, key, iv) {
+    this._algorithm = String(algorithm).toLowerCase();
+    this._key = toBuffer(key);
+    this._iv = iv === undefined || iv === null ? Buffer.alloc(0) : toBuffer(iv);
+    this._gcm = this._algorithm.indexOf("gcm") !== -1;
+    this._chunks = [];
+    this._aad = Buffer.alloc(0);
+    this._tag = null;
+    this._id = this._gcm ? 0 : native.cbcInit(this._key, this._iv, true);
+  }
+
+  update(data, inputEncoding, outputEncoding) {
+    const buffer = toBuffer(data, inputEncoding);
+    if (this._gcm) {
+      this._chunks.push(buffer);
+      return outputValue(Buffer.alloc(0), outputEncoding);
+    }
+    return outputValue(Buffer.from(native.cbcUpdate(this._id, buffer)), outputEncoding);
+  }
+
+  final(outputEncoding) {
+    let output;
+    if (this._gcm) {
+      const parts = native.gcmEncrypt(
+        this._key,
+        this._iv,
+        this._aad,
+        Buffer.concat(this._chunks)
+      );
+      output = Buffer.from(parts[0]);
+      this._tag = Buffer.from(parts[1]);
+    } else {
+      output = Buffer.from(native.cbcFinal(this._id));
+      this._id = 0;
+    }
+    return outputValue(output, outputEncoding);
+  }
+
+  setAAD(aad) {
+    if (!this._gcm) {
+      throw new Error("setAAD is only supported for GCM");
+    }
+    this._aad = toBuffer(aad);
+    return this;
+  }
+
+  getAuthTag() {
+    if (this._tag === null) {
+      const error = new Error("Auth tag is not available");
+      error.code = "ERR_CRYPTO_INVALID_STATE";
+      throw error;
+    }
+    return this._tag;
+  }
+}
+
+class Decipheriv {
+  constructor(algorithm, key, iv) {
+    this._algorithm = String(algorithm).toLowerCase();
+    this._key = toBuffer(key);
+    this._iv = iv === undefined || iv === null ? Buffer.alloc(0) : toBuffer(iv);
+    this._gcm = this._algorithm.indexOf("gcm") !== -1;
+    this._chunks = [];
+    this._aad = Buffer.alloc(0);
+    this._tag = null;
+    this._id = this._gcm ? 0 : native.cbcInit(this._key, this._iv, false);
+  }
+
+  update(data, inputEncoding, outputEncoding) {
+    const buffer = toBuffer(data, inputEncoding);
+    if (this._gcm) {
+      this._chunks.push(buffer);
+      return outputValue(Buffer.alloc(0), outputEncoding);
+    }
+    return outputValue(Buffer.from(native.cbcUpdate(this._id, buffer)), outputEncoding);
+  }
+
+  final(outputEncoding) {
+    let output;
+    if (this._gcm) {
+      if (this._tag === null) {
+        const error = new Error("Auth tag must be set before final()");
+        error.code = "ERR_CRYPTO_INVALID_STATE";
+        throw error;
+      }
+      output = Buffer.from(
+        native.gcmDecrypt(
+          this._key,
+          this._iv,
+          this._aad,
+          Buffer.concat(this._chunks),
+          this._tag
+        )
+      );
+    } else {
+      output = Buffer.from(native.cbcFinal(this._id));
+      this._id = 0;
+    }
+    return outputValue(output, outputEncoding);
+  }
+
+  setAAD(aad) {
+    if (!this._gcm) {
+      throw new Error("setAAD is only supported for GCM");
+    }
+    this._aad = toBuffer(aad);
+    return this;
+  }
+
+  setAuthTag(tag) {
+    this._tag = toBuffer(tag);
+    return this;
+  }
+}
+
+function createCipheriv(algorithm, key, iv, options) {
+  return new Cipheriv(algorithm, key, iv);
+}
+
+function createDecipheriv(algorithm, key, iv, options) {
+  return new Decipheriv(algorithm, key, iv);
+}
+
+function generateKeyPairSync(type, options) {
+  if (String(type).toLowerCase() !== "rsa") {
+    const error = new Error("Only RSA key generation is supported");
+    error.code = "ERR_CRYPTO_UNSUPPORTED_OPERATION";
+    throw error;
+  }
+  const bits = options !== null && options !== undefined && options.modulusLength
+    ? Number(options.modulusLength)
+    : 2048;
+  return native.generateKeyPair(bits);
+}
+
+function sign(algorithm, data, key) {
+  return Buffer.from(native.sign(String(algorithm), toBuffer(data), String(key)));
+}
+
+function verify(algorithm, data, key, signature) {
+  return native.verify(
+    String(algorithm),
+    toBuffer(data),
+    String(key),
+    toBuffer(signature)
+  );
+}
+
+function getCiphers() {
+  return [
+    "aes-128-cbc",
+    "aes-192-cbc",
+    "aes-256-cbc",
+    "aes-128-gcm",
+    "aes-192-gcm",
+    "aes-256-gcm",
+  ];
+}
+
 module.exports = {
   createHash: createHash,
   createHmac: createHmac,
@@ -211,6 +392,12 @@ module.exports = {
   pbkdf2Sync: pbkdf2Sync,
   timingSafeEqual: timingSafeEqual,
   getHashes: getHashes,
+  getCiphers: getCiphers,
+  createCipheriv: createCipheriv,
+  createDecipheriv: createDecipheriv,
+  generateKeyPairSync: generateKeyPairSync,
+  sign: sign,
+  verify: verify,
   getRandomValues: undefined,
   webcrypto: undefined,
 };
