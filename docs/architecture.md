@@ -157,7 +157,7 @@ resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
 `crypto`/`webcrypto` (JNI to Java/ART), `worker_threads` (ShadowRealm
 pseudo workers), the degraded `diagnostic_channel`/`inspector`/`perf_hooks`/`v8`
 stubs, the `global` platform objects (EventTarget, Abort*, Blob/File,
-structuredClone),
+structuredClone), and the degraded `readline`/`tty` modules,
 the `stream`
 core classes, the Web Streams API, `vm` (realm-backed contexts) and the core
 `util` helpers. `process.stdout`/`stderr` are written

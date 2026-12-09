@@ -91,7 +91,9 @@ set(JSRT_BUILTIN_MODULES
     inspector|inspector
     perf_hooks|perf_hooks
     v8|v8
-    global|global)
+    global|global
+    readline|readline
+    tty|tty)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

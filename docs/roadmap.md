@@ -64,7 +64,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
-| `readline`, `tty` | ⬜ | internal behaviour only |
+| `readline`, `tty` | ✅ | degraded TTY (isatty=false, Read/WriteStream) and readline Interface: line splitting/buffering, question, prompt, pause/resume, close, async iterator; terminal escape helpers are no-ops |
 | `os`, `process` | 🚧 | `process`: cwd/env/pid/platform/arch/hrtime/uptime/nextTick/stdout/stderr/exit + EventEmitter; `os`: platform/arch/uname fields/hostname/homedir/tmpdir/memory/uptime/loadavg/cpus/availableParallelism/endianness/userInfo/networkInterfaces/signals (Android platform differences documented); getPriority/setPriority and stdin/signals pending |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
@@ -121,3 +121,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 24 | HTTP client through OkHttp/JNI (Java HttpBridge, cross-thread result delivery on the loop), `https` client wrapper, http keep-alive idle timeout/close lifecycle; JVM end-to-end GET/POST test. |
 | 25 | `worker_threads` pseudo implementation on ShadowRealm (Worker/MessageChannel/ports, message queueing), SharedArrayBuffer/Atomics availability (QuickJS CONFIG_ATOMICS + single-threaded fallbacks), GitHub repository/CI/release workflow with yyyymmdd-iii tags. |
 | 26 | LGPL-3.0 license, GitHub release/CI fixes (runner SDK NDK, javac classpath), degraded stubs (diagnostic_channel/inspector/perf_hooks/v8) and the `global` module (EventTarget, Abort*, Blob/File, atob/btoa, structuredClone, lazy URL globals). |
+| 27 | First public releases (20261209-001/002) with verified Android arm64-v8a/x86_64 runtimes, OkHttp jar and checksums; `readline`/`tty` degraded modules; Maven mirror fallback + Actions cache for rate-limit resilience. |

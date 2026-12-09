@@ -29,6 +29,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Cache Maven artifacts
+        uses: actions/cache@v4
+        with:
+          path: build/okhttp/.cache
+          key: okhttp-5.5.1-okio-3.18.1-kotlin-2.1.21-annotations-26.0.2
       - name: Install build dependencies
         run: |
           sudo apt-get update

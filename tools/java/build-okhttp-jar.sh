@@ -30,8 +30,23 @@ for entry in "${ARTIFACTS[@]}"; do
   dest="$CACHE/$name"
   if [[ ! -s "$dest" ]]; then
     echo "Downloading $name"
-    curl -fsSL --retry 3 --connect-timeout 20 -o "$dest.tmp" \
-      "https://repo1.maven.org/maven2/$path"
+    downloaded=""
+    for base in \
+      "https://repo1.maven.org/maven2" \
+      "https://repo.maven.apache.org/maven2" \
+      "https://maven-central.storage-download.googleapis.com/maven2"; do
+      if curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+          --connect-timeout 20 -o "$dest.tmp" "$base/$path"; then
+        downloaded="yes"
+        break
+      fi
+      echo "  mirror failed: $base" >&2
+      sleep 2
+    done
+    if [[ -z "$downloaded" ]]; then
+      echo "error: could not download $name from any Maven mirror" >&2
+      exit 1
+    fi
     mv "$dest.tmp" "$dest"
   fi
   JARS+=("$dest")

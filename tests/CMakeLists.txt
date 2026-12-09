@@ -344,3 +344,14 @@ jsrt_c_options(jsrt_test_global)
 
 add_test(NAME modules.global COMMAND jsrt_test_global)
 set_tests_properties(modules.global PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_readline readline/test_readline_tty.c)
+target_include_directories(jsrt_test_readline PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_readline PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_readline)
+
+add_test(NAME modules.readline COMMAND jsrt_test_readline)
+set_tests_properties(modules.readline PROPERTIES TIMEOUT 60)
