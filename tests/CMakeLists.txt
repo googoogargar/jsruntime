@@ -157,3 +157,14 @@ jsrt_c_options(jsrt_test_lazy_loading)
 
 add_test(NAME modules.lazy_loading COMMAND jsrt_test_lazy_loading)
 set_tests_properties(modules.lazy_loading PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_text_modules text/test_text_modules.c)
+target_include_directories(jsrt_test_text_modules PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_text_modules PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_text_modules)
+
+add_test(NAME modules.text COMMAND jsrt_test_text_modules)
+set_tests_properties(modules.text PROPERTIES TIMEOUT 60)

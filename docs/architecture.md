@@ -149,7 +149,8 @@ Implemented strictly against Node.js behaviour: `assert`, async context, async
 hooks, `buffer`, `domain`, `events`, `stream` / `stream/iter`, `path`,
 `punycode`, `querystring`, `string_decoder`, `timers`, `url`, `util`, `vm`, web
 streams, `console`, `readline`, `tty` (observable behaviour only for the last
-three).
+three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
+`punycode`, `querystring`, `string_decoder` and the core `util` helpers.
 
 Platform-specific: `os`, `process`. The `process` module is built on native
 primitives for cwd/env/pid/platform/arch, a monotonic clock (`hrtime`), and

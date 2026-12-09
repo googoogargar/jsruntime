@@ -119,36 +119,51 @@ function utf8FromBytes(bytes, start, end) {
         out += "\ufffd";
       }
     } else if (first >= 0xe0 && first <= 0xef) {
-      if (
-        i + 1 < end &&
-        (bytes[i] & 0xc0) === 0x80 &&
-        (bytes[i + 1] & 0xc0) === 0x80
-      ) {
+      const second_min = first === 0xe0 ? 0xa0 : 0x80;
+      const second_max = first === 0xed ? 0x9f : 0xbf;
+      let continuations = 0;
+      if (i < end && bytes[i] >= second_min && bytes[i] <= second_max) {
+        continuations = 1;
+        if (i + 1 < end && (bytes[i + 1] & 0xc0) === 0x80) {
+          continuations = 2;
+        }
+      }
+      if (continuations === 2) {
         const code =
           ((first & 0x0f) << 12) |
           ((bytes[i] & 0x3f) << 6) |
           (bytes[i + 1] & 0x3f);
+        i += 2;
         if (code < 0x800 || (code >= 0xd800 && code <= 0xdfff)) {
           out += "\ufffd";
         } else {
           out += String.fromCharCode(code);
         }
-        i += 2;
       } else {
+        /* Node.js replaces the maximal subpart with a single U+FFFD. */
+        i += continuations;
         out += "\ufffd";
       }
     } else if (first >= 0xf0 && first <= 0xf4) {
-      if (
-        i + 2 < end &&
-        (bytes[i] & 0xc0) === 0x80 &&
-        (bytes[i + 1] & 0xc0) === 0x80 &&
-        (bytes[i + 2] & 0xc0) === 0x80
-      ) {
+      const second_min = first === 0xf0 ? 0x90 : 0x80;
+      const second_max = first === 0xf4 ? 0x8f : 0xbf;
+      let continuations = 0;
+      if (i < end && bytes[i] >= second_min && bytes[i] <= second_max) {
+        continuations = 1;
+        if (i + 1 < end && (bytes[i + 1] & 0xc0) === 0x80) {
+          continuations = 2;
+          if (i + 2 < end && (bytes[i + 2] & 0xc0) === 0x80) {
+            continuations = 3;
+          }
+        }
+      }
+      if (continuations === 3) {
         const code =
           ((first & 0x07) << 18) |
           ((bytes[i] & 0x3f) << 12) |
           ((bytes[i + 1] & 0x3f) << 6) |
           (bytes[i + 2] & 0x3f);
+        i += 3;
         if (code < 0x10000 || code > 0x10ffff) {
           out += "\ufffd";
         } else {
@@ -158,8 +173,8 @@ function utf8FromBytes(bytes, start, end) {
             0xdc00 + (adjusted & 0x3ff)
           );
         }
-        i += 3;
       } else {
+        i += continuations;
         out += "\ufffd";
       }
     } else {

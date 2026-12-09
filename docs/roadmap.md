@@ -52,12 +52,12 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `events` | ⬜ | |
 | `stream`, `stream/iter` | ⬜ | |
 | `path` | ⬜ | |
-| `punycode` | ⬜ | |
-| `querystring` | ⬜ | |
-| `string_decoder` | ⬜ | |
+| `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
+| `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
+| `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
 | `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
 | `url` | ⬜ | ada-url |
-| `util` | ⬜ | |
+| `util` | 🚧 | format/formatWithOptions, inspect (+custom symbol), inherits, promisify/callbackify, isDeepStrictEqual, types, deprecate, debuglog stub; TextDecoder/TextEncoder via intl pending |
 | `vm` | ⬜ | |
 | web streams | ⬜ | |
 | `console`, `readline`, `tty` | ⬜ | internal behaviour only |
@@ -95,3 +95,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 7 | `timers` (loop ref/unref, Timeout#refresh) and `process` (platform primitives, synchronous stdio, nextTick, exit code through JNI); per-context cleanup hooks; timer keep-alive semantics; tests for timers/process and JNI exit code. |
 | 8 | `buffer` (encodings, views, numeric accessors, iterators) and `assert` (deep equality, throws/rejects); `jsrt_builtin_module` CMake helper; buffer/assert test suites. |
 | 9 | Cold-start refactor: all builtin modules load lazily on first import (lazy providers + lazy global accessors for process/Buffer/timers), per-context provider lifecycle, laziness test suite; JNI startup unaffected. |
+| 10 | Text modules: string_decoder, querystring, punycode and util; UTF-8 replacement handling aligned with Node (maximal subparts); text module test suite; all four verified against Node behavior. |

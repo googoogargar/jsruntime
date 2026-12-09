@@ -41,6 +41,8 @@ int main(void) {
       "check('Buffer is a Uint8Array', Buffer.alloc(1) instanceof Uint8Array);\n"
       "check('Buffer.isBuffer', Buffer.isBuffer(Buffer.alloc(1)) && !Buffer.isBuffer(new Uint8Array(1)));\n"
       "check('utf8 roundtrip', Buffer.from('héllo 😀').toString('utf8') === 'héllo 😀');\n"
+      "check('utf8 truncated replacement', Buffer.from([0xe0, 0xa4]).toString() === '\\ufffd');\n"
+      "check('utf8 invalid subpart replacements', Buffer.from([0xe0, 0x80]).toString() === '\\ufffd\\ufffd');\n"
       "check('ascii', Buffer.from('abc', 'ascii').toString() === 'abc');\n"
       "check('ascii masks high bits', Buffer.from([0xc1]).toString('ascii') === 'A');\n"
       "check('latin1', Buffer.from([0xe9]).toString('latin1') === 'é');\n"
