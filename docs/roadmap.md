@@ -59,7 +59,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
 | `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
-| `url` | 🚧 | WHATWG URL (ada-backed parse/components/setters), URLSearchParams (live linkage, encoding, sorting), urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode; legacy url.parse/format/resolve pending |
+| `url` | ✅ | WHATWG URL/URLSearchParams (ADA), URL.canParse/parse statics, urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode and legacy **url.parse/format/resolve/resolveObject** |
 | `util` | 🚧 | format/formatWithOptions/inspect, inherits, promisify/callbackify, isDeepStrictEqual, types, deprecate/debuglog, TextDecoder/TextEncoder getters, parseArgs and **parseEnv**. Exotic util helpers remain |
 | `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
@@ -201,3 +201,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 102 | node:module fixes: builtinModules now lists Node-style names (no node: prefix, includes subpaths such as fs/promises) and module.stripTypeScriptTypes uses the bundled TS stripper; tests cover both. |
 | 103 | node:readline/promises: Promise-based Interface wrapper (question returns a Promise) registered alongside node:readline from the readline component; test checks the exports/question Promise. |
 | 104 | Buffer helpers: isAscii/isUtf8 validators and module-level atob/btoa exports (plus Buffer.atob/btoa); tests cover validators and base64 helpers. |
+| 105 | Legacy url APIs: url.parse (fields + query parsing), url.format, url.resolve and url.resolveObject; tests cover field extraction, formatting and relative resolution. |

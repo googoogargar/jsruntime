@@ -515,6 +515,162 @@ Object.defineProperty(globalThis, "URLSearchParams", {
   enumerable: false,
 });
 
+
+/* ------------------------------------------------------------------------- */
+/* Legacy url.parse / url.format / url.resolve                              */
+/* ------------------------------------------------------------------------- */
+
+function parse(input, parseQueryString, slashesDenoteHost) {
+  const original = String(input);
+  const result = {
+    protocol: null,
+    slashes: null,
+    auth: null,
+    host: null,
+    port: null,
+    hostname: null,
+    hash: null,
+    search: null,
+    query: null,
+    pathname: null,
+    path: null,
+    href: original,
+  };
+  let rest = original;
+  const protocolMatch = rest.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+  if (protocolMatch !== null) {
+    result.protocol = protocolMatch[1].toLowerCase() + ":";
+    rest = rest.slice(protocolMatch[0].length);
+  }
+  const hashIndex = rest.indexOf("#");
+  if (hashIndex !== -1) {
+    result.hash = rest.slice(hashIndex);
+    rest = rest.slice(0, hashIndex);
+  }
+  const searchIndex = rest.indexOf("?");
+  if (searchIndex !== -1) {
+    result.search = rest.slice(searchIndex);
+    rest = rest.slice(0, searchIndex);
+  }
+  if (rest.slice(0, 2) === "//" ||
+      (slashesDenoteHost === true && result.protocol === null &&
+       rest.slice(0, 1) !== "/")) {
+    if (rest.slice(0, 2) !== "//") {
+      rest = "//" + rest;
+    }
+    result.slashes = true;
+    rest = rest.slice(2);
+    const slash = rest.indexOf("/");
+    let authority = slash === -1 ? rest : rest.slice(0, slash);
+    const pathname = slash === -1 ? null : rest.slice(slash);
+    const at = authority.lastIndexOf("@");
+    if (at !== -1) {
+      result.auth = decodeURIComponent(authority.slice(0, at));
+      authority = authority.slice(at + 1);
+    }
+    result.host = authority;
+    if (authority.slice(0, 1) === "[") {
+      const end = authority.indexOf("]");
+      result.hostname = authority.slice(0, end + 1);
+      if (authority.charAt(end + 1) === ":") {
+        result.port = authority.slice(end + 2);
+      }
+    } else {
+      const colon = authority.lastIndexOf(":");
+      if (colon !== -1 && authority.indexOf(":") === colon) {
+        result.hostname = authority.slice(0, colon);
+        result.port = authority.slice(colon + 1);
+      } else {
+        result.hostname = authority;
+      }
+    }
+    rest = pathname === null ? "" : pathname;
+  }
+  result.pathname = rest === "" ? (result.host !== null ? "/" : null) : rest;
+  result.path = result.pathname === null
+    ? null
+    : result.pathname + (result.search !== null ? result.search : "");
+  if (result.search === null) {
+    result.query = null;
+  } else if (parseQueryString === true) {
+    result.query = require("node:querystring").parse(result.search.slice(1));
+  } else {
+    result.query = result.search.slice(1);
+  }
+  return result;
+}
+
+function format(urlObject) {
+  if (typeof urlObject === "string") {
+    return urlObject;
+  }
+  if (urlObject instanceof URL) {
+    return urlObject.href;
+  }
+  const object = urlObject || {};
+  let href = "";
+  if (object.protocol) {
+    href += object.protocol;
+  }
+  if (object.slashes === true || object.host || object.hostname) {
+    href += "//";
+  }
+  if (object.auth) {
+    href += object.auth + "@";
+  }
+  if (object.host) {
+    href += object.host;
+  } else if (object.hostname) {
+    href += object.hostname;
+    if (object.port) {
+      href += ":" + object.port;
+    }
+  }
+  href += object.pathname || "";
+  if (object.search) {
+    href += object.search;
+  } else if (object.query && typeof object.query === "object") {
+    const queryString = require("node:querystring").stringify(object.query);
+    if (queryString) {
+      href += "?" + queryString;
+    }
+  }
+  if (object.hash) {
+    href += object.hash;
+  }
+  return href;
+}
+
+function splitPathSuffix(value) {
+  const match = String(value).match(/^([^?#]*)([?#].*)?$/);
+  return { path: match[1], suffix: match[2] || "" };
+}
+
+function resolve(from, to) {
+  const target = String(to);
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target) ||
+      target.slice(0, 2) === "//") {
+    return target;
+  }
+  const base = String(from);
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(base)) {
+    try {
+      return new URL(target, base).href;
+    } catch (ignored) {
+      /* fall through to path resolution */
+    }
+  }
+  const path = require("node:path");
+  const baseParts = splitPathSuffix(base);
+  const targetParts = splitPathSuffix(target);
+  const resolved = path.posix.resolve(path.posix.dirname(baseParts.path), targetParts.path);
+  return resolved + targetParts.suffix;
+}
+
+function resolveObject(from, to) {
+  return parse(resolve(from, to));
+}
+
 module.exports = {
   URL: URL,
   URLSearchParams: URLSearchParams,
@@ -523,4 +679,8 @@ module.exports = {
   fileURLToPath: fileURLToPath,
   domainToASCII: domainToASCII,
   domainToUnicode: domainToUnicode,
+  parse: parse,
+  format: format,
+  resolve: resolve,
+  resolveObject: resolveObject,
 };
