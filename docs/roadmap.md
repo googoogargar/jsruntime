@@ -64,7 +64,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console with stdout/stderr streams, util.format/inspect output, dir/count/countReset/time/timeEnd/trace/assert/group; lazy global console |
-| `readline`, `tty` | ✅ | degraded TTY (isatty=false, Read/WriteStream) and readline Interface: line splitting/buffering, question, prompt, pause/resume, close, async iterator; terminal escape helpers are no-ops |
+| `readline`, `tty` | ✅ | Interface (question/prompt/setPrompt/line events/async iterator/close), **readline/promises (Promise question)**, tty.ReadStream/WriteStream with Android-safe isTTY semantics |
 | `os`, `process` | 🚧 | os platform/uname/cpus/memory/uptime/loadavg/networkInterfaces/userInfo and constants (signals/errno/priority/dlopen); process env/cwd/argv/version/hrtime/nextTick/exit/emitWarning, synchronous stdout/stderr, stdin Readable on epoll, signals via self-pipe+epoll, process.kill and loadEnvFile. Some Android-specific process fields remain |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
@@ -199,3 +199,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 100 | fs.opendir/Dir: sync/callback/promises constructors, readSync/read/close and async iteration over Dirent entries; tests cover sync read and promise iteration. |
 | 101 | Node/Web stream conversions: Readable.from, Readable.fromWeb/toWeb and Writable.fromWeb/toWeb; tests round-trip data through both directions. |
 | 102 | node:module fixes: builtinModules now lists Node-style names (no node: prefix, includes subpaths such as fs/promises) and module.stripTypeScriptTypes uses the bundled TS stripper; tests cover both. |
+| 103 | node:readline/promises: Promise-based Interface wrapper (question returns a Promise) registered alongside node:readline from the readline component; test checks the exports/question Promise. |
