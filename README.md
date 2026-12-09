@@ -16,6 +16,13 @@ library on top of it.
    `http`/`https`/`http2` client subprojects (a single jar including all of its
    dependencies).
 
+## CI
+
+GitHub Actions builds and tests the host runtime on every push to `main`
+(`ci.yml`); pushing a `yyyymmdd-iii` tag cross-builds the Android arm64-v8a and
+x86_64 runtimes and publishes a release with the runtime libraries, the
+bundled OkHttp jar and checksums (`release.yml`).
+
 ## License
 
 JSRuntime is licensed under the **GNU Lesser General Public License, version 3
@@ -30,7 +37,8 @@ license of the OkHttp/Okio/Kotlin components.
 ## Releases
 
 Release tags use the date-based format `yyyymmdd-iii` (Asia/Shanghai), for
-example `20261209-001` (the third release of 2026-12-09). Pushing such a tag
+example `20261209-001` (the first release of 2026-12-09); published builds are
+listed at <https://github.com/googoogargar/jsruntime/releases>. Pushing such a tag
 runs the GitHub Actions release workflow, which builds the Android arm64-v8a
 and x86_64 runtimes plus the bundled OkHttp jar and publishes them as release
 artifacts. See [docs/release.md](docs/release.md).
