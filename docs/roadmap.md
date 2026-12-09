@@ -41,7 +41,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | JNI/Node-API SDK headers | ✅ | `jni.h` + `jni_md.h` and node-api headers staged in `build/runtime/include` |
 | ShadowRealm | 🚧 | own realm context + intrinsics, `evaluate()` primitives, error propagation, safe realm-context reclamation; `importValue()` + wrapped callables pending module system |
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
-| `assert` | ✅ | AssertionError, ok/equal/notEqual/strict*/deep*/throws/doesNotThrow/rejects/doesNotReject/match/doesNotMatch/fail/ifError, strict mode; deep equality with prototypes, arrays, Map/Set, typed arrays |
+| `assert` | ✅ | ok/equal/notEqual/strictEqual/deepStrictEqual/notDeepStrictEqual/**partialDeepStrictEqual**, throws/doesNotThrow/rejects/doesNotReject, match/doesNotMatch, ifError/fail, AssertionError (operator/actual/expected), strict namespace and CallTracker-free basics |
 | `events` | ✅ | EventEmitter (on/once/prepend/remove/off/emit/listeners/rawListeners/newListener/removeListener/max listeners/captureRejections) plus static helpers once, **on (async iterator)**, **getEventListeners**, **listenerCount**, **getMaxListeners**, errorMonitor, captureRejectionSymbol and **addAbortListener** |
 | `path` | ✅ | POSIX implementation: normalize/join/resolve/relative/dirname/basename/extname/parse/format/isAbsolute/toNamespacedPath, sep/delimiter, `posix` self-reference; verified against Node |
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
@@ -210,3 +210,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 111 | stream/consumers.blob: consume a readable stream into a global Blob (size/text) instead of rejecting with ERR_METHOD_NOT_IMPLEMENTED; test covers size and text. |
 | 112 | Buffer constants and copyBytesFrom: Buffer.constants (MAX_LENGTH/MAX_STRING_LENGTH) and Buffer.copyBytesFrom(view, offset, length); tests cover constants and a copied view slice. |
 | 113 | tty.WriteStream helpers: getWindowSize/getColorDepth/hasColors with Android non-TTY semantics; test covers window size and color capability. |
+| 114 | assert.partialDeepStrictEqual: recursive subset comparison for objects/arrays/Maps/Sets/Date/RegExp/Error with operator-tagged AssertionError; tests cover success and mismatch. |

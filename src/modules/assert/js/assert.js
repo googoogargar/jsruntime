@@ -227,6 +227,89 @@ function deepStrictEqual(actual, expected, userMessage) {
   deepCompare(actual, expected, true, "deepStrictEqual", userMessage);
 }
 
+function partialMatch(actual, expected) {
+  if (Object.is(actual, expected)) {
+    return true;
+  }
+  if (actual === null || expected === null ||
+      typeof actual !== "object" || typeof expected !== "object") {
+    return false;
+  }
+  const expectedTag = tagOf(expected);
+  if (expectedTag === "[object Date]") {
+    return tagOf(actual) === expectedTag && actual.getTime() === expected.getTime();
+  }
+  if (expectedTag === "[object RegExp]") {
+    return tagOf(actual) === expectedTag && actual.source === expected.source &&
+      actual.flags === expected.flags;
+  }
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual) || actual.length < expected.length) {
+      return false;
+    }
+    for (let i = 0; i < expected.length; i++) {
+      if (!partialMatch(actual[i], expected[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (expectedTag === "[object Map]") {
+    if (tagOf(actual) !== expectedTag) {
+      return false;
+    }
+    const entries = Array.from(actual.entries());
+    for (const [key, value] of expected.entries()) {
+      let matched = false;
+      for (const [actualKey, actualValue] of entries) {
+        if (partialMatch(actualKey, key) && partialMatch(actualValue, value)) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (expectedTag === "[object Set]") {
+    if (tagOf(actual) !== expectedTag) {
+      return false;
+    }
+    const values = Array.from(actual.values());
+    for (const expectedValue of expected.values()) {
+      let matched = false;
+      for (const actualValue of values) {
+        if (partialMatch(actualValue, expectedValue)) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (expectedTag === "[object Error]") {
+    return tagOf(actual) === expectedTag && actual.message === expected.message &&
+      actual.name === expected.name;
+  }
+  for (const key of Object.keys(expected)) {
+    if (!(key in actual) || !partialMatch(actual[key], expected[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function partialDeepStrictEqual(actual, expected, userMessage) {
+  if (!partialMatch(actual, expected)) {
+    failWith("partialDeepStrictEqual", actual, expected, userMessage);
+  }
+}
+
 function notDeepStrictEqual(actual, expected, userMessage) {
   if (deepEqual(actual, expected, true, new Map())) {
     failWith("notDeepStrictEqual", actual, expected, userMessage);
@@ -400,6 +483,7 @@ assert.notStrictEqual = notStrictEqual;
 assert.deepEqual = deepEqualLoose;
 assert.notDeepEqual = notDeepEqual;
 assert.deepStrictEqual = deepStrictEqual;
+assert.partialDeepStrictEqual = partialDeepStrictEqual;
 assert.notDeepStrictEqual = notDeepStrictEqual;
 assert.throws = throws;
 assert.doesNotThrow = doesNotThrow;
