@@ -970,7 +970,92 @@ Buffer.prototype.entries = function* entries() {
   }
 };
 
+function inputBytes(input) {
+  if (Buffer.isBuffer(input)) {
+    return input;
+  }
+  if (input instanceof ArrayBuffer) {
+    return Buffer.from(input);
+  }
+  if (ArrayBuffer.isView(input)) {
+    return Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  }
+  const error = new TypeError(
+    'The "input" argument must be an ArrayBuffer or an ArrayBufferView'
+  );
+  error.code = "ERR_INVALID_ARG_TYPE";
+  throw error;
+}
+
+Buffer.isAscii = function isAscii(input) {
+  const bytes = inputBytes(input);
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] > 0x7f) {
+      return false;
+    }
+  }
+  return true;
+};
+
+Buffer.isUtf8 = function isUtf8(input) {
+  const bytes = inputBytes(input);
+  let i = 0;
+  while (i < bytes.length) {
+    const first = bytes[i];
+    if (first < 0x80) {
+      i++;
+      continue;
+    }
+    let needed;
+    let minimum;
+    let codePoint;
+    if ((first & 0xe0) === 0xc0) {
+      needed = 1;
+      minimum = 0x80;
+      codePoint = first & 0x1f;
+    } else if ((first & 0xf0) === 0xe0) {
+      needed = 2;
+      minimum = 0x800;
+      codePoint = first & 0x0f;
+    } else if ((first & 0xf8) === 0xf0) {
+      needed = 3;
+      minimum = 0x10000;
+      codePoint = first & 0x07;
+    } else {
+      return false;
+    }
+    if (i + needed > bytes.length - 1) {
+      return false;
+    }
+    for (let j = 1; j <= needed; j++) {
+      const continuation = bytes[i + j];
+      if ((continuation & 0xc0) !== 0x80) {
+        return false;
+      }
+      codePoint = (codePoint << 6) | (continuation & 0x3f);
+    }
+    if (codePoint < minimum || codePoint > 0x10ffff ||
+        (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+      return false;
+    }
+    i += needed + 1;
+  }
+  return true;
+};
+
+Buffer.atob = function atob(data) {
+  return globalThis.atob(String(data));
+};
+
+Buffer.btoa = function btoa(data) {
+  return globalThis.btoa(String(data));
+};
+
 module.exports = { Buffer: Buffer };
+module.exports.isAscii = Buffer.isAscii;
+module.exports.isUtf8 = Buffer.isUtf8;
+module.exports.atob = Buffer.atob;
+module.exports.btoa = Buffer.btoa;
 Object.defineProperty(globalThis, "Buffer", {
   value: Buffer,
   writable: true,

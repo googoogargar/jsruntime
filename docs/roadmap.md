@@ -47,7 +47,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |
-| `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/subarray/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE byte lengths, BigInt64/BigUInt64 read/write, swap16/32/64, toJSON, transcode via intl |
+| `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE, BigInt read/write, swaps, **isAscii/isUtf8**, atob/btoa, toJSON, transcode |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
 | `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, **Readable.from** and **Node↔Web conversions (Readable.fromWeb/toWeb, Writable.fromWeb/toWeb)**; exotic stream helpers remain |
@@ -200,3 +200,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 101 | Node/Web stream conversions: Readable.from, Readable.fromWeb/toWeb and Writable.fromWeb/toWeb; tests round-trip data through both directions. |
 | 102 | node:module fixes: builtinModules now lists Node-style names (no node: prefix, includes subpaths such as fs/promises) and module.stripTypeScriptTypes uses the bundled TS stripper; tests cover both. |
 | 103 | node:readline/promises: Promise-based Interface wrapper (question returns a Promise) registered alongside node:readline from the readline component; test checks the exports/question Promise. |
+| 104 | Buffer helpers: isAscii/isUtf8 validators and module-level atob/btoa exports (plus Buffer.atob/btoa); tests cover validators and base64 helpers. |

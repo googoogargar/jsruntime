@@ -122,7 +122,10 @@ int main(void) {
       "check('unknown encoding throws', encodingError !== null && encodingError.code === 'ERR_UNKNOWN_ENCODING');\n"
       "let rangeError = null;\n"
       "try { Buffer.alloc(2).readUInt32LE(0); } catch (error) { rangeError = error; }\n"
-      "check('out of range read throws', rangeError !== null && rangeError.code === 'ERR_OUT_OF_RANGE');\n";
+      "check('out of range read throws', rangeError !== null && rangeError.code === 'ERR_OUT_OF_RANGE');\n"
+      "check('Buffer.isAscii', Buffer.isAscii(Buffer.from('abc')) === true && Buffer.isAscii(Buffer.from([0x80])) === false);\n"
+      "check('Buffer.isUtf8', Buffer.isUtf8(Buffer.from('h\u00e9')) === true && Buffer.isUtf8(Buffer.from([0xff])) === false);\n"
+      "check('Buffer.atob/btoa', Buffer.btoa('hi') === 'aGk=' && Buffer.atob('aGk=') === 'hi');\n";
 
   check(jsrt_context_eval(context, "buffer-test.js", script) == 0, "buffer script evaluated");
 
