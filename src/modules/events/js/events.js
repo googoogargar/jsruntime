@@ -1,0 +1,311 @@
+// node:events — EventEmitter (Node.js-compatible subset).
+//
+// Implemented in JavaScript and precompiled to bytecode; registered by
+// src/modules/events/src/events.c.
+"use strict";
+
+const kMaxListeners = 10;
+
+function invalidArgType(name, expected, actual) {
+  const error = new TypeError(
+    'The "' + name + '" argument must be of type ' + expected +
+      ". Received " + describe(actual)
+  );
+  error.code = "ERR_INVALID_ARG_TYPE";
+  return error;
+}
+
+function describe(value) {
+  if (value === null) {
+    return "null";
+  }
+  if (Array.isArray(value)) {
+    return "an instance of Array";
+  }
+  return "type " + typeof value;
+}
+
+function validateListener(listener) {
+  if (typeof listener !== "function") {
+    throw invalidArgType("listener", "function", listener);
+  }
+}
+
+function validateEventName(type) {
+  if (typeof type !== "string" && typeof type !== "symbol") {
+    throw invalidArgType("eventName", "string or symbol", type);
+  }
+}
+
+function EventEmitter(options) {
+  if (!(this instanceof EventEmitter)) {
+    return new EventEmitter(options);
+  }
+  this._events = Object.create(null);
+  this._eventsCount = 0;
+  this._maxListeners = undefined;
+  if (options && typeof options === "object") {
+    if (typeof options.captureRejections === "boolean") {
+      this.captureRejections = options.captureRejections;
+    }
+  }
+}
+
+EventEmitter.defaultMaxListeners = kMaxListeners;
+EventEmitter.captureRejections = false;
+
+EventEmitter.prototype._getMaxListeners = function _getMaxListeners() {
+  return this._maxListeners === undefined
+    ? EventEmitter.defaultMaxListeners
+    : this._maxListeners;
+};
+
+EventEmitter.prototype.setMaxListeners = function setMaxListeners(n) {
+  if (typeof n !== "number" || Number.isNaN(n) || n < 0) {
+    const error = new RangeError(
+      'The value of "n" is out of range. It must be a non-negative number. Received ' +
+        String(n)
+    );
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  this._maxListeners = n;
+  return this;
+};
+
+EventEmitter.prototype.getMaxListeners = function getMaxListeners() {
+  return this._getMaxListeners();
+};
+
+function addListener(target, type, listener, prepend) {
+  validateEventName(type);
+  validateListener(listener);
+  const events = target._events;
+  if (events.newListener !== undefined && type !== "newListener") {
+    target.emit("newListener", type, listener.listener || listener);
+  }
+  const existing = events[type];
+  if (existing === undefined) {
+    events[type] = listener;
+    target._eventsCount++;
+  } else if (typeof existing === "function") {
+    events[type] = prepend ? [listener, existing] : [existing, listener];
+  } else if (prepend) {
+    existing.unshift(listener);
+  } else {
+    existing.push(listener);
+  }
+  return target;
+}
+
+EventEmitter.prototype.on = function on(type, listener) {
+  return addListener(this, type, listener, false);
+};
+EventEmitter.prototype.addListener = EventEmitter.prototype.on;
+
+EventEmitter.prototype.prependListener = function prependListener(type, listener) {
+  return addListener(this, type, listener, true);
+};
+
+function onceWrapper(target, type, listener) {
+  let fired = false;
+  function wrapper() {
+    if (fired) {
+      return undefined;
+    }
+    fired = true;
+    target.removeListener(type, wrapper);
+    return listener.apply(target, arguments);
+  }
+  wrapper.listener = listener;
+  return wrapper;
+}
+
+EventEmitter.prototype.once = function once(type, listener) {
+  validateListener(listener);
+  return addListener(this, type, onceWrapper(this, type, listener), false);
+};
+
+EventEmitter.prototype.prependOnceListener = function prependOnceListener(
+  type,
+  listener
+) {
+  validateListener(listener);
+  return addListener(this, type, onceWrapper(this, type, listener), true);
+};
+
+EventEmitter.prototype.emit = function emit(type) {
+  const events = this._events;
+  const handler = events[type];
+  if (handler === undefined) {
+    if (type === "error") {
+      const err = arguments[1];
+      if (err instanceof Error) {
+        throw err;
+      }
+      const error = new Error(
+        "Unhandled error." + (err === undefined ? "" : " (" + String(err) + ")")
+      );
+      error.code = "ERR_UNHANDLED_ERROR";
+      error.context = err;
+      throw error;
+    }
+    return false;
+  }
+  if (typeof handler === "function") {
+    handler.apply(this, Array.prototype.slice.call(arguments, 1));
+    return true;
+  }
+  const listeners = handler.slice();
+  const args = Array.prototype.slice.call(arguments, 1);
+  for (let i = 0; i < listeners.length; i++) {
+    listeners[i].apply(this, args);
+  }
+  return true;
+};
+
+EventEmitter.prototype.removeListener = function removeListener(type, listener) {
+  validateEventName(type);
+  validateListener(listener);
+  const events = this._events;
+  const list = events[type];
+  if (list === undefined) {
+    return this;
+  }
+  if (list === listener || list.listener === listener) {
+    delete events[type];
+    this._eventsCount--;
+    if (events.removeListener !== undefined) {
+      this.emit("removeListener", type, list.listener || listener);
+    }
+    return this;
+  }
+  if (!Array.isArray(list)) {
+    return this;
+  }
+  let index = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i] === listener || list[i].listener === listener) {
+      index = i;
+      break;
+    }
+  }
+  if (index === -1) {
+    return this;
+  }
+  const removed = list[index];
+  list.splice(index, 1);
+  if (list.length === 1) {
+    events[type] = list[0];
+  } else if (list.length === 0) {
+    delete events[type];
+    this._eventsCount--;
+  }
+  if (events.removeListener !== undefined) {
+    this.emit("removeListener", type, removed.listener || listener);
+  }
+  return this;
+};
+EventEmitter.prototype.off = EventEmitter.prototype.removeListener;
+
+EventEmitter.prototype.removeAllListeners = function removeAllListeners(type) {
+  const events = this._events;
+  if (events.removeListener !== undefined) {
+    if (type === undefined) {
+      const names = Reflect.ownKeys(events);
+      for (let i = 0; i < names.length; i++) {
+        if (names[i] !== "removeListener") {
+          this.removeAllListeners(names[i]);
+        }
+      }
+      this.removeListener("removeListener", events.removeListener);
+      return this;
+    }
+    const candidate = events[type];
+    if (candidate !== undefined) {
+      if (Array.isArray(candidate)) {
+        for (let i = 0; i < candidate.length; i++) {
+          this.emit("removeListener", type, candidate[i].listener || candidate[i]);
+        }
+      } else {
+        this.emit("removeListener", type, candidate.listener || candidate);
+      }
+    }
+  }
+  if (type === undefined) {
+    this._events = Object.create(null);
+    this._eventsCount = 0;
+  } else if (events[type] !== undefined) {
+    delete events[type];
+    this._eventsCount--;
+  }
+  return this;
+};
+
+EventEmitter.prototype.listeners = function listeners(type) {
+  const handler = this._events[type];
+  if (handler === undefined) {
+    return [];
+  }
+  if (typeof handler === "function") {
+    return [handler.listener || handler];
+  }
+  const result = new Array(handler.length);
+  for (let i = 0; i < handler.length; i++) {
+    result[i] = handler[i].listener || handler[i];
+  }
+  return result;
+};
+
+EventEmitter.prototype.rawListeners = function rawListeners(type) {
+  const handler = this._events[type];
+  if (handler === undefined) {
+    return [];
+  }
+  return typeof handler === "function" ? [handler] : handler.slice();
+};
+
+EventEmitter.prototype.listenerCount = function listenerCount(type, listener) {
+  const handler = this._events[type];
+  if (handler === undefined) {
+    return 0;
+  }
+  const list = typeof handler === "function" ? [handler] : handler;
+  if (listener === undefined) {
+    return list.length;
+  }
+  let count = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === listener || list[i].listener === listener) {
+      count++;
+    }
+  }
+  return count;
+};
+
+EventEmitter.prototype.eventNames = function eventNames() {
+  return Reflect.ownKeys(this._events);
+};
+
+EventEmitter.once = function once(emitter, name) {
+  return new Promise(function (resolve, reject) {
+    function eventListener() {
+      if (name !== "error") {
+        emitter.removeListener("error", errorListener);
+      }
+      resolve(Array.prototype.slice.call(arguments));
+    }
+    function errorListener(err) {
+      emitter.removeListener(name, eventListener);
+      reject(err);
+    }
+    emitter.once(name, eventListener);
+    if (name !== "error") {
+      emitter.once("error", errorListener);
+    }
+  });
+};
+
+EventEmitter.EventEmitter = EventEmitter;
+
+module.exports = EventEmitter;

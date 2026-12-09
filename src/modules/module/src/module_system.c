@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "context.h"
+#include "internal/builtin_module.h"
 #include "quickjs.h"
 
 /* Precompiled js/loader.js. */
@@ -282,4 +283,126 @@ JSValue jsrt_module_load_main(jsrt_context_t *context, const char *filename) {
   JS_FreeValue(ctx, argument);
   JS_FreeValue(ctx, load_main);
   return result;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Builtin modules                                                            */
+/* ------------------------------------------------------------------------- */
+
+/* Resolve a builtin name from a request, accepting "node:x", "x" and "x"
+ * when the registry stores "node:x". */
+static JSValue lookup_builtin(JSContext *ctx, JSValueConst builtins,
+                              const char *request) {
+  JSValue result = JS_GetPropertyStr(ctx, builtins, request);
+  if (!JS_IsUndefined(result)) {
+    return result;
+  }
+  JS_FreeValue(ctx, result);
+  if (strncmp(request, "node:", 5) == 0) {
+    return JS_GetPropertyStr(ctx, builtins, request + 5);
+  }
+  size_t length = strlen(request) + 6;
+  char *prefixed = malloc(length);
+  if (prefixed == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  snprintf(prefixed, length, "node:%s", request);
+  result = JS_GetPropertyStr(ctx, builtins, prefixed);
+  free(prefixed);
+  return result;
+}
+
+static JSValue builtin_require(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "require() requires a module name");
+  }
+  const char *request = JS_ToCString(ctx, argv[0]);
+  if (request == NULL) {
+    return JS_EXCEPTION;
+  }
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue builtins = JS_GetPropertyStr(ctx, global, "__jsrt_builtins");
+  JS_FreeValue(ctx, global);
+  if (!JS_IsObject(builtins)) {
+    JS_FreeValue(ctx, builtins);
+    JS_FreeCString(ctx, request);
+    return JS_ThrowInternalError(ctx, "builtin module registry is missing");
+  }
+  JSValue exports = lookup_builtin(ctx, builtins, request);
+  JS_FreeValue(ctx, builtins);
+  if (JS_IsException(exports)) {
+    JS_FreeCString(ctx, request);
+    return exports;
+  }
+  if (JS_IsUndefined(exports)) {
+    JS_FreeValue(ctx, exports);
+    JSValue error = JS_ThrowTypeError(ctx, "Cannot find module '%s'", request);
+    JS_FreeCString(ctx, request);
+    return error;
+  }
+  JS_FreeCString(ctx, request);
+  return exports;
+}
+
+int jsrt_builtin_module_register(jsrt_context_t *context, const char *name,
+                                 const uint8_t *bytecode,
+                                 uint32_t bytecode_size) {
+  if (context == NULL || name == NULL || bytecode == NULL) {
+    return -1;
+  }
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue object = JS_ReadObject(ctx, bytecode, bytecode_size,
+                                 JS_READ_OBJ_BYTECODE);
+  if (JS_IsException(object)) {
+    return -1;
+  }
+  JSValue wrapper = JS_EvalFunction(ctx, object);
+  if (JS_IsException(wrapper)) {
+    return -1;
+  }
+  if (!JS_IsFunction(ctx, wrapper)) {
+    JS_FreeValue(ctx, wrapper);
+    return -1;
+  }
+
+  JSValue exports = JS_NewObject(ctx);
+  JSValue module = JS_NewObject(ctx);
+  JSValue module_id = JS_NewString(ctx, name);
+  JSValue module_filename = JS_NewString(ctx, name);
+  JSValue module_children = JS_NewArray(ctx);
+  JS_SetPropertyStr(ctx, module, "id", module_id);
+  JS_SetPropertyStr(ctx, module, "filename", module_filename);
+  JS_SetPropertyStr(ctx, module, "exports", JS_DupValue(ctx, exports));
+  JS_SetPropertyStr(ctx, module, "loaded", JS_FALSE);
+  JS_SetPropertyStr(ctx, module, "children", module_children);
+
+  JSValue args[5];
+  args[0] = exports;
+  args[1] = JS_NewCFunction(ctx, builtin_require, "require", 1);
+  args[2] = module;
+  args[3] = JS_NewString(ctx, name);
+  args[4] = JS_NewString(ctx, ".");
+  JSValue result = JS_Call(ctx, wrapper, exports, 5, args);
+  /* args[2] (module) is used below to read the final exports. */
+  JS_FreeValue(ctx, args[0]);
+  JS_FreeValue(ctx, args[1]);
+  JS_FreeValue(ctx, args[3]);
+  JS_FreeValue(ctx, args[4]);
+  JS_FreeValue(ctx, wrapper);
+  if (JS_IsException(result)) {
+    JS_FreeValue(ctx, module);
+    return -1;
+  }
+  JS_FreeValue(ctx, result);
+
+  JSValue final_exports = JS_GetPropertyStr(ctx, module, "exports");
+  JS_FreeValue(ctx, module);
+  if (JS_IsException(final_exports)) {
+    return -1;
+  }
+  int rc = jsrt_module_register_builtin(context, name, final_exports);
+  JS_FreeValue(ctx, final_exports);
+  return rc;
 }

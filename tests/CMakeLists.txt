@@ -89,3 +89,16 @@ if(NOT RUNTIME_OUTPUT_VARIANT STREQUAL "asan")
             dev.jsruntime.JniSmoke)
   set_tests_properties(runtime.jni PROPERTIES TIMEOUT 60)
 endif()
+
+add_executable(jsrt_test_builtin_modules modules/test_builtin_modules.c)
+target_include_directories(jsrt_test_builtin_modules PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_builtin_modules PRIVATE
+  jsrt::runtime
+  jsrt::quickjs)
+jsrt_c_options(jsrt_test_builtin_modules)
+
+add_test(NAME modules.builtins COMMAND jsrt_test_builtin_modules)
+set_tests_properties(modules.builtins PROPERTIES TIMEOUT 60)

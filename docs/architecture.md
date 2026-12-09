@@ -185,9 +185,14 @@ Implemented as its own subproject (`src/modules/module`, `lib/module`):
   `main`, module cache, circular dependencies (partial exports), `module`
   object with `exports`/`filename`/`children`/`loaded`, `require.resolve`,
   `require.cache`, `require.main`, `__filename`/`__dirname`, shebang stripping.
-- Builtin modules are registered by their own subprojects
-  (`jsrt_module_register_builtin`) and resolved as `node:<name>` or bare
-  `<name>`, from embedded bytecode rather than the filesystem.
+- Builtin modules are their own subprojects (`src/modules/<name>`, `lib/<name>`).
+  Their CommonJS sources are precompiled with the wrapper
+  (`jsrt_precompile_cjs_js`) and registered by
+  `jsrt_builtin_module_register()`. The top-level `JSRT_BUILTIN_MODULES` list
+  generates `jsrt_builtin_modules_install()`, which the runtime core calls, so
+  adding a module only touches its own subproject plus that list.
+  Resolution accepts `node:<name>` and bare `<name>`, from embedded bytecode
+  rather than the filesystem.
 - `jsrt_module_load_main()` is the embedding entry point (and the future JNI
   `loadMain`).
 

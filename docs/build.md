@@ -133,8 +133,19 @@ cmake --preset android-arm64 \
    ```
 
 3. Register it in the top-level `CMakeLists.txt` with
-   `jsrt_add_component(<name>)`.
+   `jsrt_add_component(<name>)`. Builtin Node modules are additionally listed
+   in `JSRT_BUILTIN_MODULES`; the generated registry calls their
+   `jsrt_<name>_install()` hooks.
 4. Add tests under `tests/<area>/` and link the component.
+
+A builtin module subproject has this shape:
+
+```
+src/modules/<name>/module.h            install hook declaration
+src/modules/<name>/src/<name>.c        jsrt_builtin_module_register(...)
+src/modules/<name>/js/<name>.js        CommonJS source (precompiled)
+lib/<name>/CMakeLists.txt              jsrt_precompile_cjs_js + static lib
+```
 
 Third-party build systems also live in `lib/<name>/` and may not modify sources
 in `3rdParty/`; generated sources (amalgamations) are written to the component

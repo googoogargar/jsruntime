@@ -42,6 +42,9 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | ShadowRealm | 🚧 | own realm context + intrinsics, `evaluate()` primitives, error propagation, safe realm-context reclamation; `importValue()` + wrapped callables pending module system |
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
 | `assert` | ⬜ | |
+| `events` | 🚧 | EventEmitter core: on/once/off/emit/prepend, meta events, error semantics, listeners/rawListeners, listenerCount, removeAllListeners, eventNames, `events.once`; static `events.on` async iterator pending |
+| `path` | ✅ | POSIX implementation: normalize/join/resolve/relative/dirname/basename/extname/parse/format/isAbsolute/toNamespacedPath, sep/delimiter, `posix` self-reference; verified against Node |
+| builtin module registry | ✅ | generated install hook from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | async context / async hooks | ⬜ | |
 | `buffer` | ⬜ | |
 | `domain` | ⬜ | |
@@ -87,3 +90,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 3 | JNI runtime bridge + Java jar, JNI/N-API SDK headers, loop keep-alive/fd ref semantics (fixes loop hanging on internal pipes), exception/rejection message formatting, host JVM test. |
 | 4 | ShadowRealm: isolated realm contexts on the shared runtime, primitive evaluation, cross-realm error propagation, safe reclamation of realm contexts, 20-realm stress test. |
 | 5 | Module system v1: bytecode CommonJS loader, resolution (relative/node_modules/package.json/index/extension), cache, circular deps, JSON modules, builtin registry, main-module API, 25-assertion test suite; shared qbc precompile CMake helper. |
+| 6 | Builtin module architecture (CJS bytecode wrapper, generated registry) plus `events` and `path` subprojects; behavior cross-checked against Node.js; 43-assertion test suite. |

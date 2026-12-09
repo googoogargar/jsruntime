@@ -53,6 +53,9 @@ find_package(Threads REQUIRED)
 # Components. Every entry has its sources under src/<name> (or 3rdParty/) and
 # its build system under lib/<name>.
 # ---------------------------------------------------------------------------
+# Builtin Node modules installed into every runtime context, in this order.
+set(JSRT_BUILTIN_MODULES events path)
+
 jsrt_add_component(quickjs)
 jsrt_add_component(sqlite)
 jsrt_add_component(ada)
@@ -60,6 +63,10 @@ jsrt_add_component(ada)
 if(NOT JSRT_BUILD_HOST_TOOLS)
   jsrt_add_component(threadpool)
   jsrt_add_component(module)
+  foreach(module IN LISTS JSRT_BUILTIN_MODULES)
+    jsrt_add_component(${module})
+  endforeach()
+  jsrt_add_component(modules_registry)
   jsrt_add_component(runtime)
   jsrt_add_component(javaruntime)
 endif()

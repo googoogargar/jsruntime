@@ -1,0 +1,27 @@
+# PrecompileCjs.cmake — build a CommonJS-wrapped bytecode file.
+#
+# Invoked with -P from jsrt_precompile_cjs_js(). Reads the wrapper prefix, the
+# module source and the wrapper suffix, concatenates them, and runs qjsc so the
+# generated C array contains a function expression the module system can call
+# with (exports, require, module, __filename, __dirname).
+#
+# Required variables: QJSC, C_NAME, SOURCE_FILE, PREFIX_FILE, SUFFIX_FILE,
+#                     WRAPPED_FILE, OUTPUT_FILE
+
+foreach(required QJSC C_NAME SOURCE_FILE PREFIX_FILE SUFFIX_FILE WRAPPED_FILE OUTPUT_FILE)
+  if(NOT DEFINED ${required})
+    message(FATAL_ERROR "PrecompileCjs.cmake: missing ${required}")
+  endif()
+endforeach()
+
+file(READ "${PREFIX_FILE}" _prefix)
+file(READ "${SOURCE_FILE}" _source)
+file(READ "${SUFFIX_FILE}" _suffix)
+file(WRITE "${WRAPPED_FILE}" "${_prefix}${_source}${_suffix}")
+
+execute_process(
+  COMMAND "${QJSC}" -c -N "${C_NAME}" -o "${OUTPUT_FILE}" "${WRAPPED_FILE}"
+  RESULT_VARIABLE _result)
+if(NOT _result EQUAL 0)
+  message(FATAL_ERROR "qjsc failed for ${SOURCE_FILE} (exit ${_result})")
+endif()

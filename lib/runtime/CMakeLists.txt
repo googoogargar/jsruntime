@@ -32,7 +32,7 @@ target_include_directories(jsrt_runtime
     "${RUNTIME_SRC}"
     "${RUNTIME_SRC}/internal")
 target_link_libraries(jsrt_runtime PRIVATE jsrt::quickjs jsrt::threadpool
-  jsrt::module)
+  jsrt::module jsrt::modules_registry)
 target_compile_definitions(jsrt_runtime PRIVATE
   "JSRT_RUNTIME_VERSION=\"${PROJECT_VERSION}\"")
 jsrt_link_system_libs(jsrt_runtime)
