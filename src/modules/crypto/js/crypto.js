@@ -379,6 +379,14 @@ function verify(algorithm, data, key, signature) {
   );
 }
 
+function publicEncrypt(key, data) {
+  return Buffer.from(native.rsaEncrypt(toBuffer(data), String(key)));
+}
+
+function privateDecrypt(key, data) {
+  return Buffer.from(native.rsaDecrypt(toBuffer(data), String(key)));
+}
+
 function getCiphers() {
   return [
     "aes-128-cbc",
@@ -405,6 +413,8 @@ module.exports = {
   generateKeyPairSync: generateKeyPairSync,
   sign: sign,
   verify: verify,
+  publicEncrypt: publicEncrypt,
+  privateDecrypt: privateDecrypt,
   getRandomValues: undefined,
   webcrypto: undefined,
 };

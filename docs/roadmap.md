@@ -166,3 +166,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 67 | Size optimisation: Android RelWithDebInfo builds use -Os before symbol stripping; arm64 drops from 6.29 MB to 5.59 MB and x86_64 from 6.67 MB to 5.69 MB. |
 | 68 | Buffer completeness: UIntLE/BE and IntLE/BE variable-width accessors, BigInt64/BigUInt64 read/write and swap16/32/64; tests cover endianness, BigInt round trips and in-place swaps. |
 | 69 | crypto/webcrypto ECDSA: EC key generation for P-256/384/521 (crypto.generateKeyPairSync('ec') and subtle.generateKey), EC key import and sign/verify through Java signatures; JVM tests cover both APIs. |
+| 70 | RSA-OAEP: crypto.publicEncrypt/privateDecrypt and WebCrypto RSA-OAEP generateKey/encrypt/decrypt through java.security Cipher (OAEP SHA-256); JVM tests cover both APIs. |

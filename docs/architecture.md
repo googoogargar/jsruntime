@@ -155,7 +155,7 @@ three). Implemented so far: `events`, `path`, `buffer`, `assert`, `timers`,
 and the full POSIX metadata API), `dns` (POSIX
 resolver on the general pool), `net` (TCP over epoll), `dgram` (UDP over epoll),
 `http` (llhttp server + OkHttp client), `https` (OkHttp client),
-`crypto`/`webcrypto` (JNI to Java/ART: JCE AES/RSA/ECDSA; WebCrypto key
+`crypto`/`webcrypto` (JNI to Java/ART: JCE AES/RSA-OAEP/ECDSA; WebCrypto key
 operations), `tls` (JNI to Java
 JSSE) and `intl` (JNI to Java/ART), `temporal` (bundled
 polyfill), `worker_threads` (ShadowRealm

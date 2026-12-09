@@ -1092,6 +1092,80 @@ static JSValue native_sign(JSContext *ctx, JSValueConst this_val, int argc,
   return output;
 }
 
+static JSValue native_rsa_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "rsaEncrypt requires (data, key)");
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (value_bytes(ctx, argv[0], &data, &length) != 0) {
+    return JS_ThrowTypeError(ctx, "data must be a Buffer");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "rsaEncrypt", "([BLjava/lang/String;)[B");
+  jbyteArray jdata = jbyte_array(env, data, length);
+  jstring key = jstring_from_js(env, ctx, argv[1]);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jdata, key);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, key);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JSValue native_rsa_decrypt(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "rsaDecrypt requires (data, key)");
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (value_bytes(ctx, argv[0], &data, &length) != 0) {
+    return JS_ThrowTypeError(ctx, "data must be a Buffer");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "rsaDecrypt", "([BLjava/lang/String;)[B");
+  jbyteArray jdata = jbyte_array(env, data, length);
+  jstring key = jstring_from_js(env, ctx, argv[1]);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jdata, key);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, key);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
 static JSValue native_verify(JSContext *ctx, JSValueConst this_val, int argc,
                              JSValueConst *argv) {
   (void)this_val;
@@ -1176,6 +1250,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("generateEcKeyPair", native_generate_ec_key_pair, 1);
   DEFINE("sign", native_sign, 3);
   DEFINE("verify", native_verify, 4);
+  DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
+  DEFINE("rsaDecrypt", native_rsa_decrypt, 2);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_crypto", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

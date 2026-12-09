@@ -217,6 +217,10 @@ const subtle = {
   encrypt: async function encrypt(algorithm, key, data) {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
+    if (name === "RSA-OAEP") {
+      return arrayBuffer(
+        crypto.publicEncrypt(ensurePublicKey(key), bufferFrom(data)));
+    }
     if (name !== "AES-GCM") {
       throw new DOMException("Unsupported encryption algorithm: " + name,
                              "NotSupportedError");
@@ -236,6 +240,10 @@ const subtle = {
   decrypt: async function decrypt(algorithm, key, data) {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
+    if (name === "RSA-OAEP") {
+      return arrayBuffer(
+        crypto.privateDecrypt(ensurePrivateKey(key), bufferFrom(data)));
+    }
     if (name !== "AES-GCM") {
       throw new DOMException("Unsupported decryption algorithm: " + name,
                              "NotSupportedError");

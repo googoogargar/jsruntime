@@ -103,6 +103,20 @@ public final class CryptoBridge {
         return new String[] { privatePem, publicPem };
     }
 
+    public static byte[] rsaEncrypt(byte[] data, String publicKeyPem) throws Exception {
+        PublicKey key = readPublicKey(publicKeyPem);
+        Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        return cipher.doFinal(data);
+    }
+
+    public static byte[] rsaDecrypt(byte[] data, String privateKeyPem) throws Exception {
+        PrivateKey key = readPrivateKey(privateKeyPem);
+        Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        cipher.init(Cipher.DECRYPT_MODE, key);
+        return cipher.doFinal(data);
+    }
+
     public static byte[] sign(String algorithm, byte[] data, String privateKeyPem)
             throws Exception {
         PrivateKey key = readPrivateKey(privateKeyPem);
