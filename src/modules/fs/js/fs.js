@@ -856,15 +856,14 @@ function watch(filename, options, listener) {
     options = {};
   }
   options = options || {};
-  if (options.recursive) {
-    const error = new Error("recursive fs.watch is not supported on this platform");
-    error.code = "ERR_FEATURE_UNAVAILABLE_ON_PLATFORM";
-    throw error;
-  }
   const watcher = new EventEmitter();
-  const id = native.watchStart(toPath(filename), function (eventType, name) {
-    watcher.emit(eventType, eventType, name);
-  });
+  const id = native.watchStart(
+    toPath(filename),
+    function (eventType, name) {
+      watcher.emit(eventType, eventType, name);
+    },
+    options.recursive === true
+  );
   watcher.close = function () {
     native.watchClose(id);
     watcher.emit("close");

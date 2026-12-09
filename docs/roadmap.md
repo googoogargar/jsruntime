@@ -69,7 +69,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX resolver on the general 2-thread pool: lookup (family/hints/all), lookupService, reverse, getServers/setServers, promises API, Node error mapping; resolve4/6 approximated with getaddrinfo, other record types (MX/TXT/SRV/...) report ENOSYS (documented POSIX limitation) |
-| `fs` + 8-thread I/O pool | ✅ | dedicated 8-worker pool: readFile/writeFile/appendFile/stat/lstat/mkdir/readdir/unlink/rename/access/realpath/existsSync, fd APIs (open/close/read/write/fstat/fsync/fchmod/fchown/ftruncate), symlink/readlink/link, utimes/lutimes, chown/lchown, copyFile/chmod/truncate/mkdtemp, statfs, FileHandle, fs/promises, createReadStream/createWriteStream, fs.watch (inotify + epoll) and polled fs.watchFile/unwatchFile; recursive watch remains |
+| `fs` + 8-thread I/O pool | ✅ | dedicated 8-worker pool: readFile/writeFile/appendFile/stat/lstat/mkdir/readdir/unlink/rename/access/realpath/existsSync, fd APIs (open/close/read/write/fstat/fsync/fchmod/fchown/ftruncate), symlink/readlink/link, utimes/lutimes, chown/lchown, copyFile/chmod/truncate/mkdtemp, statfs, FileHandle, fs/promises, createReadStream/createWriteStream, fs.watch (inotify + epoll, recursive subdirectory watches) and polled fs.watchFile/unwatchFile |
 | `net` | 🚧 | TCP: Socket (Duplex over epoll, connect/read/write concurrent, half-close, setNoDelay/setKeepAlive/setTimeout), Server (listen/accept/address/close, connection events), createServer/connect/createConnection, isIP helpers; TLS wrapping pending |
 | `dgram` | ✅ | UDP sockets on POSIX+epoll: createSocket/bind/send/recv, implicit bind on first send, rinfo (address/family/port/size), close; multicast membership pending |
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
@@ -153,3 +153,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 54 | HTTP/2 client API (`http2.connect`, session.request, ClientHttp2Stream response/data/end) over the OkHttp transport; JVM test exercises request/response through a local server. |
 | 55 | HTTP/2 over TLS: createSecureServer (TLS server with ALPN h2 + nghttp2), ALPN protocols plumbed through the JNI TLS server, OkHttp insecure client option, and an end-to-end HTTP/2-over-TLS test. |
 | 56 | fs.statfs (sync/async/promises) and fs.watchFile/unwatchFile (polled StatWatcher with change events); tests cover statfs values and watchFile size changes. |
+| 57 | Recursive fs.watch: per-directory inotify watches, automatic watches for newly created subdirectories and root-relative event names; test writes into a nested directory. |
