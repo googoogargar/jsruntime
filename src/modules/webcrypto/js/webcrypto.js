@@ -27,11 +27,283 @@ function algorithmName(algorithm) {
   throw new TypeError("Unsupported algorithm");
 }
 
+function arrayBuffer(buffer) {
+  return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+}
+
+function bufferFrom(data) {
+  if (data instanceof ArrayBuffer) {
+    return Buffer.from(data);
+  }
+  if (ArrayBuffer.isView(data)) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return Buffer.from(data);
+}
+
+function base64UrlEncode(buffer) {
+  return buffer.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlDecode(text) {
+  const normalized = String(text).replace(/-/g, "+").replace(/_/g, "/");
+  return Buffer.from(normalized, "base64");
+}
+
+function derFromPem(pem) {
+  const lines = String(pem).split(/\r?\n/);
+  let body = "";
+  for (const line of lines) {
+    if (line.indexOf("-----") === 0) {
+      continue;
+    }
+    body += line.trim();
+  }
+  return Buffer.from(body, "base64");
+}
+
+function pemFromDer(der, label) {
+  const body = der.toString("base64").replace(/(.{64})/g, "$1\n").replace(/\n$/, "");
+  return "-----BEGIN " + label + "-----\n" + body + "\n-----END " + label + "-----\n";
+}
+
+function hashName(hash) {
+  const name = typeof hash === "string" ? hash : hash && hash.name;
+  return String(name || "SHA-256").toLowerCase().replace(/-/g, "");
+}
+
+function normalizeAlgorithm(algorithm) {
+  if (typeof algorithm === "string") {
+    return { name: algorithm };
+  }
+  if (algorithm === null || typeof algorithm !== "object" || !algorithm.name) {
+    throw new TypeError("Unsupported algorithm");
+  }
+  return algorithm;
+}
+
+function makeKey(type, extractable, algorithm, usages, material) {
+  return {
+    type: type,
+    extractable: extractable === true,
+    algorithm: algorithm,
+    usages: usages || [],
+    _material: material || {},
+  };
+}
+
+function aesKeyLength(algorithm) {
+  const length = algorithm.length !== undefined ? Number(algorithm.length) : 256;
+  if (length !== 128 && length !== 192 && length !== 256) {
+    throw new TypeError("AES key length must be 128, 192 or 256 bits");
+  }
+  return length;
+}
+
+function ensureAesKey(key) {
+  if (!key || key.type !== "secret" || !key._material || !key._material.raw) {
+    throw new TypeError("AES key is required");
+  }
+  return key._material.raw;
+}
+
+function ensurePrivateKey(key) {
+  if (!key || key.type !== "private" || !key._material.privatePem) {
+    throw new TypeError("A private key is required");
+  }
+  return key._material.privatePem;
+}
+
+function ensurePublicKey(key) {
+  if (!key || key.type !== "public" || !key._material.publicPem) {
+    throw new TypeError("A public key is required");
+  }
+  return key._material.publicPem;
+}
+
 const subtle = {
   digest: async function digest(algorithm, data) {
     const name = algorithmName(algorithm);
     const hash = crypto.createHash(name).update(toBuffer(data)).digest();
-    return hash.buffer.slice(hash.byteOffset, hash.byteOffset + hash.byteLength);
+    return arrayBuffer(hash);
+  },
+
+  generateKey: async function generateKey(algorithm, extractable, usages) {
+    const normalized = normalizeAlgorithm(algorithm);
+    const name = String(normalized.name).toUpperCase();
+    if (name === "AES-GCM") {
+      const bits = aesKeyLength(normalized);
+      const raw = crypto.randomBytes(bits / 8);
+      return makeKey("secret", extractable, { name: normalized.name, length: bits },
+                     usages, { raw: raw });
+    }
+    if (name === "HMAC") {
+      const bits = normalized.length !== undefined ? Number(normalized.length) : 256;
+      const raw = crypto.randomBytes(bits / 8);
+      return makeKey("secret", extractable,
+                     { name: normalized.name, hash: normalized.hash || { name: "SHA-256" } },
+                     usages, { raw: raw });
+    }
+    if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS" || name === "RSA-OAEP") {
+      const pair = crypto.generateKeyPairSync("rsa", {
+        modulusLength: normalized.modulusLength !== undefined
+          ? Number(normalized.modulusLength)
+          : 2048,
+      });
+      return {
+        publicKey: makeKey("public", extractable, normalized, usages,
+                           { publicPem: pair.publicKey }),
+        privateKey: makeKey("private", extractable, normalized, usages,
+                            { privatePem: pair.privateKey }),
+      };
+    }
+    throw new DOMException("Unsupported algorithm: " + name, "NotSupportedError");
+  },
+
+  importKey: async function importKey(format, keyData, algorithm, extractable, usages) {
+    const normalized = normalizeAlgorithm(algorithm);
+    const name = String(normalized.name).toUpperCase();
+    if (format === "raw") {
+      const raw = bufferFrom(keyData);
+      if (name === "AES-GCM" || name === "AES-CBC") {
+        return makeKey("secret", extractable, normalized, usages, { raw: raw });
+      }
+      if (name === "HMAC") {
+        return makeKey("secret", extractable,
+                       { name: normalized.name, hash: normalized.hash || { name: "SHA-256" } },
+                       usages, { raw: raw });
+      }
+    }
+    if (format === "spki") {
+      return makeKey("public", extractable, normalized, usages,
+                     { publicPem: pemFromDer(bufferFrom(keyData), "PUBLIC KEY") });
+    }
+    if (format === "pkcs8") {
+      return makeKey("private", extractable, normalized, usages,
+                     { privatePem: pemFromDer(bufferFrom(keyData), "PRIVATE KEY") });
+    }
+    throw new DOMException("Unsupported key format: " + format, "NotSupportedError");
+  },
+
+  exportKey: async function exportKey(format, key) {
+    if (format === "raw" && key._material && key._material.raw) {
+      return arrayBuffer(Buffer.from(key._material.raw));
+    }
+    if (format === "spki" && key._material && key._material.publicPem) {
+      return arrayBuffer(derFromPem(key._material.publicPem));
+    }
+    if (format === "pkcs8" && key._material && key._material.privatePem) {
+      return arrayBuffer(derFromPem(key._material.privatePem));
+    }
+    if (format === "jwk") {
+      throw new DOMException("JWK export is not implemented", "NotSupportedError");
+    }
+    throw new DOMException("Key is not extractable in this format", "InvalidAccessError");
+  },
+
+  encrypt: async function encrypt(algorithm, key, data) {
+    const normalized = normalizeAlgorithm(algorithm);
+    const name = String(normalized.name).toUpperCase();
+    if (name !== "AES-GCM") {
+      throw new DOMException("Unsupported encryption algorithm: " + name,
+                             "NotSupportedError");
+    }
+    const rawKey = ensureAesKey(key);
+    const iv = bufferFrom(normalized.iv);
+    const cipher = crypto.createCipheriv(
+      "aes-" + rawKey.length * 8 + "-gcm", rawKey, iv);
+    if (normalized.additionalData !== undefined) {
+      cipher.setAAD(bufferFrom(normalized.additionalData));
+    }
+    const ciphertext = Buffer.concat([cipher.update(bufferFrom(data)), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return arrayBuffer(Buffer.concat([ciphertext, tag]));
+  },
+
+  decrypt: async function decrypt(algorithm, key, data) {
+    const normalized = normalizeAlgorithm(algorithm);
+    const name = String(normalized.name).toUpperCase();
+    if (name !== "AES-GCM") {
+      throw new DOMException("Unsupported decryption algorithm: " + name,
+                             "NotSupportedError");
+    }
+    const rawKey = ensureAesKey(key);
+    const iv = bufferFrom(normalized.iv);
+    const combined = bufferFrom(data);
+    const ciphertext = combined.subarray(0, combined.length - 16);
+    const tag = combined.subarray(combined.length - 16);
+    const decipher = crypto.createDecipheriv(
+      "aes-" + rawKey.length * 8 + "-gcm", rawKey, iv);
+    decipher.setAuthTag(tag);
+    if (normalized.additionalData !== undefined) {
+      decipher.setAAD(bufferFrom(normalized.additionalData));
+    }
+    return arrayBuffer(
+      Buffer.concat([decipher.update(ciphertext), decipher.final()]));
+  },
+
+  sign: async function sign(algorithm, key, data) {
+    const normalized = normalizeAlgorithm(algorithm);
+    const name = String(normalized.name).toUpperCase();
+    if (name === "HMAC") {
+      return arrayBuffer(
+        crypto.createHmac(hashName(key.algorithm.hash), ensureAesKey(key))
+          .update(bufferFrom(data))
+          .digest());
+    }
+    if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+      return arrayBuffer(crypto.sign(hashName(normalized.hash),
+                                     bufferFrom(data),
+                                     ensurePrivateKey(key)));
+    }
+    throw new DOMException("Unsupported signing algorithm: " + name,
+                           "NotSupportedError");
+  },
+
+  verify: async function verify(algorithm, key, signature, data) {
+    const normalized = normalizeAlgorithm(algorithm);
+    const name = String(normalized.name).toUpperCase();
+    if (name === "HMAC") {
+      const expected = crypto.createHmac(hashName(key.algorithm.hash), ensureAesKey(key))
+        .update(bufferFrom(data))
+        .digest();
+      const provided = bufferFrom(signature);
+      return expected.length === provided.length &&
+        crypto.timingSafeEqual(expected, provided);
+    }
+    if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+      return crypto.verify(hashName(normalized.hash),
+                           bufferFrom(data),
+                           ensurePublicKey(key),
+                           bufferFrom(signature));
+    }
+    throw new DOMException("Unsupported verification algorithm: " + name,
+                           "NotSupportedError");
+  },
+
+  deriveBits: async function deriveBits(algorithm, baseKey, length) {
+    const normalized = normalizeAlgorithm(algorithm);
+    if (String(normalized.name).toUpperCase() !== "PBKDF2") {
+      throw new DOMException("Unsupported derivation algorithm", "NotSupportedError");
+    }
+    const bits = Number(length);
+    return arrayBuffer(
+      crypto.pbkdf2Sync(ensureAesKey(baseKey),
+                        bufferFrom(normalized.salt),
+                        Number(normalized.iterations || 1),
+                        Math.ceil(bits / 8),
+                        hashName(normalized.hash)).subarray(0, Math.ceil(bits / 8)));
+  },
+
+  deriveKey: async function deriveKey(algorithm, baseKey, derivedKeyType,
+                                      extractable, usages) {
+    const normalized = normalizeAlgorithm(derivedKeyType);
+    const raw = Buffer.from(
+      await subtle.deriveBits(algorithm, baseKey,
+                              normalized.length !== undefined
+                                ? Number(normalized.length)
+                                : 256));
+    return makeKey("secret", extractable, normalized, usages, { raw: raw });
   },
 };
 
