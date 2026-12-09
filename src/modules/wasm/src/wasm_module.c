@@ -359,6 +359,65 @@ static const void *wasm_import_call(IM3Runtime runtime, IM3ImportContext ctx,
   return NULL;
 }
 
+static JSValue native_link_global(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 5) {
+    return JS_ThrowTypeError(
+        ctx, "linkGlobal requires (instance, module, name, type, value)");
+  }
+  wasm_instance_t *instance = instance_from(ctx, argv[0]);
+  if (instance == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  const char *module_name = JS_ToCString(ctx, argv[1]);
+  const char *field_name = JS_ToCString(ctx, argv[2]);
+  const char *type_name = JS_ToCString(ctx, argv[3]);
+  if (module_name == NULL || field_name == NULL || type_name == NULL) {
+    if (module_name != NULL) JS_FreeCString(ctx, module_name);
+    if (field_name != NULL) JS_FreeCString(ctx, field_name);
+    if (type_name != NULL) JS_FreeCString(ctx, type_name);
+    return JS_ThrowTypeError(ctx, "invalid global import");
+  }
+  M3TaggedValue tagged;
+  memset(&tagged, 0, sizeof(tagged));
+  switch (type_name[0]) {
+    case 'i':
+      tagged.type = c_m3Type_i32;
+      JS_ToInt32(ctx, (int32_t *)&tagged.value.i32, argv[4]);
+      break;
+    case 'I':
+      tagged.type = c_m3Type_i64;
+      JS_ToBigInt64(ctx, (int64_t *)&tagged.value.i64, argv[4]);
+      break;
+    case 'f': {
+      double value = 0;
+      JS_ToFloat64(ctx, &value, argv[4]);
+      tagged.type = c_m3Type_f32;
+      tagged.value.f32 = (float)value;
+      break;
+    }
+    case 'F':
+      tagged.type = c_m3Type_f64;
+      JS_ToFloat64(ctx, &tagged.value.f64, argv[4]);
+      break;
+    default:
+      JS_FreeCString(ctx, module_name);
+      JS_FreeCString(ctx, field_name);
+      JS_FreeCString(ctx, type_name);
+      return JS_ThrowTypeError(ctx, "unsupported global type");
+  }
+  M3Result result = m3_LinkGlobal(instance->module, module_name, field_name,
+                                  &tagged);
+  JS_FreeCString(ctx, module_name);
+  JS_FreeCString(ctx, field_name);
+  JS_FreeCString(ctx, type_name);
+  if (result != m3Err_none) {
+    return wasm_error(ctx, "LinkError", result);
+  }
+  return JS_UNDEFINED;
+}
+
 static JSValue native_link_import(JSContext *ctx, JSValueConst this_val,
                                   int argc, JSValueConst *argv) {
   (void)this_val;
@@ -591,6 +650,7 @@ int jsrt_wasm_install(jsrt_context_t *context) {
   DEFINE("memoryBuffer", native_memory_buffer, 1);
   DEFINE("memorySize", native_memory_size, 1);
   DEFINE("linkImport", native_link_import, 5);
+  DEFINE("linkGlobal", native_link_global, 5);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_wasm", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

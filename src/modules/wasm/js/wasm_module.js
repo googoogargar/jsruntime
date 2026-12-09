@@ -159,7 +159,15 @@ function parseWasmImports(bytes) {
         } else if (kind === 2) {
           skipLimits(bytes, state);
         } else if (kind === 3) {
-          state.pos += 2; // value type + mutability
+          const valueType = bytes[state.pos++];
+          const mutable = bytes[state.pos++] === 1;
+          imports.push({
+            module: moduleName,
+            field: fieldName,
+            kind: "global",
+            valueType: valueType,
+            mutable: mutable,
+          });
         } else if (kind === 4) {
           state.pos++; // tag attribute
           readU32(bytes, state); // type index
@@ -169,6 +177,45 @@ function parseWasmImports(bytes) {
     state.pos = sectionEnd;
   }
   return imports;
+}
+
+class Global {
+  constructor(descriptor, value) {
+    const type = typeof descriptor === "string" ? descriptor :
+      descriptor !== null && descriptor !== undefined ? descriptor.value : undefined;
+    if (type !== "i32" && type !== "i64" && type !== "f32" && type !== "f64") {
+      throw new TypeError("Invalid WebAssembly.Global type");
+    }
+    this._type = type;
+    this._mutable = descriptor !== null && typeof descriptor === "object" &&
+      descriptor.mutable === true;
+    this.value = value;
+  }
+
+  get value() {
+    return this._value;
+  }
+
+  set value(next) {
+    if (this._value !== undefined && !this._mutable) {
+      throw new TypeError("WebAssembly.Global is immutable");
+    }
+    if (this._type === "i64") {
+      this._value = BigInt(next);
+    } else if (this._type === "f32" || this._type === "f64") {
+      this._value = Number(next);
+    } else {
+      this._value = Number(next) | 0;
+    }
+  }
+
+  valueOf() {
+    return this._value;
+  }
+
+  toString() {
+    return String(this._value);
+  }
 }
 
 class Instance {
@@ -204,6 +251,23 @@ class Instance {
     const imports = parseWasmImports(bytes);
     for (let i = 0; i < imports.length; i++) {
       const entry = imports[i];
+      if (entry.kind === "global") {
+        const namespace = this._imports[entry.module];
+        const global = namespace !== undefined && namespace !== null
+          ? namespace[entry.field]
+          : undefined;
+        if (!(global instanceof Global)) {
+          throw new LinkError(
+            "Missing global import " + entry.module + "." + entry.field
+          );
+        }
+        if (global._mutable && entry.mutable) {
+          throw new LinkError("Mutable global imports are not supported");
+        }
+        native.linkGlobal(this._id, entry.module, entry.field,
+                          valueTypeChar(entry.valueType), global.value);
+        continue;
+      }
       if (entry.kind !== "function") {
         throw new LinkError(
           "Unsupported import kind for " + entry.module + "." + entry.field
@@ -247,6 +311,7 @@ const WebAssembly = {
   Module: Module,
   Instance: Instance,
   Memory: Memory,
+  Global: Global,
 
   validate(bytes) {
     try {
