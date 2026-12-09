@@ -176,6 +176,21 @@ const subtle = {
   importKey: async function importKey(format, keyData, algorithm, extractable, usages) {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
+    if (format === "jwk") {
+      if (keyData === null || typeof keyData !== "object" || keyData.kty !== "oct") {
+        throw new DOMException("Only oct JWK keys are supported", "NotSupportedError");
+      }
+      const raw = base64UrlDecode(keyData.k);
+      if (name === "AES-GCM" || name === "AES-CBC") {
+        return makeKey("secret", extractable, normalized, usages, { raw: raw });
+      }
+      if (name === "HMAC") {
+        return makeKey("secret", extractable,
+                       { name: normalized.name, hash: normalized.hash || { name: "SHA-256" } },
+                       usages, { raw: raw });
+      }
+      throw new DOMException("Unsupported JWK algorithm", "NotSupportedError");
+    }
     if (format === "raw") {
       const raw = bufferFrom(keyData);
       if (name === "AES-GCM" || name === "AES-CBC") {
@@ -209,7 +224,16 @@ const subtle = {
       return arrayBuffer(derFromPem(key._material.privatePem));
     }
     if (format === "jwk") {
-      throw new DOMException("JWK export is not implemented", "NotSupportedError");
+      if (key.type !== "secret" || !key._material || !key._material.raw) {
+        throw new DOMException("Only secret keys support oct JWK", "NotSupportedError");
+      }
+      return {
+        kty: "oct",
+        k: base64UrlEncode(Buffer.from(key._material.raw)),
+        alg: key.algorithm.name,
+        ext: key.extractable,
+        key_ops: key.usages.slice(),
+      };
     }
     throw new DOMException("Key is not extractable in this format", "InvalidAccessError");
   },

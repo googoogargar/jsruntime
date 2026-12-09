@@ -171,3 +171,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 72 | WebAssembly host function imports: wasm import/type sections are parsed in JS, signatures mapped to wasm3 format, and raw calls bridge into JS callbacks (i32/i64/f32/f64); missing imports raise LinkError. Tests multiply through an imported function. |
 | 73 | FileHandle completion: readFile/writeFile/appendFile/truncate/chmod/chown/utimes/sync/createReadStream/createWriteStream plus a futimes native op; tests cover fd-based reads, metadata, timestamps and streaming. |
 | 74 | WebAssembly.Global and imported immutable globals: import section value/mutability parsing, Global class with valueOf/immutability checks and m3_LinkGlobal binding; test reads an imported i32 global. |
+| 75 | WebCrypto symmetric JWK: importKey/exportKey for oct keys (AES-GCM/HMAC) with base64url material; JVM test round-trips an AES-GCM key through JWK. |
