@@ -131,3 +131,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 32 | Release notes now use the tagged commit message (verified on 20261209-008); `node:sqlite` subproject with synchronous and general-thread-pool asynchronous APIs, blobs/parameters and error mapping. |
 | 33 | `zstd`/`brotli` vendored builds and `node:zlib` (zlib/gzip/raw/brotli/zstd sync+async, promises, buffered streams) with `zlib/iter`; thread-pool async and stream/iter test coverage. |
 | 34 | `wasm3` vendored interpreter + `node:wasm` WebAssembly API (validate/compile/instantiate, scalar function calls, linear memory, error classes, lazy global); imports/tables/globals pending. |
+| 35 | `node:child_process` through JNI `Runtime.exec()` (spawn/exec/execFile, streams, process lifecycle, thread-pool I/O); JVM end-to-end spawn/stdin/exec test. |

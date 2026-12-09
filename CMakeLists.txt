@@ -103,7 +103,8 @@ set(JSRT_BUILTIN_MODULES
     sqlite_module|sqlite
     zlib|zlib
     zlib_iter|zlib/iter
-    wasm|wasm)
+    wasm|wasm
+    child_process|child_process)
 
 jsrt_add_component(quickjs)
 jsrt_add_component(llhttp)

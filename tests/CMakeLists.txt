@@ -399,3 +399,14 @@ jsrt_c_options(jsrt_test_wasm)
 
 add_test(NAME modules.wasm COMMAND jsrt_test_wasm)
 set_tests_properties(modules.wasm PROPERTIES TIMEOUT 60)
+
+add_executable(jsrt_test_child_process child_process/test_child_process.c)
+target_include_directories(jsrt_test_child_process PRIVATE
+  "${RUNTIME_ROOT_DIR}/src/runtime"
+  "${RUNTIME_ROOT_DIR}/src/runtime/internal"
+  "${RUNTIME_ROOT_DIR}/src/modules/module")
+target_link_libraries(jsrt_test_child_process PRIVATE jsrt::runtime jsrt::quickjs)
+jsrt_c_options(jsrt_test_child_process)
+
+add_test(NAME modules.child_process COMMAND jsrt_test_child_process)
+set_tests_properties(modules.child_process PROPERTIES TIMEOUT 60)

@@ -204,6 +204,52 @@ public final class JniSmoke {
             }
         }
 
+        // Child processes through JNI Runtime.exec().
+        try (JsRuntime childRuntime = new JsRuntime()) {
+            try {
+                Path childMain = Files.createTempFile("jsrt-child-", ".js");
+                String childScript = String.join("\n",
+                        "(async () => {",
+                        "try {",
+                        "const childProcess = require('node:child_process');",
+                        "const assert = require('node:assert');",
+                        "const child = childProcess.spawn('/bin/sh', ['-c', 'echo hello; echo err >&2; exit 3']);",
+                        "let stdout = '';",
+                        "let stderr = '';",
+                        "child.stdout.on('data', (chunk) => { stdout += chunk; });",
+                        "child.stderr.on('data', (chunk) => { stderr += chunk; });",
+                        "const code = await new Promise((resolve) => child.on('close', resolve));",
+                        "assert.strictEqual(code, 3);",
+                        "assert.ok(stdout.includes('hello'), stdout);",
+                        "assert.ok(stderr.includes('err'), stderr);",
+                        "const echoed = childProcess.spawn('/bin/sh', ['-c', 'cat']);",
+                        "let echoedOut = '';",
+                        "echoed.stdout.on('data', (chunk) => { echoedOut += chunk; });",
+                        "echoed.stdin.end('ping');",
+                        "await new Promise((resolve) => echoed.on('close', resolve));",
+                        "assert.strictEqual(echoedOut, 'ping');",
+                        "const execResult = await new Promise((resolve) => {",
+                        "  childProcess.exec('echo hi', (error, out, errOut) => resolve({ error, out, errOut }));",
+                        "});",
+                        "assert.strictEqual(execResult.error, null);",
+                        "assert.strictEqual(String(execResult.out).trim(), 'hi');",
+                        "} catch (error) {",
+                        "  globalThis.__childError = String(error && error.message);",
+                        "} finally {",
+                        "  globalThis.__childDone = true;",
+                        "}",
+                        "})();");
+                Files.write(childMain, childScript.getBytes(StandardCharsets.UTF_8));
+                check(childRuntime.runMain(childMain.toString()) == 0,
+                        "child_process entry point ran");
+                check("true".equals(childRuntime.eval("globalThis.__childDone === true")),
+                        "spawn/stdin/exec through JNI Runtime.exec");
+                Files.deleteIfExists(childMain);
+            } catch (IOException error) {
+                check(false, "child_process test file: " + error.getMessage());
+            }
+        }
+
         if (failures != 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);
