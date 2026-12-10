@@ -755,6 +755,76 @@ class ECDH {
   }
 }
 
+function aesKeyWrap(kek, data, wrap) {
+  const key = toBuffer(kek);
+  const input = toBuffer(data);
+  const zeroIv = Buffer.alloc(16);
+  if (wrap !== false) {
+    if (input.length < 16 || input.length % 8 !== 0) {
+      const error = new TypeError("AES-KW input must be a multiple of 8 bytes");
+      error.code = "ERR_CRYPTO_INVALID_ARG_VALUE";
+      throw error;
+    }
+    const n = input.length / 8;
+    let a = Buffer.from("a6a6a6a6a6a6a6a6", "hex");
+    const blocks = [];
+    for (let i = 0; i < n; i++) {
+      blocks.push(Buffer.from(input.subarray(i * 8, i * 8 + 8)));
+    }
+    for (let j = 0; j < 6; j++) {
+      for (let i = 0; i < n; i++) {
+        const cipher = native.cipherInit(key, zeroIv, true,
+                                         "AES/CBC/NoPadding");
+        const b = Buffer.from(native.cbcUpdate(
+          cipher, Buffer.concat([a, blocks[i]])));
+        native.cbcFinal(cipher);
+        a = Buffer.from(b.subarray(0, 8));
+        let t = n * j + i + 1;
+        for (let k = 7; k >= 0 && t > 0; k--) {
+          a[k] ^= t & 0xff;
+          t = Math.floor(t / 256);
+        }
+        blocks[i] = Buffer.from(b.subarray(8, 16));
+      }
+    }
+    return Buffer.concat([a].concat(blocks));
+  }
+  if (input.length < 24 || input.length % 8 !== 0) {
+    const error = new TypeError("AES-KW input must be a multiple of 8 bytes");
+    error.code = "ERR_CRYPTO_INVALID_ARG_VALUE";
+    throw error;
+  }
+  const n = input.length / 8 - 1;
+  let a = Buffer.from(input.subarray(0, 8));
+  const blocks = [];
+  for (let i = 0; i < n; i++) {
+    blocks.push(Buffer.from(input.subarray((i + 1) * 8, (i + 2) * 8)));
+  }
+  for (let j = 5; j >= 0; j--) {
+    for (let i = n - 1; i >= 0; i--) {
+      let t = n * j + i + 1;
+      const aMasked = Buffer.from(a);
+      for (let k = 7; k >= 0 && t > 0; k--) {
+        aMasked[k] ^= t & 0xff;
+        t = Math.floor(t / 256);
+      }
+      const decipher = native.cipherInit(key, zeroIv, false,
+                                         "AES/CBC/NoPadding");
+      const b = Buffer.from(native.cbcUpdate(
+        decipher, Buffer.concat([aMasked, blocks[i]])));
+      native.cbcFinal(decipher);
+      a = Buffer.from(b.subarray(0, 8));
+      blocks[i] = Buffer.from(b.subarray(8, 16));
+    }
+  }
+  if (a.toString("hex") !== "a6a6a6a6a6a6a6a6") {
+    const error = new Error("AES-KW integrity check failed");
+    error.code = "ERR_CRYPTO_INVALID_STATE";
+    throw error;
+  }
+  return Buffer.concat(blocks);
+}
+
 function createECDH(curve) {
   return new ECDH(curve);
 }
@@ -992,6 +1062,7 @@ module.exports = {
   X509Certificate: X509Certificate,
   ECDH: ECDH,
   createECDH: createECDH,
+  aesKeyWrap: aesKeyWrap,
   createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,
