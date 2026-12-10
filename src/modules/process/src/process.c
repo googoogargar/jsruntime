@@ -231,6 +231,36 @@ static JSValue native_hrtime_ns(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_NewBigInt64(ctx, monotonic_ns() - start_ns);
 }
 
+static JSValue native_available_memory(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  FILE *file = fopen("/proc/meminfo", "r");
+  if (file == NULL) {
+    return JS_NewFloat64(ctx, 0);
+  }
+  char line[256];
+  double available = 0;
+  while (fgets(line, sizeof(line), file) != NULL) {
+    if (strncmp(line, "MemAvailable:", 13) == 0) {
+      available = strtod(line + 13, NULL) * 1024.0;
+      break;
+    }
+  }
+  fclose(file);
+  return JS_NewFloat64(ctx, available);
+}
+
+static JSValue native_constrained_memory(JSContext *ctx, JSValueConst this_val,
+                                         int argc, JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  /* No cgroup limit is applied on this runtime. */
+  return JS_NewFloat64(ctx, 0);
+}
+
 static JSValue native_memory_usage(JSContext *ctx, JSValueConst this_val,
                                    int argc, JSValueConst *argv) {
   (void)this_val;
@@ -626,6 +656,10 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_hrtime_ns, "hrtimeNs", 0));
   define_hidden_property(ctx, native, "uptimeMs",
                          JS_NewCFunction(ctx, native_uptime_ms, "uptimeMs", 0));
+  define_hidden_property(ctx, native, "availableMemory",
+                         JS_NewCFunction(ctx, native_available_memory, "availableMemory", 0));
+  define_hidden_property(ctx, native, "constrainedMemory",
+                         JS_NewCFunction(ctx, native_constrained_memory, "constrainedMemory", 0));
   define_hidden_property(ctx, native, "memoryUsage",
                          JS_NewCFunction(ctx, native_memory_usage, "memoryUsage", 0));
   define_hidden_property(ctx, native, "cpuUsage",

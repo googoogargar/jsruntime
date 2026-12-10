@@ -128,6 +128,14 @@ process.uptime = function uptime() {
   return native.uptimeMs() / 1000;
 };
 
+process.availableMemory = function availableMemory() {
+  return native.availableMemory();
+};
+
+process.constrainedMemory = function constrainedMemory() {
+  return native.constrainedMemory();
+};
+
 process.memoryUsage = function memoryUsage() {
   return native.memoryUsage();
 };
