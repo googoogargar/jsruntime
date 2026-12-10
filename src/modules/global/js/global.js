@@ -8,6 +8,14 @@
 const { Buffer } = require("node:buffer");
 const process = require("node:process");
 
+class DOMException extends Error {
+  constructor(message, name) {
+    super(message === undefined ? "" : String(message));
+    this.name = name === undefined ? "Error" : String(name);
+    this.code = 0;
+  }
+}
+
 class Event {
   constructor(type, init) {
     init = init || {};
@@ -443,6 +451,13 @@ for (const name of Object.keys(exported)) {
     enumerable: false,
   });
 }
+
+Object.defineProperty(globalThis, "DOMException", {
+  value: DOMException,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});
 
 Object.defineProperty(globalThis, "global", {
   value: globalThis,

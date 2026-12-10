@@ -1223,6 +1223,65 @@ static JSValue native_check_prime(JSContext *ctx, JSValueConst this_val, int arg
   return JS_NewBool(ctx, prime != 0);
 }
 
+static JSValue native_cipher_init(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 4) {
+    return JS_ThrowTypeError(ctx,
+                             "cipherInit requires (key, iv, encrypt, transformation)");
+  }
+  JNIEnv *env = require_env(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *key = NULL;
+  const uint8_t *iv = NULL;
+  size_t key_len = 0;
+  size_t iv_len = 0;
+  if (value_bytes(ctx, argv[0], &key, &key_len) != 0 ||
+      value_bytes(ctx, argv[1], &iv, &iv_len) != 0) {
+    return JS_ThrowTypeError(ctx, "key and iv must be Buffers");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "cipherInit",
+      "([B[BZLjava/lang/String;)Ljavax/crypto/Cipher;");
+  jbyteArray jkey = jbyte_array(env, key, key_len);
+  jbyteArray jiv = jbyte_array(env, iv, iv_len);
+  jboolean encrypt = JS_ToBool(ctx, argv[2]) != 0;
+  jstring transformation = jstring_from_js(env, ctx, argv[3]);
+  jobject cipher = (*env)->CallStaticObjectMethod(env, bridge, method, jkey, jiv,
+                                                  encrypt, transformation);
+  (*env)->DeleteLocalRef(env, jkey);
+  (*env)->DeleteLocalRef(env, jiv);
+  (*env)->DeleteLocalRef(env, transformation);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (cipher == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  jobject global = (*env)->NewGlobalRef(env, cipher);
+  (*env)->DeleteLocalRef(env, cipher);
+  if (cipher_count == cipher_cap) {
+    size_t cap = cipher_cap != 0 ? cipher_cap * 2 : 8;
+    crypto_cipher_t *grown = realloc(ciphers, cap * sizeof(*grown));
+    if (grown == NULL) {
+      (*env)->DeleteGlobalRef(env, global);
+      return JS_ThrowOutOfMemory(ctx);
+    }
+    ciphers = grown;
+    cipher_cap = cap;
+  }
+  uint64_t id = ++next_cipher_id;
+  ciphers[cipher_count].id = id;
+  ciphers[cipher_count].cipher = global;
+  cipher_count++;
+  return JS_NewInt64(ctx, (int64_t)id);
+}
+
 static JSValue native_rsa_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
@@ -1373,6 +1432,7 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("digestAsync", native_digest_async, 2);
   DEFINE("pbkdf2Async", native_pbkdf2_async, 5);
   DEFINE("cbcInit", native_cbc_init, 3);
+  DEFINE("cipherInit", native_cipher_init, 4);
   DEFINE("cbcUpdate", native_cbc_update, 2);
   DEFINE("cbcFinal", native_cbc_final, 2);
   DEFINE("gcmEncrypt", native_gcm_encrypt, 4);

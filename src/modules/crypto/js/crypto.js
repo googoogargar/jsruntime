@@ -490,10 +490,15 @@ class Cipheriv {
     this._key = toBuffer(key);
     this._iv = iv === undefined || iv === null ? Buffer.alloc(0) : toBuffer(iv);
     this._gcm = this._algorithm.indexOf("gcm") !== -1;
+    this._ctr = this._algorithm.indexOf("ctr") !== -1;
     this._chunks = [];
     this._aad = Buffer.alloc(0);
     this._tag = null;
-    this._id = this._gcm ? 0 : native.cbcInit(this._key, this._iv, true);
+    this._id = this._gcm
+      ? 0
+      : this._ctr
+      ? native.cipherInit(this._key, this._iv, true, "AES/CTR/NoPadding")
+      : native.cbcInit(this._key, this._iv, true);
   }
 
   update(data, inputEncoding, outputEncoding) {
@@ -547,10 +552,15 @@ class Decipheriv {
     this._key = toBuffer(key);
     this._iv = iv === undefined || iv === null ? Buffer.alloc(0) : toBuffer(iv);
     this._gcm = this._algorithm.indexOf("gcm") !== -1;
+    this._ctr = this._algorithm.indexOf("ctr") !== -1;
     this._chunks = [];
     this._aad = Buffer.alloc(0);
     this._tag = null;
-    this._id = this._gcm ? 0 : native.cbcInit(this._key, this._iv, false);
+    this._id = this._gcm
+      ? 0
+      : this._ctr
+      ? native.cipherInit(this._key, this._iv, false, "AES/CTR/NoPadding")
+      : native.cbcInit(this._key, this._iv, false);
   }
 
   update(data, inputEncoding, outputEncoding) {
@@ -742,6 +752,9 @@ function getCiphers() {
     "aes-128-gcm",
     "aes-192-gcm",
     "aes-256-gcm",
+    "aes-128-ctr",
+    "aes-192-ctr",
+    "aes-256-ctr",
   ];
 }
 

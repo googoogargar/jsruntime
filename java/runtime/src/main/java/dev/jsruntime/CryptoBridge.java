@@ -37,6 +37,16 @@ public final class CryptoBridge {
     private CryptoBridge() {
     }
 
+    public static Cipher cipherInit(byte[] key, byte[] iv, boolean encrypt,
+            String transformation) throws Exception {
+        java.security.Key secret = new javax.crypto.spec.SecretKeySpec(key, "AES");
+        javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance(transformation);
+        cipher.init(encrypt ? javax.crypto.Cipher.ENCRYPT_MODE
+                            : javax.crypto.Cipher.DECRYPT_MODE,
+                    secret, new javax.crypto.spec.IvParameterSpec(iv));
+        return cipher;
+    }
+
     public static Cipher cbcInit(byte[] key, byte[] iv, boolean encrypt) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
         SecretKeySpec keySpec = new SecretKeySpec(key, "AES");

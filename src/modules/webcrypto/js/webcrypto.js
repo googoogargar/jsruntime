@@ -3,6 +3,16 @@
 
 const crypto = require("node:crypto");
 
+const DOMExceptionClass = typeof globalThis.DOMException === "function"
+  ? globalThis.DOMException
+  : class DOMException extends Error {
+      constructor(message, name) {
+        super(message === undefined ? "" : String(message));
+        this.name = name === undefined ? "Error" : String(name);
+        this.code = 0;
+      }
+    };
+
 function toBuffer(data) {
   if (data instanceof ArrayBuffer) {
     return Buffer.from(data);
@@ -131,7 +141,7 @@ const subtle = {
   generateKey: async function generateKey(algorithm, extractable, usages) {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
-    if (name === "AES-GCM") {
+    if (name === "AES-GCM" || name === "AES-CTR" || name === "AES-CBC") {
       const bits = aesKeyLength(normalized);
       const raw = crypto.randomBytes(bits / 8);
       return makeKey("secret", extractable, { name: normalized.name, length: bits },
@@ -170,7 +180,7 @@ const subtle = {
                             { privatePem: pair.privateKey }),
       };
     }
-    throw new DOMException("Unsupported algorithm: " + name, "NotSupportedError");
+    throw new DOMExceptionClass("Unsupported algorithm: " + name, "NotSupportedError");
   },
 
   importKey: async function importKey(format, keyData, algorithm, extractable, usages) {
@@ -178,7 +188,7 @@ const subtle = {
     const name = String(normalized.name).toUpperCase();
     if (format === "jwk") {
       if (keyData === null || typeof keyData !== "object") {
-        throw new DOMException("Invalid JWK", "DataError");
+        throw new DOMExceptionClass("Invalid JWK", "DataError");
       }
       if (keyData.kty === "RSA" || keyData.kty === "EC") {
         const isPrivate = keyData.d !== undefined;
@@ -191,10 +201,10 @@ const subtle = {
           : makeKey("public", extractable, normalized, usages, { publicPem: pem });
       }
       if (keyData.kty !== "oct") {
-        throw new DOMException("Unsupported JWK kty", "NotSupportedError");
+        throw new DOMExceptionClass("Unsupported JWK kty", "NotSupportedError");
       }
       const raw = base64UrlDecode(keyData.k);
-      if (name === "AES-GCM" || name === "AES-CBC") {
+      if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR") {
         return makeKey("secret", extractable, normalized, usages, { raw: raw });
       }
       if (name === "HMAC") {
@@ -202,11 +212,11 @@ const subtle = {
                        { name: normalized.name, hash: normalized.hash || { name: "SHA-256" } },
                        usages, { raw: raw });
       }
-      throw new DOMException("Unsupported JWK algorithm", "NotSupportedError");
+      throw new DOMExceptionClass("Unsupported JWK algorithm", "NotSupportedError");
     }
     if (format === "raw") {
       const raw = bufferFrom(keyData);
-      if (name === "AES-GCM" || name === "AES-CBC") {
+      if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR") {
         return makeKey("secret", extractable, normalized, usages, { raw: raw });
       }
       if (name === "HMAC") {
@@ -223,7 +233,7 @@ const subtle = {
       return makeKey("private", extractable, normalized, usages,
                      { privatePem: pemFromDer(bufferFrom(keyData), "PRIVATE KEY") });
     }
-    throw new DOMException("Unsupported key format: " + format, "NotSupportedError");
+    throw new DOMExceptionClass("Unsupported key format: " + format, "NotSupportedError");
   },
 
   exportKey: async function exportKey(format, key) {
@@ -248,14 +258,14 @@ const subtle = {
       }
       const pem = key._material && (key._material.privatePem || key._material.publicPem);
       if (pem === undefined) {
-        throw new DOMException("Key material is not exportable", "InvalidAccessError");
+        throw new DOMExceptionClass("Key material is not exportable", "InvalidAccessError");
       }
       const jwk = crypto.jwkExport(pem, key._material.privatePem !== undefined);
       jwk.ext = key.extractable;
       jwk.key_ops = key.usages.slice();
       return jwk;
     }
-    throw new DOMException("Key is not extractable in this format", "InvalidAccessError");
+    throw new DOMExceptionClass("Key is not extractable in this format", "InvalidAccessError");
   },
 
   encrypt: async function encrypt(algorithm, key, data) {
@@ -265,8 +275,16 @@ const subtle = {
       return arrayBuffer(
         crypto.publicEncrypt(ensurePublicKey(key), bufferFrom(data)));
     }
+    if (name === "AES-CTR") {
+      const ctrKey = ensureAesKey(key);
+      const counter = bufferFrom(normalized.counter);
+      const ctr = crypto.createCipheriv(
+        "aes-" + ctrKey.length * 8 + "-ctr", ctrKey, counter);
+      return arrayBuffer(
+        Buffer.concat([ctr.update(bufferFrom(data)), ctr.final()]));
+    }
     if (name !== "AES-GCM") {
-      throw new DOMException("Unsupported encryption algorithm: " + name,
+      throw new DOMExceptionClass("Unsupported encryption algorithm: " + name,
                              "NotSupportedError");
     }
     const rawKey = ensureAesKey(key);
@@ -288,8 +306,16 @@ const subtle = {
       return arrayBuffer(
         crypto.privateDecrypt(ensurePrivateKey(key), bufferFrom(data)));
     }
+    if (name === "AES-CTR") {
+      const ctrKey = ensureAesKey(key);
+      const counter = bufferFrom(normalized.counter);
+      const ctr = crypto.createDecipheriv(
+        "aes-" + ctrKey.length * 8 + "-ctr", ctrKey, counter);
+      return arrayBuffer(
+        Buffer.concat([ctr.update(bufferFrom(data)), ctr.final()]));
+    }
     if (name !== "AES-GCM") {
-      throw new DOMException("Unsupported decryption algorithm: " + name,
+      throw new DOMExceptionClass("Unsupported decryption algorithm: " + name,
                              "NotSupportedError");
     }
     const rawKey = ensureAesKey(key);
@@ -321,7 +347,7 @@ const subtle = {
                                      bufferFrom(data),
                                      ensurePrivateKey(key)));
     }
-    throw new DOMException("Unsupported signing algorithm: " + name,
+    throw new DOMExceptionClass("Unsupported signing algorithm: " + name,
                            "NotSupportedError");
   },
 
@@ -342,7 +368,7 @@ const subtle = {
                            ensurePublicKey(key),
                            bufferFrom(signature));
     }
-    throw new DOMException("Unsupported verification algorithm: " + name,
+    throw new DOMExceptionClass("Unsupported verification algorithm: " + name,
                            "NotSupportedError");
   },
 
@@ -363,7 +389,7 @@ const subtle = {
   deriveBits: async function deriveBits(algorithm, baseKey, length) {
     const normalized = normalizeAlgorithm(algorithm);
     if (String(normalized.name).toUpperCase() !== "PBKDF2") {
-      throw new DOMException("Unsupported derivation algorithm", "NotSupportedError");
+      throw new DOMExceptionClass("Unsupported derivation algorithm", "NotSupportedError");
     }
     const bits = Number(length);
     return arrayBuffer(
