@@ -482,6 +482,34 @@ class Socket extends Duplex {
     return this;
   }
 
+  get readyState() {
+    if (this._closed || this.destroyed) {
+      return "closed";
+    }
+    if (this.connecting) {
+      return "opening";
+    }
+    if (this._readEnded) {
+      return this.writableEnded ? "closed" : "writeOnly";
+    }
+    if (this.writableEnded) {
+      return "readOnly";
+    }
+    return "open";
+  }
+
+  resetAndDestroy() {
+    if (this._handle !== null) {
+      try {
+        native.reset(this._handle);
+      } catch (ignored) {
+        /* best effort */
+      }
+    }
+    this.destroy();
+    return this;
+  }
+
   address() {
     if (this._handle === null) {
       return null;

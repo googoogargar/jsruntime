@@ -1058,6 +1058,18 @@ static JSValue native_set_no_delay(JSContext *ctx, JSValueConst this_val,
   return JS_UNDEFINED;
 }
 
+static JSValue native_reset(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  struct linger linger = {1, 0};
+  setsockopt(handle->fd, SOL_SOCKET, SO_LINGER, &linger, sizeof(linger));
+  return JS_UNDEFINED;
+}
+
 static JSValue native_set_keep_alive(JSContext *ctx, JSValueConst this_val,
                                      int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1178,6 +1190,7 @@ int jsrt_net_install(jsrt_context_t *context) {
   DEFINE("getSendBufferSize", native_get_send_buffer, 1);
   DEFINE("getpeername", native_getpeername, 1);
   DEFINE("setNoDelay", native_set_no_delay, 2);
+  DEFINE("reset", native_reset, 1);
   DEFINE("setKeepAlive", native_set_keep_alive, 2);
   DEFINE("recvFrom", native_recv_from, 2);
   DEFINE("sendTo", native_send_to, 4);
