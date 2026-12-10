@@ -98,6 +98,61 @@ public final class CryptoBridge {
         return cipher.doFinal(combined);
     }
 
+    private static byte[] encodeEcPoint(ECPublicKey key, ECParameterSpec spec) {
+        int size = (spec.getCurve().getField().getFieldSize() + 7) / 8;
+        byte[] out = new byte[1 + size * 2];
+        out[0] = 0x04;
+        byte[] x = key.getW().getAffineX().toByteArray();
+        byte[] y = key.getW().getAffineY().toByteArray();
+        System.arraycopy(x, Math.max(0, x.length - size), out, 1 + size - Math.min(size, x.length),
+                Math.min(size, x.length));
+        System.arraycopy(y, Math.max(0, y.length - size), out, 1 + size * 2 - Math.min(size, y.length),
+                Math.min(size, y.length));
+        return out;
+    }
+
+    public static String[] ecdhGenerate(String crv) throws Exception {
+        ECParameterSpec spec = ecParameters(crv);
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(spec);
+        KeyPair pair = generator.generateKeyPair();
+        ECPrivateKey privateKey = (ECPrivateKey) pair.getPrivate();
+        int size = (spec.getCurve().getField().getFieldSize() + 7) / 8;
+        byte[] d = privateKey.getS().toByteArray();
+        byte[] rawD = new byte[size];
+        System.arraycopy(d, Math.max(0, d.length - size), rawD,
+                size - Math.min(size, d.length), Math.min(size, d.length));
+        return new String[] {
+                pem("PRIVATE KEY", privateKey.getEncoded()),
+                Base64.getEncoder().encodeToString(
+                        encodeEcPoint((ECPublicKey) pair.getPublic(), spec)),
+                Base64.getEncoder().encodeToString(rawD)
+        };
+    }
+
+    public static byte[] ecdhCompute(String privateKeyPem, String peerPublicBase64)
+            throws Exception {
+        PrivateKey privateKey = readPrivateKey(privateKeyPem);
+        ECPrivateKey ecPrivate = (ECPrivateKey) privateKey;
+        ECParameterSpec spec = ecPrivate.getParams();
+        int size = (spec.getCurve().getField().getFieldSize() + 7) / 8;
+        byte[] raw = Base64.getDecoder().decode(peerPublicBase64);
+        if (raw.length != 1 + size * 2 || raw[0] != 0x04) {
+            throw new IllegalArgumentException("invalid peer EC public key");
+        }
+        byte[] x = new byte[size];
+        byte[] y = new byte[size];
+        System.arraycopy(raw, 1, x, 0, size);
+        System.arraycopy(raw, 1 + size, y, 0, size);
+        ECPoint point = new ECPoint(new BigInteger(1, x), new BigInteger(1, y));
+        ECPublicKey publicKey = (ECPublicKey) KeyFactory.getInstance("EC")
+                .generatePublic(new ECPublicKeySpec(point, spec));
+        javax.crypto.KeyAgreement agreement = javax.crypto.KeyAgreement.getInstance("ECDH");
+        agreement.init(privateKey);
+        agreement.doPhase(publicKey, true);
+        return agreement.generateSecret();
+    }
+
     public static String[] x509Info(String pemText) throws Exception {
         byte[] der = pemBody(pemText);
         java.security.cert.X509Certificate certificate =

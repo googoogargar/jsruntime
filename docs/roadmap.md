@@ -229,3 +229,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 130 | crypto.generateKeyPairSync returns KeyObjects (publicKey/privateKey with type/export), matching Node; WebCrypto RSA/ECDSA generation adapts via export() and ensure*Key accept KeyObject material; JVM test checks types/export. |
 | 131 | crypto.X509Certificate: Java CertificateFactory parsing exposes subject/issuer/validity/serial/fingerprints/raw DER/publicKey KeyObject; JVM test parses the TLS test certificate. |
 | 132 | ART API>=26 hardening: ALPN calls (setApplicationProtocols/getApplicationProtocol) are wrapped with Throwable fallbacks so API 26-28 devices keep TLS/HTTP1.1 working instead of hitting missing methods. |
+| 133 | crypto.createECDH: Java ECDH key agreement with raw uncompressed public keys and private scalars; JS ECDH generateKeys/getPublicKey/getPrivateKey/computeSecret; JVM test exchanges secrets between two P-256 peers. |

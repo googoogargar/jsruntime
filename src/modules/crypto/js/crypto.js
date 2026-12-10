@@ -645,6 +645,44 @@ function generateKeyPairSync(type, options) {
   };
 }
 
+class ECDH {
+  constructor(curve) {
+    this._curve = String(curve);
+    this._keys = native.ecdhGenerate(this._curve);
+  }
+
+  generateKeys(encoding, format) {
+    this._keys = native.ecdhGenerate(this._curve);
+    return this.getPublicKey(encoding, format);
+  }
+
+  getPrivateKey(encoding) {
+    return outputValue(Buffer.from(this._keys.privateRaw, "base64"), encoding);
+  }
+
+  getPublicKey(encoding, format) {
+    return outputValue(Buffer.from(this._keys.publicKey, "base64"), encoding);
+  }
+
+  computeSecret(otherPublicKey, inputEncoding, outputEncoding) {
+    const peer = toBuffer(otherPublicKey, inputEncoding);
+    return outputValue(
+      Buffer.from(native.ecdhCompute(this._keys.privateKey, peer.toString("base64"))),
+      outputEncoding
+    );
+  }
+
+  setPrivateKey() {
+    const error = new Error("ECDH.setPrivateKey is not supported");
+    error.code = "ERR_CRYPTO_UNSUPPORTED_OPERATION";
+    throw error;
+  }
+}
+
+function createECDH(curve) {
+  return new ECDH(curve);
+}
+
 class X509Certificate {
   constructor(pem) {
     const info = native.x509Info(String(pem));
@@ -867,6 +905,8 @@ module.exports = {
   verify: verify,
   createSign: createSign,
   X509Certificate: X509Certificate,
+  ECDH: ECDH,
+  createECDH: createECDH,
   createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,

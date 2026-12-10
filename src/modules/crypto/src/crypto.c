@@ -1210,6 +1210,80 @@ static JSValue native_x509_info(JSContext *ctx, JSValueConst this_val, int argc,
   return object;
 }
 
+static JSValue native_ecdh_generate(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const char *curve = argc >= 1 ? JS_ToCString(ctx, argv[0]) : NULL;
+  if (curve == NULL) {
+    curve = "P-256";
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    if (argc >= 1) JS_FreeCString(ctx, curve);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "ecdhGenerate", "(Ljava/lang/String;)[Ljava/lang/String;");
+  jstring jcurve = (*env)->NewStringUTF(env, curve);
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jcurve);
+  (*env)->DeleteLocalRef(env, jcurve);
+  if (argc >= 1) JS_FreeCString(ctx, curve);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  const char *fields[3] = {"privateKey", "publicKey", "privateRaw"};
+  JSValue object = JS_NewObject(ctx);
+  for (int i = 0; i < 3; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, fields[i], JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      (*env)->ReleaseStringUTFChars(env, value, text);
+    }
+    if (value != NULL) {
+      (*env)->DeleteLocalRef(env, value);
+    }
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return object;
+}
+
+static JSValue native_ecdh_compute(JSContext *ctx, JSValueConst this_val, int argc,
+                                  JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "ecdhCompute", "(Ljava/lang/String;Ljava/lang/String;)[B");
+  jstring private_key = jstring_from_js(env, ctx, argv[0]);
+  jstring peer = jstring_from_js(env, ctx, argv[1]);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, private_key, peer);
+  (*env)->DeleteLocalRef(env, private_key);
+  (*env)->DeleteLocalRef(env, peer);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
 static JSValue native_generate_prime(JSContext *ctx, JSValueConst this_val,
                                     int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1485,6 +1559,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("jwkImport", native_jwk_import, 13);
   DEFINE("generatePrime", native_generate_prime, 1);
   DEFINE("x509Info", native_x509_info, 1);
+  DEFINE("ecdhGenerate", native_ecdh_generate, 1);
+  DEFINE("ecdhCompute", native_ecdh_compute, 2);
   DEFINE("checkPrime", native_check_prime, 1);
   DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
   DEFINE("rsaDecrypt", native_rsa_decrypt, 2);
