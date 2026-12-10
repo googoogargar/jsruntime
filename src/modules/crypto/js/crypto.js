@@ -239,6 +239,16 @@ function createHmac(algorithm, key) {
   return new Hmac(algorithm, key);
 }
 
+function hash(algorithm, data, outputEncoding) {
+  const output = createHash(algorithm).update(data).digest();
+  return outputEncoding ? output.toString(outputEncoding) : output;
+}
+
+function hmac(algorithm, key, data, outputEncoding) {
+  const output = createHmac(algorithm, key).update(data).digest();
+  return outputEncoding ? output.toString(outputEncoding) : output;
+}
+
 function randomBytes(size, callback) {
   const length = Number(size);
   if (!Number.isInteger(length) || length < 0 || length > 2147483647) {
@@ -925,6 +935,8 @@ function getCiphers() {
 module.exports = {
   createHash: createHash,
   createHmac: createHmac,
+  hash: hash,
+  hmac: hmac,
   randomBytes: randomBytes,
   randomFillSync: randomFillSync,
   randomFill: randomFill,
