@@ -41,9 +41,13 @@ public final class TlsServerBridge {
         context.init(managers.getKeyManagers(), null, null);
         server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket();
         if (protocols != null && protocols.length > 0) {
-            javax.net.ssl.SSLParameters parameters = server.getSSLParameters();
-            parameters.setApplicationProtocols(protocols);
-            server.setSSLParameters(parameters);
+            try {
+                javax.net.ssl.SSLParameters parameters = server.getSSLParameters();
+                parameters.setApplicationProtocols(protocols);
+                server.setSSLParameters(parameters);
+            } catch (Throwable ignored) {
+                // Android API < 29 cannot advertise ALPN; keep HTTP/1.1.
+            }
         }
         server.setReuseAddress(true);
         server.bind(new InetSocketAddress(

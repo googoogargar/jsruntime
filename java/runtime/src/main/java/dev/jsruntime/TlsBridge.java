@@ -63,7 +63,11 @@ public final class TlsBridge {
                     Collections.singletonList(new SNIHostName(serverName)));
         }
         if (alpnProtocols != null && alpnProtocols.length > 0) {
-            parameters.setApplicationProtocols(alpnProtocols);
+            try {
+                parameters.setApplicationProtocols(alpnProtocols);
+            } catch (Throwable ignored) {
+                // Android API < 29 has no ALPN parameters; leave it disabled.
+            }
         }
         socket.setSSLParameters(parameters);
         socket.startHandshake();
@@ -109,8 +113,13 @@ public final class TlsBridge {
     }
 
     public static String alpnProtocol(SSLSocket socket) {
-        String protocol = socket.getApplicationProtocol();
-        return protocol == null ? "" : protocol;
+        try {
+            String protocol = socket.getApplicationProtocol();
+            return protocol == null ? "" : protocol;
+        } catch (Throwable ignored) {
+            // Android API < 29 has no getApplicationProtocol().
+            return "";
+        }
     }
 
     public static void close(SSLSocket socket) {

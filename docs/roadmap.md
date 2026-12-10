@@ -228,3 +228,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 129 | Size optimisation: Android builds also drop unwind tables (-fno-unwind-tables -fno-asynchronous-unwind-tables); stripped arm64 shrinks from 5,689,768 to 5,345,912 bytes and x86_64 from 5,781,416 to 5,507,240 bytes. |
 | 130 | crypto.generateKeyPairSync returns KeyObjects (publicKey/privateKey with type/export), matching Node; WebCrypto RSA/ECDSA generation adapts via export() and ensure*Key accept KeyObject material; JVM test checks types/export. |
 | 131 | crypto.X509Certificate: Java CertificateFactory parsing exposes subject/issuer/validity/serial/fingerprints/raw DER/publicKey KeyObject; JVM test parses the TLS test certificate. |
+| 132 | ART API>=26 hardening: ALPN calls (setApplicationProtocols/getApplicationProtocol) are wrapped with Throwable fallbacks so API 26-28 devices keep TLS/HTTP1.1 working instead of hitting missing methods. |
