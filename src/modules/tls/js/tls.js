@@ -157,6 +157,7 @@ function connect() {
     options.port = port;
     options.host = host;
   }
+  applySecureContext(options);
   const socket = new TLSSocket(0, options);
   const host = options.host || "localhost";
   const port = Number(options.port);
@@ -185,10 +186,41 @@ function connect() {
   return socket;
 }
 
+const SECURE_CONTEXT_FIELDS = [
+  "cert", "key", "ca", "ciphers", "minVersion", "maxVersion",
+  "ALPNProtocols", "passphrase", "secureProtocol",
+];
+
+function createSecureContext(options) {
+  options = options || {};
+  const context = {};
+  for (const field of SECURE_CONTEXT_FIELDS) {
+    if (options[field] !== undefined) {
+      context[field] = options[field];
+    }
+  }
+  context._jsrtSecureContext = true;
+  return context;
+}
+
+function applySecureContext(options) {
+  if (options === null || options === undefined ||
+      options.secureContext === null || options.secureContext === undefined) {
+    return options || {};
+  }
+  const context = options.secureContext;
+  for (const field of SECURE_CONTEXT_FIELDS) {
+    if (options[field] === undefined && context[field] !== undefined) {
+      options[field] = context[field];
+    }
+  }
+  return options;
+}
+
 class Server extends EventEmitter {
   constructor(options, listener) {
     super();
-    this._options = options || {};
+    this._options = applySecureContext(Object.assign({}, options || {}));
     this._serverId = 0;
     this._port = 0;
     this._host = "0.0.0.0";
@@ -297,9 +329,7 @@ module.exports = {
   createServer: createServer,
   Server: Server,
   TLSSocket: TLSSocket,
-  createSecureContext: function () {
-    return {};
-  },
+  createSecureContext: createSecureContext,
   DEFAULT_MIN_VERSION: "TLSv1.2",
   DEFAULT_MAX_VERSION: "TLSv1.3",
 };
