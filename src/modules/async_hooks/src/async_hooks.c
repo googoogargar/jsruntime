@@ -42,16 +42,19 @@ static promise_hook_state_t *hook_state_for(jsrt_context_t *context) {
   return state;
 }
 
-static void promise_hook_dispatch(JSContext *ctx, JSValueConst promise,
-                                  void *opaque) {
+static void promise_hook_dispatch(JSContext *ctx, int event,
+                                  JSValueConst promise, void *opaque) {
   promise_hook_state_t *state = opaque;
   if (state == NULL || state->in_hook || !JS_IsFunction(ctx, state->callback)) {
     return;
   }
   state->in_hook = true;
-  JSValue argument = JS_DupValue(ctx, promise);
-  JSValue result = JS_Call(ctx, state->callback, JS_UNDEFINED, 1, &argument);
-  JS_FreeValue(ctx, argument);
+  JSValue arguments[2];
+  arguments[0] = JS_NewInt32(ctx, event);
+  arguments[1] = JS_DupValue(ctx, promise);
+  JSValue result = JS_Call(ctx, state->callback, JS_UNDEFINED, 2, arguments);
+  JS_FreeValue(ctx, arguments[0]);
+  JS_FreeValue(ctx, arguments[1]);
   if (JS_IsException(result)) {
     JS_FreeValue(ctx, JS_GetException(ctx));
   }

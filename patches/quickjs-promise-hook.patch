@@ -1,5 +1,5 @@
 diff --git a/quickjs.c b/quickjs.c
-index 5e5f328..19141e2 100644
+index 5e5f328..dbb2d60 100644
 --- a/quickjs.c
 +++ b/quickjs.c
 @@ -394,6 +394,8 @@ struct JSRuntime {
@@ -11,7 +11,19 @@ index 5e5f328..19141e2 100644
  };
  
  struct JSClass {
-@@ -57634,6 +57636,12 @@ static JSValue js_promise_executor_new(JSContext *ctx)
+@@ -57337,6 +57339,11 @@ static void fulfill_or_reject_promise(JSContext *ctx, JSValueConst promise,
+         return; /* should never happen */
+     set_value(ctx, &s->promise_result, JS_DupValue(ctx, value));
+     s->promise_state = JS_PROMISE_FULFILLED + is_reject;
++    if (ctx->rt->promise_hook != NULL) {
++        JSValue borrowed = JS_DupValue(ctx, promise);
++        ctx->rt->promise_hook(ctx, 1, borrowed, ctx->rt->promise_hook_opaque);
++        JS_FreeValue(ctx, borrowed);
++    }
+ #ifdef DUMP_PROMISE
+     printf("fulfill_or_reject_promise: is_reject=%d\n", is_reject);
+ #endif
+@@ -57634,6 +57641,12 @@ static JSValue js_promise_executor_new(JSContext *ctx)
                                 0, 2, func_data);
  }
  
@@ -24,27 +36,28 @@ index 5e5f328..19141e2 100644
  static JSValue js_new_promise_capability(JSContext *ctx,
                                           JSValue *resolving_funcs,
                                           JSValueConst ctor)
-@@ -57662,6 +57670,11 @@ static JSValue js_new_promise_capability(JSContext *ctx,
+@@ -57662,6 +57675,11 @@ static JSValue js_new_promise_capability(JSContext *ctx,
      }
      for(i = 0; i < 2; i++)
          resolving_funcs[i] = JS_DupValue(ctx, s->data[i]);
 +    if (ctx->rt->promise_hook != NULL) {
 +        JSValue borrowed = JS_DupValue(ctx, result_promise);
-+        ctx->rt->promise_hook(ctx, borrowed, ctx->rt->promise_hook_opaque);
++        ctx->rt->promise_hook(ctx, 0, borrowed, ctx->rt->promise_hook_opaque);
 +        JS_FreeValue(ctx, borrowed);
 +    }
      JS_FreeValue(ctx, executor);
      return result_promise;
   fail:
 diff --git a/quickjs.h b/quickjs.h
-index 9778316..cee7625 100644
+index 9778316..561216b 100644
 --- a/quickjs.h
 +++ b/quickjs.h
-@@ -376,6 +376,9 @@ typedef struct JSMallocFunctions {
+@@ -376,6 +376,10 @@ typedef struct JSMallocFunctions {
  
  typedef struct JSGCObjectHeader JSGCObjectHeader;
  
-+typedef void (*JSPromiseHook)(JSContext *ctx, JSValueConst promise, void *opaque);
++typedef void (*JSPromiseHook)(JSContext *ctx, int event,
++                              JSValueConst promise, void *opaque);
 +void JS_SetPromiseHook(JSRuntime *rt, JSPromiseHook hook, void *opaque);
 +
  JSRuntime *JS_NewRuntime(void);

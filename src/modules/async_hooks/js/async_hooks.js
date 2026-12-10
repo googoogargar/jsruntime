@@ -166,9 +166,18 @@ class AsyncLocalStorage {
 }
 
 let promiseHookActive = false;
+const promiseIds = new WeakMap();
 
-function promiseCreated(promise) {
-  internalInit("PROMISE", undefined, promise);
+function promiseLifecycle(event, promise) {
+  if (event === 0) {
+    const id = internalInit("PROMISE", undefined, promise);
+    promiseIds.set(promise, id);
+    return;
+  }
+  const id = promiseIds.get(promise);
+  if (id !== undefined) {
+    notify("promiseResolve", id);
+  }
 }
 
 function updatePromiseHook() {
@@ -188,7 +197,7 @@ function updatePromiseHook() {
     }
   }
   if (needed && !promiseHookActive) {
-    native.setPromiseHook(promiseCreated);
+    native.setPromiseHook(promiseLifecycle);
     promiseHookActive = true;
   } else if (!needed && promiseHookActive) {
     native.setPromiseHook(null);
