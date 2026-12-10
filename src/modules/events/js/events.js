@@ -333,14 +333,26 @@ EventEmitter.once = function once(emitter, name, options) {
   });
 };
 
-EventEmitter.on = function on(emitter, name) {
+EventEmitter.on = function on(emitter, name, options) {
+  const signal = options !== null && options !== undefined
+    ? options.signal
+    : undefined;
   return (async function* () {
     for (;;) {
+      if (signal !== undefined && signal.aborted) {
+        const abortError = new Error("The operation was aborted");
+        abortError.name = "AbortError";
+        abortError.code = "ABORT_ERR";
+        throw abortError;
+      }
       const args = await new Promise(function (resolve, reject) {
         function cleanup() {
           emitter.removeListener(name, eventListener);
           if (name !== "error") {
             emitter.removeListener("error", errorListener);
+          }
+          if (signal !== undefined) {
+            signal.removeEventListener("abort", abortListener);
           }
         }
         function eventListener() {
@@ -351,9 +363,19 @@ EventEmitter.on = function on(emitter, name) {
           cleanup();
           reject(error);
         }
+        function abortListener() {
+          cleanup();
+          const abortError = new Error("The operation was aborted");
+          abortError.name = "AbortError";
+          abortError.code = "ABORT_ERR";
+          reject(abortError);
+        }
         emitter.on(name, eventListener);
         if (name !== "error") {
           emitter.on("error", errorListener);
+        }
+        if (signal !== undefined) {
+          signal.addEventListener("abort", abortListener, { once: true });
         }
       });
       yield args;
