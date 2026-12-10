@@ -234,6 +234,22 @@ class ServerResponse extends Writable {
     this._sendHeader();
   }
 
+  writeEarlyHints(hints) {
+    if (this._headerSent || hints === null || typeof hints !== "object") {
+      return;
+    }
+    const lines = [];
+    for (const name of Object.keys(hints)) {
+      const values = Array.isArray(hints[name]) ? hints[name] : [hints[name]];
+      for (const value of values) {
+        lines.push(name + ": " + String(value));
+      }
+    }
+    if (lines.length > 0) {
+      this.socket.write("HTTP/1.1 103 Early Hints\r\n" + lines.join("\r\n") + "\r\n\r\n");
+    }
+  }
+
   addTrailers(headers) {
     if (headers === null || typeof headers !== "object") {
       return;
