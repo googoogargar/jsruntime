@@ -645,6 +645,30 @@ function generateKeyPairSync(type, options) {
   };
 }
 
+class X509Certificate {
+  constructor(pem) {
+    const info = native.x509Info(String(pem));
+    this._pem = String(pem);
+    this.subject = info.subject;
+    this.issuer = info.issuer;
+    this.validFrom = info.validFrom;
+    this.validTo = info.validTo;
+    this.serialNumber = info.serialNumber;
+    this.fingerprint = info.fingerprint;
+    this.fingerprint256 = info.fingerprint256;
+    this.raw = Buffer.from(info.rawBase64, "base64");
+    this.publicKey = createPublicKey(info.publicKeyPem);
+  }
+
+  toString() {
+    return this._pem;
+  }
+
+  checkPrivateKey() {
+    return false;
+  }
+}
+
 class Sign {
   constructor(algorithm) {
     this._algorithm = String(algorithm);
@@ -842,6 +866,7 @@ module.exports = {
   sign: sign,
   verify: verify,
   createSign: createSign,
+  X509Certificate: X509Certificate,
   createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,

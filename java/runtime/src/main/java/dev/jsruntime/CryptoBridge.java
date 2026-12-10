@@ -20,6 +20,7 @@ import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.MessageDigest;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
@@ -95,6 +96,41 @@ public final class CryptoBridge {
         System.arraycopy(ciphertext, 0, combined, 0, ciphertext.length);
         System.arraycopy(tag, 0, combined, ciphertext.length, tag.length);
         return cipher.doFinal(combined);
+    }
+
+    public static String[] x509Info(String pemText) throws Exception {
+        byte[] der = pemBody(pemText);
+        java.security.cert.X509Certificate certificate =
+                (java.security.cert.X509Certificate) java.security.cert.CertificateFactory
+                        .getInstance("X.509")
+                        .generateCertificate(new java.io.ByteArrayInputStream(der));
+        MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+        MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+        byte[] fingerprint1 = sha1.digest(der);
+        byte[] fingerprint256 = sha256.digest(der);
+        StringBuilder first = new StringBuilder();
+        StringBuilder second = new StringBuilder();
+        for (int i = 0; i < fingerprint1.length; i++) {
+            if (i > 0) {
+                first.append(':');
+            }
+            first.append(String.format("%02X", fingerprint1[i] & 0xff));
+        }
+        for (int i = 0; i < fingerprint256.length; i++) {
+            second.append(String.format("%02x", fingerprint256[i] & 0xff));
+        }
+        String publicKeyPem = pem("PUBLIC KEY", certificate.getPublicKey().getEncoded());
+        return new String[] {
+                certificate.getSubjectX500Principal().getName(),
+                certificate.getIssuerX500Principal().getName(),
+                certificate.getNotBefore().toString(),
+                certificate.getNotAfter().toString(),
+                certificate.getSerialNumber().toString(16).toUpperCase(),
+                first.toString(),
+                second.toString(),
+                java.util.Base64.getEncoder().encodeToString(der),
+                publicKeyPem
+        };
     }
 
     public static byte[] generatePrime(int bits) {

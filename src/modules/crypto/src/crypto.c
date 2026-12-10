@@ -1170,6 +1170,46 @@ static JSValue native_jwk_import(JSContext *ctx, JSValueConst this_val, int argc
   return output;
 }
 
+static JSValue native_x509_info(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "x509Info", "(Ljava/lang/String;)[Ljava/lang/String;");
+  jstring pem = jstring_from_js(env, ctx, argv[0]);
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(env, bridge, method, pem);
+  (*env)->DeleteLocalRef(env, pem);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  const char *fields[9] = {"subject", "issuer", "validFrom", "validTo",
+                           "serialNumber", "fingerprint", "fingerprint256",
+                           "rawBase64", "publicKeyPem"};
+  JSValue object = JS_NewObject(ctx);
+  for (int i = 0; i < 9; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, fields[i], JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      (*env)->ReleaseStringUTFChars(env, value, text);
+    }
+    if (value != NULL) {
+      (*env)->DeleteLocalRef(env, value);
+    }
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return object;
+}
+
 static JSValue native_generate_prime(JSContext *ctx, JSValueConst this_val,
                                     int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1444,6 +1484,7 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("jwkExport", native_jwk_export, 2);
   DEFINE("jwkImport", native_jwk_import, 13);
   DEFINE("generatePrime", native_generate_prime, 1);
+  DEFINE("x509Info", native_x509_info, 1);
   DEFINE("checkPrime", native_check_prime, 1);
   DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
   DEFINE("rsaDecrypt", native_rsa_decrypt, 2);
