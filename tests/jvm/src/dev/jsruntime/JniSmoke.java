@@ -328,6 +328,7 @@ public final class JniSmoke {
                     "  assert.strictEqual(crypto.verify('sha256', Buffer.from('ec data'), ecPair.publicKey, ecSignature), true);",
                     "  const ecWeb = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);",
                     "  const ecWebSignature = await webcrypto.subtle.sign({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.privateKey, Buffer.from('ec web'));",
+                    "  assert.strictEqual(ecWebSignature.byteLength, 64);",
                     "  assert.strictEqual(await webcrypto.subtle.verify({ name: 'ECDSA', hash: { name: 'SHA-256' } }, ecWeb.publicKey, ecWebSignature, Buffer.from('ec web')), true);",
                     "  const rsaJwkPublic = await webcrypto.subtle.exportKey('jwk', rsaPair.publicKey);",
                     "  const rsaJwkPrivate = await webcrypto.subtle.exportKey('jwk', rsaPair.privateKey);",

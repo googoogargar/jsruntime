@@ -110,6 +110,88 @@ function aesKeyLength(algorithm) {
   return length;
 }
 
+function ecdsaSize(key) {
+  const curve = key !== null && key.algorithm !== undefined &&
+    key.algorithm.namedCurve !== undefined
+    ? String(key.algorithm.namedCurve)
+    : "P-256";
+  return curve === "P-384" ? 48 : curve === "P-521" ? 66 : 32;
+}
+
+function derReadLength(bytes, state) {
+  let length = bytes[state.pos++];
+  if ((length & 0x80) !== 0) {
+    const count = length & 0x7f;
+    length = 0;
+    for (let i = 0; i < count; i++) {
+      length = (length << 8) | bytes[state.pos++];
+    }
+  }
+  return length;
+}
+
+function derIntToFixed(bytes, state, size) {
+  if (bytes[state.pos++] !== 0x02) {
+    throw new DOMExceptionClass("invalid DER signature", "OperationError");
+  }
+  const length = derReadLength(bytes, state);
+  let value = bytes.slice(state.pos, state.pos + length);
+  state.pos += length;
+  if (value.length > size && value[0] === 0) {
+    value = value.slice(1);
+  }
+  const output = Buffer.alloc(size);
+  value.copy(output, size - value.length);
+  return output;
+}
+
+function ecdsaDerToRaw(signature, size) {
+  const bytes = bufferFrom(signature);
+  const state = { pos: 0 };
+  if (bytes[state.pos++] !== 0x30) {
+    throw new DOMExceptionClass("invalid DER signature", "OperationError");
+  }
+  derReadLength(bytes, state);
+  const r = derIntToFixed(bytes, state, size);
+  const s = derIntToFixed(bytes, state, size);
+  return Buffer.concat([r, s]);
+}
+
+function derEncodeLength(length) {
+  if (length < 0x80) {
+    return Buffer.from([length]);
+  }
+  const bytes = [];
+  while (length > 0) {
+    bytes.unshift(length & 0xff);
+    length >>= 8;
+  }
+  return Buffer.from([0x80 | bytes.length].concat(bytes));
+}
+
+function derEncodeInt(value) {
+  let bytes = value;
+  while (bytes.length > 1 && bytes[0] === 0) {
+    bytes = bytes.slice(1);
+  }
+  if ((bytes[0] & 0x80) !== 0) {
+    bytes = Buffer.concat([Buffer.from([0]), bytes]);
+  }
+  return Buffer.concat([Buffer.from([0x02]), derEncodeLength(bytes.length), bytes]);
+}
+
+function ecdsaRawToDer(signature, size) {
+  const bytes = bufferFrom(signature);
+  if (bytes.length !== size * 2) {
+    throw new DOMExceptionClass("invalid ECDSA signature length", "OperationError");
+  }
+  const body = Buffer.concat([
+    derEncodeInt(bytes.subarray(0, size)),
+    derEncodeInt(bytes.subarray(size)),
+  ]);
+  return Buffer.concat([Buffer.from([0x30]), derEncodeLength(body.length), body]);
+}
+
 function ensureAesKey(key) {
   if (!key || key.type !== "secret" || !key._material || !key._material.raw) {
     throw new TypeError("AES key is required");
@@ -374,9 +456,13 @@ const subtle = {
           .digest());
     }
     if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
-      return arrayBuffer(crypto.sign(hashName(normalized.hash),
-                                     bufferFrom(data),
-                                     ensurePrivateKey(key)));
+      const signature = crypto.sign(hashName(normalized.hash),
+                                    bufferFrom(data),
+                                    ensurePrivateKey(key));
+      if (name === "ECDSA") {
+        return arrayBuffer(ecdsaDerToRaw(signature, ecdsaSize(key)));
+      }
+      return arrayBuffer(signature);
     }
     throw new DOMExceptionClass("Unsupported signing algorithm: " + name,
                            "NotSupportedError");
@@ -394,10 +480,13 @@ const subtle = {
         crypto.timingSafeEqual(expected, provided);
     }
     if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+      const provided = name === "ECDSA"
+        ? ecdsaRawToDer(signature, ecdsaSize(key))
+        : bufferFrom(signature);
       return crypto.verify(hashName(normalized.hash),
                            bufferFrom(data),
                            ensurePublicKey(key),
-                           bufferFrom(signature));
+                           provided);
     }
     throw new DOMExceptionClass("Unsupported verification algorithm: " + name,
                            "NotSupportedError");
