@@ -61,7 +61,11 @@ static const char *const main_source =
     "check('getSystemErrorName', util.getSystemErrorName(2) === 'ENOENT');\n"
     "check('getSystemErrorMessage', util.getSystemErrorMessage(2).indexOf('no such file') !== -1);\n"
     "const systemErrorMap = util.getSystemErrorMap();\n"
-    "check('getSystemErrorMap', systemErrorMap.get(2)[0] === 'ENOENT');\n";
+    "check('getSystemErrorMap', systemErrorMap.get(2)[0] === 'ENOENT');\n"
+    "check('styleText', util.styleText('red', 'x') === '\\u001b[31mx\\u001b[39m' && util.styleText(['bold', 'green'], 'y') === '\\u001b[1;32my\\u001b[39;22m');\n"
+    "let styleError = null;\n"
+    "try { util.styleText('nope', 'x'); } catch (error) { styleError = error; }\n"
+    "check('styleText rejects unknown', styleError !== null && styleError.code === 'ERR_INVALID_ARG_VALUE');\n";
 
 int main(void) {
   jsrt_context_t *context = jsrt_context_new();
