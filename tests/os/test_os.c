@@ -67,6 +67,10 @@ static const char *const main_source =
     "check('signals constants', os.constants.signals.SIGTERM === 15 && os.constants.signals.SIGINT === 2);\n"
     "check('errno constants', os.constants.errno.ENOENT === 2 && os.constants.errno.EACCES === 13 && os.constants.errno.ETIMEDOUT === 110);\n"
     "check('priority constants', os.constants.priority.PRIORITY_LOW === 19 && os.constants.priority.PRIORITY_HIGHEST === -20);\n"
+    "const currentPriority = os.getPriority();\n"
+    "check('getPriority', typeof currentPriority === 'number');\n"
+    "os.setPriority(currentPriority);\n"
+    "check('setPriority', os.getPriority() === currentPriority);\n"
     "check('dlopen constants', os.constants.dlopen.RTLD_LAZY === 1 && os.constants.dlopen.RTLD_NOW === 2);\n";
 
 int main(void) {

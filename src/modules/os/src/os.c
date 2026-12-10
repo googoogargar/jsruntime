@@ -5,6 +5,7 @@
 #include "os/module.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
@@ -14,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysinfo.h>
@@ -104,6 +106,38 @@ static JSValue native_hostname(JSContext *ctx, JSValueConst this_val, int argc,
   }
   buffer[sizeof(buffer) - 1] = '\0';
   return JS_NewString(ctx, buffer);
+}
+
+static JSValue native_get_priority(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  int32_t pid = 0;
+  if (argc >= 1) {
+    JS_ToInt32(ctx, &pid, argv[0]);
+  }
+  errno = 0;
+  int priority = getpriority(PRIO_PROCESS, (id_t)pid);
+  if (priority == -1 && errno != 0) {
+    return JS_ThrowInternalError(ctx, "getpriority failed");
+  }
+  return JS_NewInt32(ctx, priority);
+}
+
+static JSValue native_set_priority(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  int32_t priority = 0;
+  int32_t pid = 0;
+  if (argc >= 1) {
+    JS_ToInt32(ctx, &priority, argv[0]);
+  }
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &pid, argv[1]);
+  }
+  if (setpriority(PRIO_PROCESS, (id_t)pid, priority) != 0) {
+    return JS_ThrowInternalError(ctx, "setpriority failed");
+  }
+  return JS_UNDEFINED;
 }
 
 static JSValue native_homedir(JSContext *ctx, JSValueConst this_val, int argc,
@@ -432,6 +466,10 @@ int jsrt_os_install(jsrt_context_t *context) {
                 JS_NewCFunction(ctx, native_uname, "uname", 1));
   define_hidden(ctx, native, "hostname",
                 JS_NewCFunction(ctx, native_hostname, "hostname", 0));
+  define_hidden(ctx, native, "getPriority",
+                JS_NewCFunction(ctx, native_get_priority, "getPriority", 1));
+  define_hidden(ctx, native, "setPriority",
+                JS_NewCFunction(ctx, native_set_priority, "setPriority", 2));
   define_hidden(ctx, native, "homedir",
                 JS_NewCFunction(ctx, native_homedir, "homedir", 0));
   define_hidden(ctx, native, "tmpdir",

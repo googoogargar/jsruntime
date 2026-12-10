@@ -46,6 +46,12 @@ const os = {
     },
   },
 
+  getPriority: function getPriority(pid) {
+    return native.getPriority(pid === undefined ? 0 : Number(pid));
+  },
+  setPriority: function setPriority(priority, pid) {
+    native.setPriority(Number(priority), pid === undefined ? 0 : Number(pid));
+  },
   homedir: function homedir() {
     return native.homedir();
   },
