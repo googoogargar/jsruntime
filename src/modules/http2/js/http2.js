@@ -474,6 +474,24 @@ class ClientHttp2Session extends EventEmitter {
     this.authority = parsed.host;
     this.closed = false;
     this.destroyed = false;
+    this.settings = {};
+    this.remoteSettings = {};
+    this.state = {
+      effectiveLocalWindowSize: 65535,
+      effectiveRecvDataLength: 0,
+      nextStreamID: 1,
+      localWindowSize: 65535,
+      lastProcStreamID: 0,
+      remoteWindowSize: 65535,
+      localClose: 0,
+      remoteClose: 0,
+      sumDependencyWeight: 0,
+      weightSum: 0,
+    };
+  }
+
+  setLocalWindowSize(size) {
+    this.state.localWindowSize = Number(size);
   }
 
   request(headers, options) {
