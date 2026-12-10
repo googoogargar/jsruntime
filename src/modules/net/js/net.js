@@ -41,6 +41,159 @@ function familyOf(address) {
   return address.indexOf(":") !== -1 ? 6 : 4;
 }
 
+function ipv4Bytes(address) {
+  const parts = String(address).split(".");
+  if (parts.length !== 4) {
+    throw new TypeError("invalid IPv4 address: " + address);
+  }
+  return parts.map((part) => {
+    const value = Number(part);
+    if (!Number.isInteger(value) || value < 0 || value > 255) {
+      throw new TypeError("invalid IPv4 address: " + address);
+    }
+    return value;
+  });
+}
+
+function ipv6Bytes(address) {
+  const text = String(address);
+  const halves = text.split("::");
+  if (halves.length > 2) {
+    throw new TypeError("invalid IPv6 address: " + address);
+  }
+  const head = halves[0] !== "" ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] !== "" ? halves[1].split(":") : [];
+  const groups = [];
+  for (const part of head.concat(tail)) {
+    if (part.indexOf(".") !== -1) {
+      const bytes = ipv4Bytes(part);
+      groups.push(((bytes[0] << 8) | bytes[1]).toString(16));
+      groups.push(((bytes[2] << 8) | bytes[3]).toString(16));
+    } else {
+      groups.push(part);
+    }
+  }
+  const missing = 8 - groups.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) {
+    throw new TypeError("invalid IPv6 address: " + address);
+  }
+  const expanded = head.concat(new Array(missing).fill("0"), tail);
+  const bytes = [];
+  for (const group of expanded) {
+    const value = parseInt(group === "" ? "0" : group, 16);
+    if (!Number.isInteger(value) || value < 0 || value > 0xffff) {
+      throw new TypeError("invalid IPv6 address: " + address);
+    }
+    bytes.push(value >> 8, value & 0xff);
+  }
+  if (bytes.length !== 16) {
+    throw new TypeError("invalid IPv6 address: " + address);
+  }
+  return bytes;
+}
+
+function addressBytes(address, family) {
+  return family === 6 ? ipv6Bytes(address) : ipv4Bytes(address);
+}
+
+function matchesPrefix(candidate, network, prefix) {
+  let bits = prefix;
+  for (let i = 0; i < candidate.length && bits > 0; i++) {
+    const take = Math.min(8, bits);
+    const mask = take === 8 ? 0xff : (0xff << (8 - take)) & 0xff;
+    if ((candidate[i] & mask) !== (network[i] & mask)) {
+      return false;
+    }
+    bits -= take;
+  }
+  return true;
+}
+
+function compareBytes(left, right) {
+  for (let i = 0; i < left.length && i < right.length; i++) {
+    if (left[i] !== right[i]) {
+      return left[i] < right[i] ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+class BlockList {
+  constructor() {
+    this.rules = [];
+  }
+
+  _family(address, type) {
+    if (type === "ipv4") {
+      return 4;
+    }
+    if (type === "ipv6") {
+      return 6;
+    }
+    return isIP(address) === 6 ? 6 : 4;
+  }
+
+  addAddress(address, type) {
+    const family = this._family(address, type);
+    this.rules.push({
+      type: "address",
+      family: family === 6 ? "ipv6" : "ipv4",
+      address: addressBytes(address, family),
+    });
+    return this;
+  }
+
+  addRange(start, end, type) {
+    const family = this._family(start, type);
+    this.rules.push({
+      type: "range",
+      family: family === 6 ? "ipv6" : "ipv4",
+      start: addressBytes(start, family),
+      end: addressBytes(end, family),
+    });
+    return this;
+  }
+
+  addSubnet(network, prefix, type) {
+    const family = this._family(network, type);
+    const maximum = family === 6 ? 128 : 32;
+    const bits = Number(prefix);
+    if (!Number.isInteger(bits) || bits < 0 || bits > maximum) {
+      throw new RangeError("invalid prefix: " + prefix);
+    }
+    this.rules.push({
+      type: "subnet",
+      family: family === 6 ? "ipv6" : "ipv4",
+      network: addressBytes(network, family),
+      prefix: bits,
+    });
+    return this;
+  }
+
+  check(address, type) {
+    const family = this._family(address, type);
+    const candidate = addressBytes(address, family);
+    for (const rule of this.rules) {
+      if ((rule.family === "ipv6" ? 6 : 4) !== family) {
+        continue;
+      }
+      if (rule.type === "address" && compareBytes(candidate, rule.address) === 0) {
+        return true;
+      }
+      if (rule.type === "subnet" &&
+          matchesPrefix(candidate, rule.network, rule.prefix)) {
+        return true;
+      }
+      if (rule.type === "range" &&
+          compareBytes(candidate, rule.start) >= 0 &&
+          compareBytes(candidate, rule.end) <= 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 class Socket extends Duplex {
   constructor(options) {
     super(options || {});
@@ -485,6 +638,7 @@ function connect() {
 }
 
 module.exports = {
+  BlockList: BlockList,
   Socket: Socket,
   Server: Server,
   Stream: Socket,
