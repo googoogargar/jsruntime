@@ -283,6 +283,14 @@ const subtle = {
       return arrayBuffer(
         Buffer.concat([ctr.update(bufferFrom(data)), ctr.final()]));
     }
+    if (name === "AES-CBC") {
+      const cbcKey = ensureAesKey(key);
+      const cbcIv = bufferFrom(normalized.iv);
+      const cbc = crypto.createCipheriv(
+        "aes-" + cbcKey.length * 8 + "-cbc", cbcKey, cbcIv);
+      return arrayBuffer(
+        Buffer.concat([cbc.update(bufferFrom(data)), cbc.final()]));
+    }
     if (name !== "AES-GCM") {
       throw new DOMExceptionClass("Unsupported encryption algorithm: " + name,
                              "NotSupportedError");
@@ -313,6 +321,14 @@ const subtle = {
         "aes-" + ctrKey.length * 8 + "-ctr", ctrKey, counter);
       return arrayBuffer(
         Buffer.concat([ctr.update(bufferFrom(data)), ctr.final()]));
+    }
+    if (name === "AES-CBC") {
+      const cbcKey = ensureAesKey(key);
+      const cbcIv = bufferFrom(normalized.iv);
+      const cbc = crypto.createDecipheriv(
+        "aes-" + cbcKey.length * 8 + "-cbc", cbcKey, cbcIv);
+      return arrayBuffer(
+        Buffer.concat([cbc.update(bufferFrom(data)), cbc.final()]));
     }
     if (name !== "AES-GCM") {
       throw new DOMExceptionClass("Unsupported decryption algorithm: " + name,
