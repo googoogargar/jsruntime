@@ -657,6 +657,102 @@ function copyFile(source, destination, mode, callback) {
   settle(native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode), () => undefined, callback);
 }
 
+function cpOptions(options) {
+  options = options || {};
+  if (options.recursive !== true) {
+    const error = new TypeError('The "options.recursive" property must be true');
+    error.code = "ERR_INVALID_ARG_VALUE";
+    throw error;
+  }
+  return {
+    recursive: true,
+    force: options.force !== false,
+    errorOnExist: options.errorOnExist === true,
+    dereference: options.dereference !== false,
+    filter: typeof options.filter === "function" ? options.filter : null,
+  };
+}
+
+function cpEntrySync(source, destination, options) {
+  if (options.filter !== null && options.filter(source, destination) === false) {
+    return;
+  }
+  const stats = options.dereference ? statSync(source) : lstatSync(source);
+  if (stats.isDirectory()) {
+    mkdirSync(destination, { recursive: true });
+    for (const entry of readdirSync(source, { withFileTypes: true })) {
+      cpEntrySync(require("node:path").join(source, entry.name),
+                  require("node:path").join(destination, entry.name), options);
+    }
+    return;
+  }
+  if (stats.isSymbolicLink() && !options.dereference) {
+    const target = readlinkSync(source);
+    try {
+      symlinkSync(target, destination);
+    } catch (error) {
+      if (options.errorOnExist) {
+        throw error;
+      }
+    }
+    return;
+  }
+  copyFileSync(source, destination,
+               options.force ? 0 : constants.COPYFILE_EXCL);
+}
+
+function cpSync(source, destination, options) {
+  cpEntrySync(toPath(source), toPath(destination), cpOptions(options));
+}
+
+async function cpEntryAsync(source, destination, options) {
+  if (options.filter !== null &&
+      (await options.filter(source, destination)) === false) {
+    return;
+  }
+  const stats = options.dereference ? await promises.stat(source)
+                                     : await promises.lstat(source);
+  if (stats.isDirectory()) {
+    await promises.mkdir(destination, { recursive: true });
+    const entries = await promises.readdir(source, { withFileTypes: true });
+    for (const entry of entries) {
+      await cpEntryAsync(require("node:path").join(source, entry.name),
+                         require("node:path").join(destination, entry.name),
+                         options);
+    }
+    return;
+  }
+  if (stats.isSymbolicLink() && !options.dereference) {
+    const target = await promises.readlink(source);
+    try {
+      await promises.symlink(target, destination);
+    } catch (error) {
+      if (options.errorOnExist) {
+        throw error;
+      }
+    }
+    return;
+  }
+  await promises.copyFile(source, destination,
+                          options.force ? 0 : constants.COPYFILE_EXCL);
+}
+
+async function cpAsync(source, destination, options) {
+  await cpEntryAsync(toPath(source), toPath(destination), cpOptions(options));
+}
+
+function cp(source, destination, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  cpAsync(source, destination, options).then(
+    () => callback(null),
+    (error) => callback(error)
+  );
+}
+
 function chmodSync(path, mode) {
   native.chmodSync(toPath(path), mode);
 }
@@ -814,6 +910,7 @@ promises.fsync = async function fsync(fd) {
 promises.close = async function close(fd) {
   await native.close(fd);
 };
+promises.cp = cpAsync;
 promises.copyFile = async function copyFile(source, destination, mode) {
   await native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode);
 };
@@ -1391,6 +1488,8 @@ module.exports = {
   fsync: fsync,
   copyFileSync: copyFileSync,
   copyFile: copyFile,
+  cpSync: cpSync,
+  cp: cp,
   chmodSync: chmodSync,
   chmod: chmod,
   truncateSync: truncateSync,
