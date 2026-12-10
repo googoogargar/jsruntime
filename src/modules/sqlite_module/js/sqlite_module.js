@@ -77,6 +77,20 @@ class StatementSync {
     return native.expandedSql(this._id);
   }
 
+  get sourceSQL() {
+    return this._sql;
+  }
+
+  setReadBigInts(enabled) {
+    this._readBigInts = enabled === true;
+    return this;
+  }
+
+  setAllowBareNamedParameters(enabled) {
+    this._allowBareNamedParameters = enabled !== false;
+    return this;
+  }
+
   close() {
     if (this._closed) {
       return;

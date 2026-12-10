@@ -59,6 +59,8 @@ static const char *const main_source =
     "const columnInfo = columnStatement.columns();\n"
     "check('StatementSync.columns', columnInfo.length === 2 && columnInfo[0].name === 'ident' && columnInfo[0].column === 0);\n"
     "check('StatementSync.expandedSQL', typeof columnStatement.expandedSQL === 'string' && columnStatement.expandedSQL.indexOf('SELECT') !== -1);\n"
+    "check('StatementSync.sourceSQL', columnStatement.sourceSQL === 'SELECT id AS ident, name FROM t');\n"
+    "check('StatementSync options', columnStatement.setReadBigInts(true) === columnStatement && columnStatement.setAllowBareNamedParameters(false) === columnStatement);\n"
     "check('DatabaseSync.location', db.location() === ':memory:');\n"
     "check('DatabaseSync.isTransaction', db.isTransaction === false);\n"
     "db.exec('BEGIN');\n"
