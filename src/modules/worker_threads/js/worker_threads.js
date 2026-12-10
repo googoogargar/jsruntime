@@ -36,6 +36,14 @@ function markAsUntransferable(object) {
   }
 }
 
+const uncloneable = new WeakSet();
+
+function markAsUncloneable(object) {
+  if (object !== null && typeof object === "object") {
+    uncloneable.add(object);
+  }
+}
+
 function isMarkedAsUntransferable(object) {
   return object !== null && typeof object === "object" &&
     untransferable.has(object);
@@ -425,6 +433,7 @@ module.exports = {
   getEnvironmentData: getEnvironmentData,
   setEnvironmentData: setEnvironmentData,
   markAsUntransferable: markAsUntransferable,
+  markAsUncloneable: markAsUncloneable,
   isMarkedAsUntransferable: isMarkedAsUntransferable,
   moveMessagePortToContext: moveMessagePortToContext,
   SHARE_ENV: SHARE_ENV,
