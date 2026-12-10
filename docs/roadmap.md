@@ -230,4 +230,3 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 131 | crypto.X509Certificate: Java CertificateFactory parsing exposes subject/issuer/validity/serial/fingerprints/raw DER/publicKey KeyObject; JVM test parses the TLS test certificate. |
 | 132 | ART API>=26 hardening: ALPN calls (setApplicationProtocols/getApplicationProtocol) are wrapped with Throwable fallbacks so API 26-28 devices keep TLS/HTTP1.1 working instead of hitting missing methods. |
 | 133 | crypto.createECDH: Java ECDH key agreement with raw uncompressed public keys and private scalars; JS ECDH generateKeys/getPublicKey/getPrivateKey/computeSecret; JVM test exchanges secrets between two P-256 peers. |
-| 134 | async_hooks promise init: vendored QuickJS gains a promise-creation hook (JS_SetPromiseHook), bridged through async_hooks C to emit PROMISE init resources lazily when a hook listens; async tests check promise resources. |
