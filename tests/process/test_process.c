@@ -113,6 +113,8 @@ static const char *const main_source =
     "check('process.memoryUsage', memoryUsage.rss > 0 && memoryUsage.heapTotal > 0 && memoryUsage.heapUsed > 0 && memoryUsage.heapUsed <= memoryUsage.heapTotal);\n"
     "check('process.memoryUsage.rss', process.memoryUsage.rss() > 0);\n"
     "check('process uid/gid', process.getuid() >= 0 && process.geteuid() >= 0 && process.getgid() >= 0 && process.getegid() >= 0);\n"
+    "const processMask = process.umask();\n"
+    "check('process.umask', typeof processMask === 'number' && process.umask(processMask) === processMask);\n"
     "check('process.availableMemory', process.availableMemory() >= 0);\n"
     "check('process.constrainedMemory', process.constrainedMemory() === 0);\n"
     "const cpuUsage = process.cpuUsage();\n"

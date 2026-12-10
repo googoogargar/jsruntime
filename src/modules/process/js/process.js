@@ -287,8 +287,11 @@ process.loadEnvFile = function loadEnvFile(path) {
   }
 };
 
-process.umask = function umask() {
-  return 0;
+process.umask = function umask(mask) {
+  if (mask === undefined) {
+    return native.umask();
+  }
+  return native.umask(Number(mask));
 };
 
 process.emitWarning = function emitWarning(warning) {

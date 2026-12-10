@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -229,6 +230,20 @@ static JSValue native_hrtime_ns(JSContext *ctx, JSValueConst this_val, int argc,
     start_ns = monotonic_ns();
   }
   return JS_NewBigInt64(ctx, monotonic_ns() - start_ns);
+}
+
+static JSValue native_umask(JSContext *ctx, JSValueConst this_val, int argc,
+                           JSValueConst *argv) {
+  (void)this_val;
+  if (argc >= 1) {
+    int32_t mask = 0;
+    JS_ToInt32(ctx, &mask, argv[0]);
+    mode_t previous = umask((mode_t)mask);
+    return JS_NewInt32(ctx, (int32_t)previous);
+  }
+  mode_t current = umask(0);
+  umask(current);
+  return JS_NewInt32(ctx, (int32_t)current);
 }
 
 static JSValue native_getuid(JSContext *ctx, JSValueConst this_val, int argc,
@@ -688,6 +703,8 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_hrtime_ns, "hrtimeNs", 0));
   define_hidden_property(ctx, native, "uptimeMs",
                          JS_NewCFunction(ctx, native_uptime_ms, "uptimeMs", 0));
+  define_hidden_property(ctx, native, "umask",
+                         JS_NewCFunction(ctx, native_umask, "umask", 1));
   define_hidden_property(ctx, native, "getuid",
                          JS_NewCFunction(ctx, native_getuid, "getuid", 0));
   define_hidden_property(ctx, native, "geteuid",
