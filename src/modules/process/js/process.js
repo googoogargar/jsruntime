@@ -287,6 +287,18 @@ process.loadEnvFile = function loadEnvFile(path) {
   }
 };
 
+process.getActiveResourcesInfo = function getActiveResourcesInfo() {
+  return [];
+};
+
+process._getActiveHandles = function _getActiveHandles() {
+  return [];
+};
+
+process._getActiveRequests = function _getActiveRequests() {
+  return [];
+};
+
 process.umask = function umask(mask) {
   if (mask === undefined) {
     return native.umask();
