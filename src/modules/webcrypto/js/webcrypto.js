@@ -118,17 +118,29 @@ function ensureAesKey(key) {
 }
 
 function ensurePrivateKey(key) {
-  if (!key || key.type !== "private" || !key._material.privatePem) {
+  if (!key || key.type !== "private" || !key._material) {
     throw new TypeError("A private key is required");
   }
-  return key._material.privatePem;
+  if (key._material.privatePem) {
+    return key._material.privatePem;
+  }
+  if (key._material.pem) {
+    return key._material.pem;
+  }
+  throw new TypeError("A private key is required");
 }
 
 function ensurePublicKey(key) {
-  if (!key || key.type !== "public" || !key._material.publicPem) {
+  if (!key || key.type !== "public" || !key._material) {
     throw new TypeError("A public key is required");
   }
-  return key._material.publicPem;
+  if (key._material.publicPem) {
+    return key._material.publicPem;
+  }
+  if (key._material.pem) {
+    return key._material.pem;
+  }
+  throw new TypeError("A public key is required");
 }
 
 const subtle = {
@@ -162,9 +174,9 @@ const subtle = {
       });
       return {
         publicKey: makeKey("public", extractable, normalized, usages,
-                           { publicPem: pair.publicKey }),
+                           { publicPem: pair.publicKey.export() }),
         privateKey: makeKey("private", extractable, normalized, usages,
-                            { privatePem: pair.privateKey }),
+                            { privatePem: pair.privateKey.export() }),
       };
     }
     if (name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS" || name === "RSA-OAEP") {
@@ -175,9 +187,9 @@ const subtle = {
       });
       return {
         publicKey: makeKey("public", extractable, normalized, usages,
-                           { publicPem: pair.publicKey }),
+                           { publicPem: pair.publicKey.export() }),
         privateKey: makeKey("private", extractable, normalized, usages,
-                            { privatePem: pair.privateKey }),
+                            { privatePem: pair.privateKey.export() }),
       };
     }
     throw new DOMExceptionClass("Unsupported algorithm: " + name, "NotSupportedError");

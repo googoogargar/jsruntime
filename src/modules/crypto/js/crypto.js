@@ -624,7 +624,11 @@ function generateKeyPairSync(type, options) {
       options !== null && options !== undefined && options.namedCurve
         ? String(options.namedCurve)
         : "P-256";
-    return native.generateEcKeyPair(curve);
+    const generated = native.generateEcKeyPair(curve);
+    return {
+      publicKey: new KeyObject("public", { pem: generated.publicKey }),
+      privateKey: new KeyObject("private", { pem: generated.privateKey }),
+    };
   }
   if (String(type).toLowerCase() !== "rsa") {
     const error = new Error("Only RSA key generation is supported");
@@ -634,7 +638,11 @@ function generateKeyPairSync(type, options) {
   const bits = options !== null && options !== undefined && options.modulusLength
     ? Number(options.modulusLength)
     : 2048;
-  return native.generateKeyPair(bits);
+  const generated = native.generateKeyPair(bits);
+  return {
+    publicKey: new KeyObject("public", { pem: generated.publicKey }),
+    privateKey: new KeyObject("private", { pem: generated.privateKey }),
+  };
 }
 
 class Sign {
