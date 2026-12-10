@@ -84,6 +84,31 @@ class Module {
     }
     return module._sections.imports;
   }
+
+  static customSections(module, sectionName) {
+    if (!(module instanceof Module)) {
+      throw new TypeError("WebAssembly.Module.customSections expects a Module");
+    }
+    const target = String(sectionName);
+    const bytes = module._bytes;
+    const sections = [];
+    const state = { pos: 8 };
+    while (state.pos < bytes.length) {
+      const id = bytes[state.pos++];
+      const size = readU32(bytes, state);
+      const end = state.pos + size;
+      if (id === 0) {
+        const name = readName(bytes, state);
+        if (name === target) {
+          const data = bytes.slice(state.pos, end);
+          sections.push(data.buffer.slice(data.byteOffset,
+                                          data.byteOffset + data.byteLength));
+        }
+      }
+      state.pos = end;
+    }
+    return sections;
+  }
 }
 
 function readU32(bytes, state) {
