@@ -45,6 +45,35 @@ function unsupported(operation) {
   return error;
 }
 
+let defaultResultOrder = "verbatim";
+
+function setDefaultResultOrder(order) {
+  const value = String(order);
+  if (value !== "verbatim" && value !== "ipv4first" && value !== "ipv6first") {
+    const error = new TypeError('The "order" argument must be one of: verbatim, ipv4first, ipv6first');
+    error.code = "ERR_INVALID_ARG_VALUE";
+    throw error;
+  }
+  defaultResultOrder = value;
+}
+
+function getDefaultResultOrder() {
+  return defaultResultOrder;
+}
+
+function orderAddresses(addresses, order) {
+  if (order === "verbatim") {
+    return addresses;
+  }
+  const preferred = order === "ipv6first" ? 6 : 4;
+  return addresses.slice().sort((left, right) => {
+    if (left.family === right.family) {
+      return 0;
+    }
+    return left.family === preferred ? -1 : 1;
+  });
+}
+
 function applyLookupResult(addresses, options) {
   if (!Array.isArray(addresses) || addresses.length === 0) {
     const error = new Error("getaddrinfo ENOTFOUND");
@@ -227,6 +256,8 @@ function hookCallbackApi(fn) {
 module.exports = {
   lookup: lookup,
   lookupService: lookupService,
+  setDefaultResultOrder: setDefaultResultOrder,
+  getDefaultResultOrder: getDefaultResultOrder,
   reverse: reverse,
   resolve4: resolve4,
   resolve6: resolve6,
