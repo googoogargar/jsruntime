@@ -1130,4 +1130,68 @@ Stream.isWritable = isWritable;
 
 Stream.duplexPair = duplexPair;
 
+function compose() {
+  const streams = Array.prototype.slice.call(arguments).filter(
+    (stream) => stream !== null && stream !== undefined
+  );
+  if (streams.length === 0) {
+    const passthrough = new Stream.PassThrough();
+    return passthrough;
+  }
+  if (streams.length === 1) {
+    return streams[0];
+  }
+  const first = streams[0];
+  const last = streams[streams.length - 1];
+  for (let i = 1; i < streams.length; i++) {
+    streams[i - 1].pipe(streams[i]);
+  }
+  const duplex = new Stream.Duplex({
+    read: function () {
+      if (typeof last.resume === "function") {
+        last.resume();
+      }
+    },
+    write: function (chunk, encoding, callback) {
+      if (first.write(chunk, encoding)) {
+        callback();
+      } else {
+        first.once("drain", callback);
+      }
+    },
+    final: function (callback) {
+      first.end(callback);
+    },
+    destroy: function (error, callback) {
+      for (const stream of streams) {
+        if (typeof stream.destroy === "function" && !stream.destroyed) {
+          stream.destroy();
+        }
+      }
+      callback(error);
+    },
+  });
+  last.on("data", function (chunk) {
+    if (duplex.push(chunk) === false && typeof last.pause === "function") {
+      last.pause();
+    }
+  });
+  last.on("end", function () {
+    duplex.push(null);
+  });
+  last.on("error", function (error) {
+    duplex.destroy(error);
+  });
+  for (const stream of streams) {
+    if (typeof stream.on === "function") {
+      stream.on("error", function (error) {
+        duplex.destroy(error);
+      });
+    }
+  }
+  return duplex;
+}
+
+Stream.compose = compose;
+
 module.exports = Stream;

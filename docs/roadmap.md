@@ -50,7 +50,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE, BigInt read/write, swaps, **constants/copyBytesFrom**, isAscii/isUtf8, atob/btoa, toJSON, transcode |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
-| `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, Readable.from and **Readable.wrap**, Node↔Web conversions and **duplexPair**; exotic stream helpers remain |
+| `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, Readable.from, Readable.wrap, Node↔Web conversions, duplexPair and **compose**; exotic stream helpers remain |
 | `stream/iter` | ✅ | iterate/values/collect/map plus **filter/reduce/toArray/forEach/flatMap/take/drop/some/every/find** helpers over async-iterable streams |
 | `stream/promises` | ✅ | promise pipeline() and finished() |
 | `stream/consumers` | ✅ | buffer/text/json/arrayBuffer/**blob** consumption over readable streams |
