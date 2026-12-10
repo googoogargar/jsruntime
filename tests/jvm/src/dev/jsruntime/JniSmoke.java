@@ -237,6 +237,8 @@ public final class JniSmoke {
                     "  const oaepSealed = await webcrypto.subtle.encrypt({ name: 'RSA-OAEP' }, oaepWeb.publicKey, Buffer.from('web oaep'));",
                     "  assert.ok(Buffer.from(await webcrypto.subtle.decrypt({ name: 'RSA-OAEP' }, oaepWeb.privateKey, oaepSealed)).equals(Buffer.from('web oaep')));",
                     "  assert.ok(crypto.webcrypto.subtle !== undefined);",
+                    "  assert.strictEqual(typeof globalThis.crypto, 'object');",
+                    "  assert.ok(globalThis.crypto.subtle !== undefined);",
                     "  assert.strictEqual(typeof crypto.getRandomValues, 'function');",
                     "  assert.strictEqual(crypto.getRandomValues(new Uint8Array(4)).length, 4);",
                     "  const generatedPrime = crypto.generatePrimeSync(64);",

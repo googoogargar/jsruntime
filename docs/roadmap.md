@@ -86,7 +86,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ✅ | global/globalThis aliases, atob/btoa, **queueMicrotask**, structuredClone (with transfer lists), Event/EventTarget/AbortController, Blob/File/FormData basics, lazy **performance/crypto/navigator** globals, MessageChannel/MessagePort/BroadcastChannel and Node-style globals |
+| `global` | ✅ | Event/EventTarget, AbortController/AbortSignal (abort/timeout/any), Blob/File, atob/btoa, structuredClone, queueMicrotask, navigator and lazy **globalThis.crypto** (WebCrypto) plus URL globals |
 | `intl` (JNI) | ⬜ | |
 | `temporal` (polyfill) | ⬜ | |
 | Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
@@ -220,3 +220,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 121 | process.memoryUsage: real RSS from /proc/self/statm and QuickJS heapTotal/heapUsed/arrayBuffers (memoryUsage.rss too); tests verify positive values and heapUsed <= heapTotal. |
 | 122 | crypto prime helpers: generatePrime(Sync) through Java BigInteger.probablePrime and checkPrime(Sync) via isProbablePrime; toBuffer now accepts ArrayBuffer so generated primes validate directly; JVM tests cover sync/async generation and composites. |
 | 123 | crypto.webcrypto/getRandomValues: lazy getters backed by node:webcrypto with setters so webcrypto's own initialization assignments work; JVM test checks webcrypto.subtle and getRandomValues. |
+| 124 | globalThis.crypto: lazy WebCrypto-backed global (Node 19+ behaviour) with a setter, keeping startup lazy; JVM test checks the global and its subtle object. |

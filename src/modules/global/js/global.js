@@ -364,6 +364,21 @@ function defineLazyModuleGlobal(name, moduleName) {
   });
 }
 
+let cachedGlobalCrypto = null;
+Object.defineProperty(globalThis, "crypto", {
+  configurable: true,
+  enumerable: false,
+  get: function () {
+    if (cachedGlobalCrypto === null) {
+      cachedGlobalCrypto = require("node:webcrypto");
+    }
+    return cachedGlobalCrypto;
+  },
+  set: function (value) {
+    cachedGlobalCrypto = value;
+  },
+});
+
 function queueMicrotask(callback) {
   if (typeof callback !== "function") {
     const error = new TypeError('The "callback" argument must be a function');
