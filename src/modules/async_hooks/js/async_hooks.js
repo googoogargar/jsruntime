@@ -180,6 +180,50 @@ function promiseLifecycle(event, promise) {
   }
 }
 
+let originalThen = null;
+
+function installThenHook() {
+  if (originalThen !== null) {
+    return;
+  }
+  originalThen = Promise.prototype.then;
+  Promise.prototype.then = function (onFulfilled, onRejected) {
+    let derivedId = 0;
+    const idFor = function () {
+      return derivedId || promiseIds.get(derived) || 0;
+    };
+    const wrap = function (handler) {
+      if (typeof handler !== "function") {
+        return handler;
+      }
+      return function (value) {
+        const id = idFor();
+        if (id) {
+          internalBefore(id);
+        }
+        try {
+          return handler(value);
+        } finally {
+          if (id) {
+            internalAfter(id);
+          }
+        }
+      };
+    };
+    const derived = originalThen.call(this, wrap(onFulfilled), wrap(onRejected));
+    derivedId = promiseIds.get(derived) || 0;
+    return derived;
+  };
+}
+
+function uninstallThenHook() {
+  if (originalThen === null) {
+    return;
+  }
+  Promise.prototype.then = originalThen;
+  originalThen = null;
+}
+
 function updatePromiseHook() {
   const native = globalThis.__jsrt_async_hooks_native;
   if (!native) {
@@ -198,9 +242,11 @@ function updatePromiseHook() {
   }
   if (needed && !promiseHookActive) {
     native.setPromiseHook(promiseLifecycle);
+    installThenHook();
     promiseHookActive = true;
   } else if (!needed && promiseHookActive) {
     native.setPromiseHook(null);
+    uninstallThenHook();
     promiseHookActive = false;
   }
 }
