@@ -249,6 +249,20 @@ const subtle = {
                      { name: normalized.name, hash: normalized.hash || { name: "SHA-256" } },
                      usages, { raw: raw });
     }
+    if (name === "ECDH") {
+      const curve = normalized.namedCurve !== undefined
+        ? String(normalized.namedCurve) : "P-256";
+      const ecdh = crypto.createECDH(curve);
+      ecdh.generateKeys();
+      const publicRaw = ecdh.getPublicKey();
+      return {
+        publicKey: makeKey("public", extractable, normalized, usages,
+                           { ecdhRaw: publicRaw }),
+        privateKey: makeKey("private", extractable, normalized, usages,
+                            { ecdhPem: ecdh._keys.privateKey,
+                              ecdhRaw: publicRaw }),
+      };
+    }
     if (name === "ECDSA") {
       const pair = crypto.generateKeyPairSync("ec", {
         namedCurve: normalized.namedCurve !== undefined
@@ -312,6 +326,10 @@ const subtle = {
     }
     if (format === "raw") {
       const raw = bufferFrom(keyData);
+      if (name === "ECDH") {
+        return makeKey("public", extractable, normalized, usages,
+                       { ecdhRaw: raw });
+      }
       if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR" ||
           name === "AES-KW") {
         return makeKey("secret", extractable, normalized, usages, { raw: raw });
@@ -327,13 +345,21 @@ const subtle = {
                      { publicPem: pemFromDer(bufferFrom(keyData), "PUBLIC KEY") });
     }
     if (format === "pkcs8") {
+      const pem = pemFromDer(bufferFrom(keyData), "PRIVATE KEY");
+      if (name === "ECDH") {
+        return makeKey("private", extractable, normalized, usages,
+                       { ecdhPem: pem });
+      }
       return makeKey("private", extractable, normalized, usages,
-                     { privatePem: pemFromDer(bufferFrom(keyData), "PRIVATE KEY") });
+                     { privatePem: pem });
     }
     throw new DOMExceptionClass("Unsupported key format: " + format, "NotSupportedError");
   },
 
   exportKey: async function exportKey(format, key) {
+    if (format === "raw" && key._material && key._material.ecdhRaw) {
+      return arrayBuffer(Buffer.from(key._material.ecdhRaw));
+    }
     if (format === "raw" && key._material && key._material.raw) {
       return arrayBuffer(Buffer.from(key._material.raw));
     }
@@ -459,7 +485,21 @@ const subtle = {
       const signature = crypto.sign(hashName(normalized.hash),
                                     bufferFrom(data),
                                     ensurePrivateKey(key));
-      if (name === "ECDSA") {
+      if (name === "ECDH") {
+      const curve = normalized.namedCurve !== undefined
+        ? String(normalized.namedCurve) : "P-256";
+      const ecdh = crypto.createECDH(curve);
+      ecdh.generateKeys();
+      const publicRaw = ecdh.getPublicKey();
+      return {
+        publicKey: makeKey("public", extractable, normalized, usages,
+                           { ecdhRaw: publicRaw }),
+        privateKey: makeKey("private", extractable, normalized, usages,
+                            { ecdhPem: ecdh._keys.privateKey,
+                              ecdhRaw: publicRaw }),
+      };
+    }
+    if (name === "ECDSA") {
         return arrayBuffer(ecdsaDerToRaw(signature, ecdsaSize(key)));
       }
       return arrayBuffer(signature);
@@ -524,6 +564,18 @@ const subtle = {
   deriveBits: async function deriveBits(algorithm, baseKey, length) {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
+    if (name === "ECDH") {
+      const peer = normalized.public;
+      if (!peer || !peer._material || !peer._material.ecdhRaw ||
+          !baseKey._material || !baseKey._material.ecdhPem) {
+        throw new DOMExceptionClass("ECDH keys are not usable",
+                                    "InvalidAccessError");
+      }
+      const bits = Number(length);
+      const secret = crypto.ecdhCompute(baseKey._material.ecdhPem,
+                                        peer._material.ecdhRaw);
+      return arrayBuffer(secret.subarray(0, Math.ceil(bits / 8)));
+    }
     if (name === "HKDF") {
       const bits = Number(length);
       if (!Number.isInteger(bits) || bits <= 0 || bits % 8 !== 0) {

@@ -829,6 +829,11 @@ function createECDH(curve) {
   return new ECDH(curve);
 }
 
+function ecdhCompute(privatePem, peerRaw) {
+  return Buffer.from(native.ecdhCompute(String(privatePem),
+                                        toBuffer(peerRaw).toString("base64")));
+}
+
 class X509Certificate {
   constructor(pem) {
     const info = native.x509Info(String(pem));
@@ -1063,6 +1068,7 @@ module.exports = {
   ECDH: ECDH,
   createECDH: createECDH,
   aesKeyWrap: aesKeyWrap,
+  ecdhCompute: ecdhCompute,
   createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,
