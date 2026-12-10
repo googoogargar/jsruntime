@@ -657,6 +657,123 @@ function copyFile(source, destination, mode, callback) {
   settle(native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode), () => undefined, callback);
 }
 
+function globMatcher(patterns, dot) {
+  const minimatch = require("node:minimatch").minimatch;
+  const list = Array.isArray(patterns) ? patterns.map(String) : [String(patterns)];
+  return function (relative) {
+    for (const pattern of list) {
+      if (minimatch(relative, pattern, { dot: dot === true })) {
+        return true;
+      }
+    }
+    return false;
+  };
+}
+
+function globExcluded(exclude, relative) {
+  if (exclude === undefined || exclude === null) {
+    return false;
+  }
+  if (typeof exclude === "function") {
+    return exclude(relative) === true;
+  }
+  const patterns = Array.isArray(exclude) ? exclude : [exclude];
+  const minimatch = require("node:minimatch").minimatch;
+  for (const pattern of patterns) {
+    if (minimatch(relative, String(pattern), { dot: true })) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function globResult(relative, entry, withFileTypes) {
+  if (!withFileTypes) {
+    return relative;
+  }
+  const type = entry.isDirectory() ? 1 : entry.isFile() ? 0
+    : entry.isSymbolicLink() ? 2 : 3;
+  const dirent = new Dirent({ name: entry.name, type: type });
+  dirent.parentPath = require("node:path").dirname(relative);
+  dirent.path = dirent.parentPath;
+  return dirent;
+}
+
+function globWalkSync(root, relative, matches, excluded, out, withFileTypes) {
+  const directory = relative === "" ? root : require("node:path").join(root, relative);
+  let entries;
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch (error) {
+    return;
+  }
+  for (const entry of entries) {
+    const entryRelative = relative === "" ? entry.name
+      : relative + "/" + entry.name;
+    const full = require("node:path").join(directory, entry.name);
+    if (!excluded(entryRelative) && matches(entryRelative)) {
+      out.push(globResult(entryRelative, entry, withFileTypes));
+    }
+    if (entry.isDirectory()) {
+      globWalkSync(root, entryRelative, matches, excluded, out, withFileTypes);
+    }
+  }
+}
+
+function globSync(pattern, options) {
+  options = options || {};
+  const cwd = options.cwd !== undefined ? toPath(options.cwd) : process.cwd();
+  const matches = globMatcher(pattern, options.dot);
+  const excluded = (relative) => globExcluded(options.exclude, relative);
+  const out = [];
+  globWalkSync(cwd, "", matches, excluded, out, options.withFileTypes === true);
+  return out;
+}
+
+async function globWalkAsync(root, relative, matches, excluded, out, withFileTypes) {
+  const directory = relative === "" ? root : require("node:path").join(root, relative);
+  let entries;
+  try {
+    entries = await promises.readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    return;
+  }
+  for (const entry of entries) {
+    const entryRelative = relative === "" ? entry.name
+      : relative + "/" + entry.name;
+    if (!excluded(entryRelative) && matches(entryRelative)) {
+      out.push(globResult(entryRelative, entry, withFileTypes));
+    }
+    if (entry.isDirectory()) {
+      await globWalkAsync(root, entryRelative, matches, excluded, out,
+                          withFileTypes);
+    }
+  }
+}
+
+async function globAsync(pattern, options) {
+  options = options || {};
+  const cwd = options.cwd !== undefined ? toPath(options.cwd) : process.cwd();
+  const matches = globMatcher(pattern, options.dot);
+  const excluded = (relative) => globExcluded(options.exclude, relative);
+  const out = [];
+  await globWalkAsync(cwd, "", matches, excluded, out,
+                      options.withFileTypes === true);
+  return out;
+}
+
+function glob(pattern, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  globAsync(pattern, options).then(
+    (matches) => callback(null, matches),
+    (error) => callback(error)
+  );
+}
+
 function cpOptions(options) {
   options = options || {};
   if (options.recursive !== true) {
@@ -1490,6 +1607,8 @@ module.exports = {
   copyFile: copyFile,
   cpSync: cpSync,
   cp: cp,
+  globSync: globSync,
+  glob: glob,
   chmodSync: chmodSync,
   chmod: chmod,
   truncateSync: truncateSync,
