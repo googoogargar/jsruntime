@@ -74,6 +74,7 @@ class IncomingMessage extends Readable {
     this.complete = true;
     this.aborted = false;
     this.headers = {};
+    this.headersDistinct = {};
     this.rawHeaders = [];
     const pairs = request.headers || [];
     for (let i = 0; i < pairs.length; i++) {
@@ -81,6 +82,10 @@ class IncomingMessage extends Readable {
       const value = pairs[i][1];
       this.rawHeaders.push(name, value);
       const key = name.toLowerCase();
+      if (this.headersDistinct[key] === undefined) {
+        this.headersDistinct[key] = [];
+      }
+      this.headersDistinct[key].push(value);
       if (key === "set-cookie") {
         if (this.headers[key] === undefined) {
           this.headers[key] = [];
@@ -93,6 +98,7 @@ class IncomingMessage extends Readable {
       }
     }
     this.trailers = {};
+    this.trailersDistinct = {};
     this.rawTrailers = [];
     const trailerPairs = request.trailers || [];
     for (let i = 0; i < trailerPairs.length; i++) {
@@ -558,8 +564,10 @@ class ClientResponse extends Readable {
     this.httpVersionMajor = 1;
     this.httpVersionMinor = 1;
     this.headers = {};
+    this.headersDistinct = {};
     this.rawHeaders = [];
     this.trailers = {};
+    this.trailersDistinct = {};
     this.rawTrailers = [];
     this.socket = null;
     this.complete = true;
@@ -581,6 +589,10 @@ class ClientResponse extends Readable {
       const value = pairs[i][1];
       this.rawHeaders.push(name, value);
       const key = name.toLowerCase();
+      if (this.headersDistinct[key] === undefined) {
+        this.headersDistinct[key] = [];
+      }
+      this.headersDistinct[key].push(value);
       if (key === "set-cookie") {
         if (this.headers[key] === undefined) {
           this.headers[key] = [];

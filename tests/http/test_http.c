@@ -126,6 +126,10 @@ static const char *const main_source =
     "        return;\n"
     "      }\n"
 
+    "      if (request.url === '/distinct') {\n"
+    "        response.end(String(request.headersDistinct['x-dup'].length));\n"
+    "        return;\n"
+    "      }\n"
     "      if (request.url === '/headers') {\n"
     "        response.appendHeader('X-Multi', 'a');\n"
     "        response.appendHeader('X-Multi', 'b');\n"
@@ -231,6 +235,8 @@ static const char *const main_source =
     "    const headersResult = await rawRequest(address.port, 'GET /headers HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n', 1);\n"
 
     "    check('appendHeader', String(headersResult.responses[0].body) === 'a,b|2');\n"
+    "    const distinctResult = await rawRequest(address.port, 'GET /distinct HTTP/1.1\\r\\nHost: localhost\\r\\nX-Dup: one\\r\\nX-Dup: two\\r\\nConnection: close\\r\\n\\r\\n', 1);\n"
+    "    check('headersDistinct', String(distinctResult.responses[0].body) === '2');\n"
     "    await new Promise((resolve) => server.close(resolve));\n"
     "    check('server closed', server.listening === false);\n"
     "    const upgradeServer = http.createServer((request, response) => response.end('no'));\n"
