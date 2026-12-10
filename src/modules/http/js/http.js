@@ -160,6 +160,24 @@ class ServerResponse extends Writable {
     return Object.keys(this._headers);
   }
 
+  getRawHeaderNames() {
+    return Object.keys(this._headerNames).map((key) => this._headerNames[key]);
+  }
+
+  appendHeader(name, value) {
+    const key = String(name).toLowerCase();
+    if (this._headers[key] === undefined) {
+      this.setHeader(name, value);
+      return this;
+    }
+    const current = this._headers[key];
+    this._headers[key] = Array.isArray(current)
+      ? current.concat([value])
+      : [current, value];
+    this._headerNames[key] = String(name);
+    return this;
+  }
+
   hasHeader(name) {
     return this._headers[String(name).toLowerCase()] !== undefined;
   }

@@ -126,6 +126,13 @@ static const char *const main_source =
     "        return;\n"
     "      }\n"
 
+    "      if (request.url === '/headers') {\n"
+    "        response.appendHeader('X-Multi', 'a');\n"
+    "        response.appendHeader('X-Multi', 'b');\n"
+    "        response.setHeader('X-Single', 'one');\n"
+    "        response.end(response.getHeader('X-Multi').join(',') + '|' + response.getRawHeaderNames().length);\n"
+    "        return;\n"
+    "      }\n"
     "      if (request.url === '/continue') {\n"
     "        response.writeContinue();\n"
     "        response.end('continued');\n"
@@ -221,6 +228,9 @@ static const char *const main_source =
     "      socket.on('error', reject);\n"
     "    });\n"
     "    check('writeContinue', continueRaw.indexOf('100 Continue') !== -1 && continueRaw.indexOf('continued') !== -1);\n"
+    "    const headersResult = await rawRequest(address.port, 'GET /headers HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n', 1);\n"
+
+    "    check('appendHeader', String(headersResult.responses[0].body) === 'a,b|2');\n"
     "    await new Promise((resolve) => server.close(resolve));\n"
     "    check('server closed', server.listening === false);\n"
     "    const upgradeServer = http.createServer((request, response) => response.end('no'));\n"
