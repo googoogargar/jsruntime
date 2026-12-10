@@ -128,17 +128,48 @@ function createInterface(input, output, completer, terminal) {
   return new Interface(input, output, terminal);
 }
 
-function clearLine() {
-  return false;
+function outputStream(stream) {
+  if (stream !== null && stream !== undefined && typeof stream.write === "function") {
+    return stream;
+  }
+  return require("node:process").stdout;
 }
-function clearScreenDown() {
-  return false;
+
+function clearLine(stream, direction) {
+  const output = outputStream(stream);
+  const code = direction < 0 ? "\u001b[1K" : direction > 0 ? "\u001b[0K" : "\u001b[2K";
+  output.write(code);
+  return true;
 }
-function cursorTo() {
-  return false;
+
+function clearScreenDown(stream) {
+  outputStream(stream).write("\u001b[0J");
+  return true;
 }
-function moveCursor() {
-  return false;
+
+function cursorTo(stream, x, y) {
+  const output = outputStream(stream);
+  const column = Number(x === undefined ? 0 : x);
+  const row = Number(y === undefined ? 0 : y);
+  output.write("\u001b[" + (row + 1) + ";" + (column + 1) + "H");
+  return true;
+}
+
+function moveCursor(stream, dx, dy) {
+  const output = outputStream(stream);
+  let code = "";
+  if (dy < 0) {
+    code += "\u001b[" + -dy + "A";
+  } else if (dy > 0) {
+    code += "\u001b[" + dy + "B";
+  }
+  if (dx < 0) {
+    code += "\u001b[" + -dx + "D";
+  } else if (dx > 0) {
+    code += "\u001b[" + dx + "C";
+  }
+  output.write(code);
+  return true;
 }
 
 module.exports = {
