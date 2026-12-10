@@ -1058,6 +1058,40 @@ promises.close = async function close(fd) {
   await native.close(fd);
 };
 promises.cp = cpAsync;
+promises.watch = async function* watchPromise(filename, options) {
+  const watcher = watch(filename, options);
+  const queue = [];
+  let pending = null;
+  function enqueue(eventType, name) {
+    const value = {
+      eventType: eventType,
+      filename: name === undefined || name === null ? null : String(name),
+    };
+    if (pending !== null) {
+      const resolve = pending;
+      pending = null;
+      resolve(value);
+    } else {
+      queue.push(value);
+    }
+  }
+  watcher.on("change", enqueue);
+  watcher.on("rename", enqueue);
+  try {
+    for (;;) {
+      if (queue.length > 0) {
+        yield queue.shift();
+      } else {
+        yield await new Promise(function (resolve) {
+          pending = resolve;
+        });
+      }
+    }
+  } finally {
+    watcher.close();
+  }
+};
+
 promises.copyFile = async function copyFile(source, destination, mode) {
   await native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode);
 };
