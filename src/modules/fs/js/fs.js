@@ -995,6 +995,11 @@ class FileHandle {
     await native.fsync(this.fd);
   }
 
+  readableWebStream(options) {
+    const stream = require("node:stream");
+    return stream.Readable.toWeb(this.createReadStream(options));
+  }
+
   createReadStream(options) {
     return createReadStream(this.path, Object.assign({}, options, {
       fd: this.fd,
