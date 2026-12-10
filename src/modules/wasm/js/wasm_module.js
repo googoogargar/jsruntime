@@ -210,6 +210,9 @@ function parseWasmImports(bytes) {
   return imports;
 }
 
+const GLOBAL_TYPE_NAMES = { 1: "i32", 2: "i64", 3: "f32", 4: "f64" };
+const GLOBAL_TYPE_IDS = { i32: 1, i64: 2, f32: 3, f64: 4 };
+
 class Global {
   constructor(descriptor, value) {
     const type = typeof descriptor === "string" ? descriptor :
@@ -224,10 +227,18 @@ class Global {
   }
 
   get value() {
+    if (this._instanceId !== undefined) {
+      return native.getGlobal(this._instanceId, this._name).value;
+    }
     return this._value;
   }
 
   set value(next) {
+    if (this._instanceId !== undefined) {
+      native.setGlobal(this._instanceId, this._name,
+                       GLOBAL_TYPE_IDS[this._type], next);
+      return;
+    }
     if (this._value !== undefined && !this._mutable) {
       throw new TypeError("WebAssembly.Global is immutable");
     }
@@ -292,6 +303,16 @@ function parseWasmSections(bytes) {
     state.pos = sectionEnd;
   }
   return { imports: imports, exports: exportsList };
+}
+
+function boundGlobal(instanceId, name, info) {
+  const global = Object.create(Global.prototype);
+  global._type = GLOBAL_TYPE_NAMES[info.type];
+  global._mutable = info.mutable === true;
+  global._instanceId = instanceId;
+  global._name = name;
+  global._value = undefined;
+  return global;
 }
 
 function parseWasmTables(bytes) {
@@ -473,6 +494,9 @@ class Instance {
     }
     if (kind === "memory") {
       return new Memory(this._id);
+    }
+    if (kind === "global") {
+      return boundGlobal(this._id, name, native.getGlobal(this._id, name));
     }
     return undefined;
   }

@@ -212,6 +212,111 @@ static wasm_instance_t *instance_from(JSContext *ctx, JSValueConst value) {
   return find_instance((uint64_t)id);
 }
 
+static JSValue native_get_global(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  if (instance == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  const char *name = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
+  if (name == NULL) {
+    return JS_EXCEPTION;
+  }
+  IM3Global global = m3_FindGlobal(instance->module, name);
+  JS_FreeCString(ctx, name);
+  if (global == NULL) {
+    return JS_ThrowTypeError(ctx, "unknown WebAssembly global");
+  }
+  M3TaggedValue value;
+  memset(&value, 0, sizeof(value));
+  if (m3_GetGlobal(global, &value) != m3Err_none) {
+    return JS_ThrowTypeError(ctx, "unable to read the WebAssembly global");
+  }
+  M3TaggedValue probe = value;
+  bool mutable = m3_SetGlobal(global, &probe) == m3Err_none;
+  JSValue object = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, object, "type", JS_NewInt32(ctx, (int32_t)value.type));
+  JS_SetPropertyStr(ctx, object, "mutable", JS_NewBool(ctx, mutable));
+  JSValue js_value = JS_UNDEFINED;
+  switch (value.type) {
+    case c_m3Type_i32:
+      js_value = JS_NewInt32(ctx, (int32_t)value.value.i32);
+      break;
+    case c_m3Type_i64:
+      js_value = JS_NewBigInt64(ctx, (int64_t)value.value.i64);
+      break;
+    case c_m3Type_f32:
+      js_value = JS_NewFloat64(ctx, (double)value.value.f32);
+      break;
+    case c_m3Type_f64:
+      js_value = JS_NewFloat64(ctx, value.value.f64);
+      break;
+    default:
+      js_value = JS_UNDEFINED;
+      break;
+  }
+  JS_SetPropertyStr(ctx, object, "value", js_value);
+  return object;
+}
+
+static JSValue native_set_global(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  if (instance == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  const char *name = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
+  int32_t type = argc >= 3 ? 0 : 0;
+  if (argc >= 3) {
+    JS_ToInt32(ctx, &type, argv[2]);
+  }
+  if (name == NULL) {
+    return JS_EXCEPTION;
+  }
+  IM3Global global = m3_FindGlobal(instance->module, name);
+  JS_FreeCString(ctx, name);
+  if (global == NULL) {
+    return JS_ThrowTypeError(ctx, "unknown WebAssembly global");
+  }
+  M3TaggedValue value;
+  memset(&value, 0, sizeof(value));
+  value.type = (M3ValueType)type;
+  switch (value.type) {
+    case c_m3Type_i32: {
+      int32_t number = 0;
+      JS_ToInt32(ctx, &number, argv[3]);
+      value.value.i32 = (uint32_t)number;
+      break;
+    }
+    case c_m3Type_i64: {
+      int64_t number = 0;
+      JS_ToBigInt64(ctx, &number, argv[3]);
+      value.value.i64 = (uint64_t)number;
+      break;
+    }
+    case c_m3Type_f32: {
+      double number = 0;
+      JS_ToFloat64(ctx, &number, argv[3]);
+      value.value.f32 = (float)number;
+      break;
+    }
+    case c_m3Type_f64: {
+      double number = 0;
+      JS_ToFloat64(ctx, &number, argv[3]);
+      value.value.f64 = number;
+      break;
+    }
+    default:
+      return JS_ThrowTypeError(ctx, "unsupported WebAssembly global type");
+  }
+  if (m3_SetGlobal(global, &value) != m3Err_none) {
+    return JS_ThrowTypeError(ctx, "unable to set the WebAssembly global");
+  }
+  return JS_UNDEFINED;
+}
+
 static JSValue native_export_kind(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
@@ -231,6 +336,8 @@ static JSValue native_export_kind(JSContext *ctx, JSValueConst this_val, int arg
     uint32_t memory_index = 0;
     if (m3_FindExportedMemory(instance->module, name, &memory_index) == m3Err_none) {
       kind = "memory";
+    } else if (m3_FindGlobal(instance->module, name) != NULL) {
+      kind = "global";
     }
   }
   JS_FreeCString(ctx, name);
@@ -646,6 +753,8 @@ int jsrt_wasm_install(jsrt_context_t *context) {
   DEFINE("validate", native_validate, 1);
   DEFINE("instantiate", native_instantiate, 1);
   DEFINE("exportKind", native_export_kind, 2);
+  DEFINE("getGlobal", native_get_global, 2);
+  DEFINE("setGlobal", native_set_global, 4);
   DEFINE("makeFunction", native_make_function, 2);
   DEFINE("memoryBuffer", native_memory_buffer, 1);
   DEFINE("memorySize", native_memory_size, 1);
