@@ -234,6 +234,13 @@ class ServerResponse extends Writable {
     this._sendHeader();
   }
 
+  writeContinue() {
+    if (this._headerSent) {
+      return;
+    }
+    this.socket.write("HTTP/1.1 100 Continue\r\n\r\n");
+  }
+
   writeEarlyHints(hints) {
     if (this._headerSent || hints === null || typeof hints !== "object") {
       return;
