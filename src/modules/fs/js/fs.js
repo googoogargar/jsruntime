@@ -995,6 +995,20 @@ class FileHandle {
     await native.fsync(this.fd);
   }
 
+  async *readLines(options) {
+    const opts = Object.assign({}, normalizeOptions(options), {
+      encoding: "utf8",
+    });
+    const text = await this.readFile(opts);
+    const lines = String(text).split(/\r?\n/);
+    if (lines.length > 0 && lines[lines.length - 1] === "") {
+      lines.pop();
+    }
+    for (const line of lines) {
+      yield line;
+    }
+  }
+
   readableWebStream(options) {
     const stream = require("node:stream");
     return stream.Readable.toWeb(this.createReadStream(options));
