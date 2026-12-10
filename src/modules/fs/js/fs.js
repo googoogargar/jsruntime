@@ -657,6 +657,17 @@ function copyFile(source, destination, mode, callback) {
   settle(native.copyFile(toPath(source), toPath(destination), mode === undefined ? 0 : mode), () => undefined, callback);
 }
 
+async function openAsBlob(path, options) {
+  options = options || {};
+  const data = await promises.readFile(toPath(path));
+  const BlobConstructor = typeof globalThis.Blob === "function"
+    ? globalThis.Blob
+    : require("node:global").Blob;
+  return new BlobConstructor([data], {
+    type: options.type !== undefined ? String(options.type) : "",
+  });
+}
+
 function globMatcher(patterns, dot) {
   const minimatch = require("node:minimatch").minimatch;
   const list = Array.isArray(patterns) ? patterns.map(String) : [String(patterns)];
@@ -1609,6 +1620,7 @@ module.exports = {
   cp: cp,
   globSync: globSync,
   glob: glob,
+  openAsBlob: openAsBlob,
   chmodSync: chmodSync,
   chmod: chmod,
   truncateSync: truncateSync,

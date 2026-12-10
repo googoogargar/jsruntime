@@ -146,6 +146,8 @@ static const char *const main_source =
     "    check('cpSync', fs.readFileSync(tempDir + '/cp-sync/one.txt', 'utf8') === 'one' && fs.readFileSync(tempDir + '/cp-sync/sub/two.txt', 'utf8') === 'two');\n"
     "    await fs.promises.cp(cpSource, tempDir + '/cp-async', { recursive: true });\n"
     "    check('promises.cp', fs.readFileSync(tempDir + '/cp-async/one.txt', 'utf8') === 'one' && fs.readFileSync(tempDir + '/cp-async/sub/two.txt', 'utf8') === 'two');\n"
+    "    const openedBlob = await fs.openAsBlob(cpSource + '/one.txt');\n"
+    "    check('openAsBlob', openedBlob.size === 3 && (await openedBlob.text()) === 'one');\n"
     "    const globMatches = fs.globSync('**/*.txt', { cwd: cpSource }).sort();\n"
     "    check('globSync', globMatches.join(',') === 'one.txt,sub/two.txt');\n"
     "    const globFiltered = fs.globSync('**/*.txt', { cwd: cpSource, exclude: 'sub/**' });\n"
