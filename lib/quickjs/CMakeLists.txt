@@ -16,6 +16,27 @@ set(QJS_SRC "${RUNTIME_ROOT_DIR}/3rdParty/quickjs")
 jsrt_fail_if_missing("${QJS_SRC}/quickjs.c"
   "The QuickJS submodule is missing. Run tools/deps/sync-submodules.sh")
 
+# Promise lifecycle hook used by node:async_hooks. The vendored engine is a
+# submodule, so the change is kept as a reviewable patch in this repository and
+# applied (idempotently) at configure time instead of relying on local edits.
+set(QJS_PROMISE_HOOK_PATCH
+  "${RUNTIME_ROOT_DIR}/patches/quickjs-promise-hook.patch")
+if(EXISTS "${QJS_PROMISE_HOOK_PATCH}")
+  file(READ "${QJS_SRC}/quickjs.h" _qjs_header)
+  string(FIND "${_qjs_header}" "JS_SetPromiseHook" _qjs_hook_index)
+  if(_qjs_hook_index EQUAL -1)
+    execute_process(
+      COMMAND git -C "${QJS_SRC}" apply --whitespace=nowarn
+              "${QJS_PROMISE_HOOK_PATCH}"
+      RESULT_VARIABLE _qjs_patch_result
+      ERROR_VARIABLE _qjs_patch_error)
+    if(NOT _qjs_patch_result EQUAL 0)
+      message(FATAL_ERROR
+        "Failed to apply ${QJS_PROMISE_HOOK_PATCH}: ${_qjs_patch_error}")
+    endif()
+  endif()
+endif()
+
 file(STRINGS "${QJS_SRC}/VERSION" QJS_VERSION LIMIT_COUNT 1)
 if(NOT QJS_VERSION)
   set(QJS_VERSION "unknown")
