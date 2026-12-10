@@ -940,6 +940,37 @@ class FileHandle {
     return native.write(this.fd, data, start, count, position === undefined ? null : position);
   }
 
+  async readv(buffers, position) {
+    if (!Array.isArray(buffers)) {
+      throw invalidArg("buffers", "ArrayBufferView[]", buffers);
+    }
+    let total = 0;
+    let offset = position === undefined ? null : position;
+    for (const buffer of buffers) {
+      const bytes = await native.read(this.fd, buffer, 0, buffer.length,
+                                      offset === null ? null : offset + total);
+      total += bytes;
+      if (bytes < buffer.length) {
+        break;
+      }
+    }
+    return { bytesRead: total, buffers: buffers };
+  }
+
+  async writev(buffers, position) {
+    if (!Array.isArray(buffers)) {
+      throw invalidArg("buffers", "ArrayBufferView[]", buffers);
+    }
+    let total = 0;
+    for (const buffer of buffers) {
+      const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+      const bytes = await native.write(this.fd, data, 0, data.length,
+                                       position === undefined ? null : position + total);
+      total += bytes;
+    }
+    return { bytesWritten: total, buffers: buffers };
+  }
+
   async stat() {
     return wrapStats(await native.fstat(this.fd));
   }
