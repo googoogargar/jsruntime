@@ -834,6 +834,58 @@ function styleText(format, text) {
     "\u001b[" + close.join(";") + "m";
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* Abort helpers                                                             */
+/* ------------------------------------------------------------------------- */
+
+function abortError(reason) {
+  const error = new Error("The operation was aborted");
+  error.name = "AbortError";
+  error.code = "ABORT_ERR";
+  if (reason !== undefined) {
+    error.cause = reason;
+  }
+  return error;
+}
+
+function aborted(signal, resource) {
+  if (signal === null || signal === undefined ||
+      typeof signal.aborted !== "boolean" ||
+      typeof signal.addEventListener !== "function") {
+    return Promise.reject(invalidArg("signal", "AbortSignal", signal));
+  }
+  if (signal.aborted) {
+    const error = abortError(signal.reason);
+    if (resource !== undefined) {
+      error.cause = resource;
+    }
+    return Promise.reject(error);
+  }
+  return new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => {
+      const error = abortError(signal.reason);
+      if (resource !== undefined) {
+        error.cause = resource;
+      }
+      reject(error);
+    }, { once: true });
+  });
+}
+
+function transferableAbortSignal(signal) {
+  if (signal === null || signal === undefined ||
+      typeof signal.aborted !== "boolean" ||
+      typeof signal.addEventListener !== "function") {
+    throw invalidArg("signal", "AbortSignal", signal);
+  }
+  return signal;
+}
+
+function transferableAbortController() {
+  return new AbortController();
+}
+
 module.exports = {
   format: format,
   formatWithOptions: formatWithOptions,
@@ -851,6 +903,9 @@ module.exports = {
   getSystemErrorMessage: getSystemErrorMessage,
   getSystemErrorMap: getSystemErrorMap,
   styleText: styleText,
+  aborted: aborted,
+  transferableAbortSignal: transferableAbortSignal,
+  transferableAbortController: transferableAbortController,
 };
 
 /* TextDecoder/TextEncoder live in the intl subproject (JNI-backed); the

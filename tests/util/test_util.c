@@ -65,7 +65,16 @@ static const char *const main_source =
     "check('styleText', util.styleText('red', 'x') === '\\u001b[31mx\\u001b[39m' && util.styleText(['bold', 'green'], 'y') === '\\u001b[1;32my\\u001b[39;22m');\n"
     "let styleError = null;\n"
     "try { util.styleText('nope', 'x'); } catch (error) { styleError = error; }\n"
-    "check('styleText rejects unknown', styleError !== null && styleError.code === 'ERR_INVALID_ARG_VALUE');\n";
+    "check('styleText rejects unknown', styleError !== null && styleError.code === 'ERR_INVALID_ARG_VALUE');\n"
+    "check('transferableAbortSignal', util.transferableAbortSignal(new AbortController().signal) instanceof AbortSignal && util.transferableAbortController() instanceof AbortController);\n"
+    "(async () => {\n"
+    "  const controller = new AbortController();\n"
+    "  const pending = util.aborted(controller.signal);\n"
+    "  controller.abort();\n"
+    "  let abortedError = null;\n"
+    "  try { await pending; } catch (error) { abortedError = error; }\n"
+    "  check('util.aborted', abortedError !== null && abortedError.name === 'AbortError');\n"
+    "})();\n";
 
 int main(void) {
   jsrt_context_t *context = jsrt_context_new();
