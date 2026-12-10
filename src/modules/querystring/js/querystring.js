@@ -130,11 +130,19 @@ function unescape(value) {
   return decodeString(String(value));
 }
 
+function unescapeBuffer(value, decodeSpaces) {
+  const text = decodeSpaces === true
+    ? String(value).replace(/\+/g, " ")
+    : String(value);
+  return Buffer.from(unescape(text), "utf8");
+}
+
 module.exports = {
   parse: parse,
   stringify: stringify,
   escape: escape,
   unescape: unescape,
+  unescapeBuffer: unescapeBuffer,
   decode: parse,
   encode: stringify,
 };

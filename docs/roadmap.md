@@ -56,7 +56,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `stream/consumers` | ✅ | buffer/text/json/arrayBuffer/**blob** consumption over readable streams |
 | `path` | ⬜ | |
 | `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
-| `querystring` | ✅ | parse/stringify/escape/unescape, custom separators, maxKeys, malformed-input fallback; verified against Node |
+| `querystring` | ✅ | parse/stringify (custom separators, maxKeys, decode options), escape/unescape, **unescapeBuffer** and decode/encode aliases |
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
 | `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
 | `url` | ✅ | WHATWG URL/URLSearchParams (ADA), URL.canParse/parse statics, urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode and legacy **url.parse/format/resolve/resolveObject** |

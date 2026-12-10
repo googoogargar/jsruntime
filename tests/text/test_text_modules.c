@@ -66,6 +66,7 @@ static const char *const main_source =
     "check('qs custom separator', qs.parse('a=1;b=2', ';').b === '2');\n"
     "check('qs stringify', qs.stringify({ a: 1, b: 'x y', c: [1, 2], d: undefined }) === 'a=1&b=x%20y&c=1&c=2&d=');\n"
     "check('qs escape/unescape', qs.escape('a b&c') === 'a%20b%26c' && qs.unescape('a%20b%26c') === 'a b&c');\n"
+    "check('qs unescapeBuffer', qs.unescapeBuffer('%E4%B8%AD').toString() === '中' && qs.unescapeBuffer('a+b', true).toString() === 'a b');\n"
     "\n"
     "/* punycode */\n"
     "check('puny encode', punycode.encode('münchen') === 'mnchen-3ya');\n"
