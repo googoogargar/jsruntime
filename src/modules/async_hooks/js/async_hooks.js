@@ -175,8 +175,15 @@ function promiseLifecycle(event, promise) {
     return;
   }
   const id = promiseIds.get(promise);
-  if (id !== undefined) {
+  if (id === undefined) {
+    return;
+  }
+  if (event === 1) {
     notify("promiseResolve", id);
+  } else if (event === 2) {
+    internalBefore(id);
+  } else if (event === 3) {
+    internalAfter(id);
   }
 }
 
@@ -235,7 +242,9 @@ function updatePromiseHook() {
       continue;
     }
     if (typeof hook.callbacks.init === "function" ||
-        typeof hook.callbacks.promiseResolve === "function") {
+        typeof hook.callbacks.promiseResolve === "function" ||
+        typeof hook.callbacks.before === "function" ||
+        typeof hook.callbacks.after === "function") {
       needed = true;
       break;
     }

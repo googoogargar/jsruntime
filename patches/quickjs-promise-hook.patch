@@ -1,5 +1,5 @@
 diff --git a/quickjs.c b/quickjs.c
-index 5e5f328..dbb2d60 100644
+index 5e5f328..7a7c2ed 100644
 --- a/quickjs.c
 +++ b/quickjs.c
 @@ -394,6 +394,8 @@ struct JSRuntime {
@@ -11,7 +11,54 @@ index 5e5f328..dbb2d60 100644
  };
  
  struct JSClass {
-@@ -57337,6 +57339,11 @@ static void fulfill_or_reject_promise(JSContext *ctx, JSValueConst promise,
+@@ -21736,7 +21738,29 @@ static void async_func_free_frame(JSRuntime *rt, JSAsyncFunctionState *s)
+     JS_FreeValueRT(rt, s->this_val);
+ }
+ 
++static JSValue async_func_resume_body(JSContext *ctx, JSAsyncFunctionState *s);
++
++static JSValue async_func_state_promise(JSContext *ctx, JSAsyncFunctionState *s);
++
+ static JSValue async_func_resume(JSContext *ctx, JSAsyncFunctionState *s)
++{
++    JSValue result;
++    JSValue promise = async_func_state_promise(ctx, s);
++    if (ctx->rt->promise_hook != NULL && !JS_IsUndefined(promise)) {
++        JSValue borrowed = JS_DupValue(ctx, promise);
++        ctx->rt->promise_hook(ctx, 2, borrowed, ctx->rt->promise_hook_opaque);
++        JS_FreeValue(ctx, borrowed);
++    }
++    result = async_func_resume_body(ctx, s);
++    if (ctx->rt->promise_hook != NULL && !JS_IsUndefined(promise)) {
++        JSValue borrowed = JS_DupValue(ctx, promise);
++        ctx->rt->promise_hook(ctx, 3, borrowed, ctx->rt->promise_hook_opaque);
++        JS_FreeValue(ctx, borrowed);
++    }
++    return result;
++}
++
++static JSValue async_func_resume_body(JSContext *ctx, JSAsyncFunctionState *s)
+ {
+     JSRuntime *rt = ctx->rt;
+     JSStackFrame *sf = &s->frame;
+@@ -57241,6 +57265,16 @@ typedef struct JSPromiseFunctionData {
+     JSPromiseFunctionDataResolved *presolved;
+ } JSPromiseFunctionData;
+ 
++static JSValue async_func_state_promise(JSContext *ctx, JSAsyncFunctionState *s)
++{
++    JSPromiseFunctionData *data = NULL;
++    if (JS_IsObject(s->resolving_funcs[0])) {
++        data = JS_GetOpaque(s->resolving_funcs[0],
++                            JS_CLASS_PROMISE_RESOLVE_FUNCTION);
++    }
++    return data != NULL ? data->promise : JS_UNDEFINED;
++}
++
+ typedef struct JSPromiseReactionData {
+     struct list_head link; /* not used in promise_reaction_job */
+     JSValue resolving_funcs[2];
+@@ -57337,6 +57371,11 @@ static void fulfill_or_reject_promise(JSContext *ctx, JSValueConst promise,
          return; /* should never happen */
      set_value(ctx, &s->promise_result, JS_DupValue(ctx, value));
      s->promise_state = JS_PROMISE_FULFILLED + is_reject;
@@ -23,7 +70,7 @@ index 5e5f328..dbb2d60 100644
  #ifdef DUMP_PROMISE
      printf("fulfill_or_reject_promise: is_reject=%d\n", is_reject);
  #endif
-@@ -57634,6 +57641,12 @@ static JSValue js_promise_executor_new(JSContext *ctx)
+@@ -57634,6 +57673,12 @@ static JSValue js_promise_executor_new(JSContext *ctx)
                                 0, 2, func_data);
  }
  
@@ -36,7 +83,7 @@ index 5e5f328..dbb2d60 100644
  static JSValue js_new_promise_capability(JSContext *ctx,
                                           JSValue *resolving_funcs,
                                           JSValueConst ctor)
-@@ -57662,6 +57675,11 @@ static JSValue js_new_promise_capability(JSContext *ctx,
+@@ -57662,6 +57707,11 @@ static JSValue js_new_promise_capability(JSContext *ctx,
      }
      for(i = 0; i < 2; i++)
          resolving_funcs[i] = JS_DupValue(ctx, s->data[i]);
