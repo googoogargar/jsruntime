@@ -269,6 +269,86 @@ function parseWasmSections(bytes) {
   return { imports: imports, exports: exportsList };
 }
 
+function parseWasmTables(bytes) {
+  const state = { pos: 8 };
+  const tableExports = [];
+  const elements = [];
+  const functionNames = {};
+  while (state.pos < bytes.length) {
+    const sectionId = bytes[state.pos++];
+    const sectionSize = readU32(bytes, state);
+    const sectionEnd = state.pos + sectionSize;
+    if (sectionId === 7) {
+      const count = readU32(bytes, state);
+      for (let i = 0; i < count; i++) {
+        const name = readName(bytes, state);
+        const kind = bytes[state.pos++];
+        const index = readU32(bytes, state);
+        if (kind === 0) {
+          functionNames[index] = name;
+        } else if (kind === 1) {
+          tableExports.push({ name: name, index: index });
+        }
+      }
+    } else if (sectionId === 9) {
+      const count = readU32(bytes, state);
+      for (let i = 0; i < count; i++) {
+        const flags = readU32(bytes, state);
+        let tableIndex = 0;
+        if (flags === 2) {
+          tableIndex = readU32(bytes, state);
+        }
+        if (flags === 0 || flags === 2) {
+          if (bytes[state.pos] === 0x41) {
+            state.pos++;
+            readU32(bytes, state);
+            if (bytes[state.pos] === 0x0b) {
+              state.pos++;
+            }
+          }
+          const functionCount = readU32(bytes, state);
+          const functions = [];
+          for (let f = 0; f < functionCount; f++) {
+            functions.push(readU32(bytes, state));
+          }
+          elements.push({ table: tableIndex, functions: functions });
+        } else {
+          state.pos = sectionEnd;
+        }
+      }
+    }
+    state.pos = sectionEnd;
+  }
+  return { tableExports: tableExports, elements: elements, functionNames: functionNames };
+}
+
+class Table {
+  constructor(instance, entries) {
+    this._instance = instance;
+    this._entries = entries;
+  }
+
+  get length() {
+    return this._entries.length;
+  }
+
+  get(index) {
+    const entry = this._entries[Number(index)];
+    if (entry === undefined || entry === null) {
+      return null;
+    }
+    return this._instance.exports[entry];
+  }
+
+  set() {
+    throw new RuntimeError("WebAssembly.Table.set is not supported");
+  }
+
+  grow() {
+    throw new RuntimeError("WebAssembly.Table.grow is not supported");
+  }
+}
+
 class Instance {
   constructor(module, imports) {
     if (!(module instanceof Module)) {
@@ -279,12 +359,30 @@ class Instance {
     this._linkImports(module._bytes);
     this._module = module;
     const self = this;
+    this._tables = {};
+    const tableInfo = parseWasmTables(module._bytes);
+    for (let i = 0; i < tableInfo.tableExports.length; i++) {
+      const exported = tableInfo.tableExports[i];
+      const segment = tableInfo.elements.filter(
+        (entry) => entry.table === exported.index
+      )[0];
+      const entries = [];
+      if (segment !== undefined) {
+        for (let f = 0; f < segment.functions.length; f++) {
+          entries.push(tableInfo.functionNames[segment.functions[f]] || null);
+        }
+      }
+      this._tables[exported.name] = new Table(this, entries);
+    }
     this.exports = new Proxy(
       {},
       {
         get(target, property) {
           if (typeof property !== "string") {
             return undefined;
+          }
+          if (self._tables[property] !== undefined) {
+            return self._tables[property];
           }
           return self._export(property);
         },
@@ -363,6 +461,7 @@ const WebAssembly = {
   Instance: Instance,
   Memory: Memory,
   Global: Global,
+  Table: Table,
 
   validate(bytes) {
     try {

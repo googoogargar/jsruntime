@@ -224,3 +224,4 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 125 | AES-CTR: generic JNI cipherInit (AES/CTR/NoPadding) and crypto/webcrypto AES-CTR key generation, import and encrypt/decrypt; global DOMException added with a webcrypto-local fallback; JVM test covers raw ciphers and WebCrypto CTR. |
 | 126 | WebCrypto AES-CBC: encrypt/decrypt through crypto.createCipheriv/Decipheriv with PKCS padding; JVM test round-trips a CBC payload. |
 | 127 | crypto.createSign/createVerify: streaming signature helpers (update/sign/verify with encodings); JVM test signs staged updates and verifies them. |
+| 128 | WebAssembly.Table exports: parse export/element sections and expose read-only Table objects (length/get) whose entries resolve exported functions; test calls a function fetched through the table. |
