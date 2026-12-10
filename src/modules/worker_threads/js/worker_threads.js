@@ -28,7 +28,18 @@ function setEnvironmentData(key, value) {
   environmentData.set(key, value);
 }
 
-function markAsUntransferable() {}
+const untransferable = new WeakSet();
+
+function markAsUntransferable(object) {
+  if (object !== null && typeof object === "object") {
+    untransferable.add(object);
+  }
+}
+
+function isMarkedAsUntransferable(object) {
+  return object !== null && typeof object === "object" &&
+    untransferable.has(object);
+}
 function moveMessagePortToContext() {}
 function setEnvironmentDataKey() {}
 
@@ -412,6 +423,7 @@ module.exports = {
   getEnvironmentData: getEnvironmentData,
   setEnvironmentData: setEnvironmentData,
   markAsUntransferable: markAsUntransferable,
+  isMarkedAsUntransferable: isMarkedAsUntransferable,
   moveMessagePortToContext: moveMessagePortToContext,
   SHARE_ENV: SHARE_ENV,
   resourceLimits: resourceLimits,
