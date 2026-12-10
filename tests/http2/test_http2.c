@@ -54,6 +54,10 @@ static const char *const main_source =
     "server.on('error', (error) => results.push('not ok - http2 server error: ' + error.message));\n"
     "server.listen(0, '127.0.0.1', () => {\n"
     "  check('http2 server listening', server.address() !== null && server.address().port > 0);\n"
+    "  (async () => {\n"
+    "    const h2Connections = await new Promise((resolve, reject) => server.getConnections((error, count) => error ? reject(error) : resolve(count)));\n"
+    "    check('http2 getConnections', h2Connections === 0 && typeof server.closeAllConnections === 'function' && typeof server.closeIdleConnections === 'function');\n"
+    "  })();\n"
     "  fs.writeFileSync('port.txt', String(server.address().port));\n"
     "  setTimeout(() => { server.close(); globalThis.__h2Done = true; }, 1500);\n"
     "});\n";

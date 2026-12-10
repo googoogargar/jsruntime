@@ -235,6 +235,26 @@ class Http2Server extends EventEmitter {
     return this;
   }
 
+  getConnections(callback) {
+    if (typeof this._server.getConnections === "function") {
+      this._server.getConnections(callback);
+    } else {
+      process.nextTick(() => callback(null, 0));
+    }
+  }
+
+  closeAllConnections() {
+    if (typeof this._server.closeAllConnections === "function") {
+      this._server.closeAllConnections();
+    }
+  }
+
+  closeIdleConnections() {
+    if (typeof this._server.closeIdleConnections === "function") {
+      this._server.closeIdleConnections();
+    }
+  }
+
   _connection(socket) {
     const created = native.sessionCreate();
     const sessionId = created.id;
