@@ -197,6 +197,7 @@ class Worker extends EventEmitter {
     this.resourceLimits = options.resourceLimits || {};
     this.threadName = options.name || "";
     this._filename = filename;
+    this._eval = options.eval === true;
     this._terminated = false;
     this._realm = null;
     this._pendingMessages = [];
@@ -211,7 +212,8 @@ class Worker extends EventEmitter {
       return;
     }
     try {
-      const source = fs.readFileSync(this._filename, "utf8");
+      const source = this._eval ? this._filename
+        : fs.readFileSync(this._filename, "utf8");
       const realm = new ShadowRealm();
       const prelude =
         "(function () {" +
