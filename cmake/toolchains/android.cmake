@@ -45,6 +45,6 @@ include("${ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake")
 # Size-first optimisation for shipped Android artifacts (still stripped by the
 # runtime component). Host presets keep their RelWithDebInfo -O2 flags.
 if(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-  set(CMAKE_C_FLAGS_RELWITHDEBINFO "-Os -g -DNDEBUG" CACHE STRING "" FORCE)
-  set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-Os -g -DNDEBUG" CACHE STRING "" FORCE)
+  set(CMAKE_C_FLAGS_RELWITHDEBINFO "-Os -g -DNDEBUG -fno-unwind-tables -fno-asynchronous-unwind-tables" CACHE STRING "" FORCE)
+  set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-Os -g -DNDEBUG -fno-unwind-tables -fno-asynchronous-unwind-tables" CACHE STRING "" FORCE)
 endif()
