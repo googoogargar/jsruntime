@@ -686,6 +686,12 @@ class Writable extends Stream {
   get writableNeedDrain() {
     return this._writableState.needDrain;
   }
+  get writableCorked() {
+    return this._writableState.corked;
+  }
+  get writableBuffer() {
+    return this._writableState.buffer.slice();
+  }
   get destroyed() {
     return this._writableState.destroyed;
   }
@@ -736,6 +742,12 @@ class Duplex extends Readable {
   }
   get writableNeedDrain() {
     return this._writableState.needDrain;
+  }
+  get writableCorked() {
+    return this._writableState.corked;
+  }
+  get writableBuffer() {
+    return this._writableState.buffer.slice();
   }
   get writableFinished() {
     return this._writableState.finished;
