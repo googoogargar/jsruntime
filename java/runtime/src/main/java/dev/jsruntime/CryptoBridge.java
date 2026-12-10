@@ -242,6 +242,32 @@ public final class CryptoBridge {
         return cipher.doFinal(data);
     }
 
+    public static byte[] oaepEncrypt(String publicKeyPem, byte[] data, String hash,
+            byte[] label) throws Exception {
+        javax.crypto.Cipher cipher =
+                javax.crypto.Cipher.getInstance("RSA/ECB/OAEPPadding");
+        javax.crypto.spec.OAEPParameterSpec spec =
+                new javax.crypto.spec.OAEPParameterSpec(
+                        hash, "MGF1",
+                        new java.security.spec.MGF1ParameterSpec(hash),
+                        new javax.crypto.spec.PSource.PSpecified(label));
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, readPublicKey(publicKeyPem), spec);
+        return cipher.doFinal(data);
+    }
+
+    public static byte[] oaepDecrypt(String privateKeyPem, byte[] data, String hash,
+            byte[] label) throws Exception {
+        javax.crypto.Cipher cipher =
+                javax.crypto.Cipher.getInstance("RSA/ECB/OAEPPadding");
+        javax.crypto.spec.OAEPParameterSpec spec =
+                new javax.crypto.spec.OAEPParameterSpec(
+                        hash, "MGF1",
+                        new java.security.spec.MGF1ParameterSpec(hash),
+                        new javax.crypto.spec.PSource.PSpecified(label));
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, readPrivateKey(privateKeyPem), spec);
+        return cipher.doFinal(data);
+    }
+
     public static byte[] signPss(String privateKeyPem, byte[] data, String hash,
             int saltLength) throws Exception {
         PrivateKey key = readPrivateKey(privateKeyPem);

@@ -755,6 +755,18 @@ class ECDH {
   }
 }
 
+function oaepEncrypt(publicKey, data, hash, label) {
+  return Buffer.from(native.oaepEncrypt(keyPem(publicKey), toBuffer(data),
+                                        String(hash),
+                                        toBuffer(label === undefined ? Buffer.alloc(0) : label)));
+}
+
+function oaepDecrypt(privateKey, data, hash, label) {
+  return Buffer.from(native.oaepDecrypt(keyPem(privateKey), toBuffer(data),
+                                        String(hash),
+                                        toBuffer(label === undefined ? Buffer.alloc(0) : label)));
+}
+
 function signPss(privateKey, data, hash, saltLength) {
   return Buffer.from(native.signPss(keyPem(privateKey), toBuffer(data),
                                     String(hash), Number(saltLength) || 32));
@@ -1079,6 +1091,8 @@ module.exports = {
   createECDH: createECDH,
   aesKeyWrap: aesKeyWrap,
   ecdhCompute: ecdhCompute,
+  oaepEncrypt: oaepEncrypt,
+  oaepDecrypt: oaepDecrypt,
   signPss: signPss,
   verifyPss: verifyPss,
   createVerify: createVerify,

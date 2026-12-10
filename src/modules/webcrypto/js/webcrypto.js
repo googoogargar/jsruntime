@@ -395,8 +395,11 @@ const subtle = {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
     if (name === "RSA-OAEP") {
-      return arrayBuffer(
-        crypto.publicEncrypt(ensurePublicKey(key), bufferFrom(data)));
+      const hash = hashName(normalized.hash);
+      const label = normalized.label !== undefined
+        ? bufferFrom(normalized.label) : Buffer.alloc(0);
+      return arrayBuffer(crypto.oaepEncrypt(ensurePublicKey(key),
+                                            bufferFrom(data), hash, label));
     }
     if (name === "AES-CTR") {
       const ctrKey = ensureAesKey(key);
@@ -434,8 +437,11 @@ const subtle = {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
     if (name === "RSA-OAEP") {
-      return arrayBuffer(
-        crypto.privateDecrypt(ensurePrivateKey(key), bufferFrom(data)));
+      const hash = hashName(normalized.hash);
+      const label = normalized.label !== undefined
+        ? bufferFrom(normalized.label) : Buffer.alloc(0);
+      return arrayBuffer(crypto.oaepDecrypt(ensurePrivateKey(key),
+                                            bufferFrom(data), hash, label));
     }
     if (name === "AES-CTR") {
       const ctrKey = ensureAesKey(key);
