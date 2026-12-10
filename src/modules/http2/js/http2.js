@@ -64,6 +64,17 @@ class Http2Stream extends Duplex {
     this._incomingEnded = false;
   }
 
+  close(code, callback) {
+    if (typeof code === "function") {
+      callback = code;
+    }
+    this.destroy();
+    if (typeof callback === "function") {
+      process.nextTick(callback);
+    }
+    return this;
+  }
+
   respond(headers, options) {
     if (this._sent) {
       return;
@@ -366,6 +377,17 @@ class ClientHttp2Stream extends Duplex {
     this._options = options || {};
     this._chunks = [];
     this._dispatched = false;
+  }
+
+  close(code, callback) {
+    if (typeof code === "function") {
+      callback = code;
+    }
+    this.destroy();
+    if (typeof callback === "function") {
+      process.nextTick(callback);
+    }
+    return this;
   }
 
   _write(chunk, encoding, callback) {

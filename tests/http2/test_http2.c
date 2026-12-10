@@ -54,6 +54,7 @@ static const char *const main_source =
     "server.on('error', (error) => results.push('not ok - http2 server error: ' + error.message));\n"
     "server.listen(0, '127.0.0.1', () => {\n"
     "  check('http2 server listening', server.address() !== null && server.address().port > 0);\n"
+    "  check('http2 stream close API', typeof http2.Http2Stream.prototype.close === 'function' && typeof http2.ClientHttp2Stream.prototype.close === 'function');\n"
     "  (async () => {\n"
     "    const h2Connections = await new Promise((resolve, reject) => server.getConnections((error, count) => error ? reject(error) : resolve(count)));\n"
     "    check('http2 getConnections', h2Connections === 0 && typeof server.closeAllConnections === 'function' && typeof server.closeIdleConnections === 'function');\n"
