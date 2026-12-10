@@ -113,6 +113,9 @@ class Readable extends Stream {
   get readableEnded() {
     return this._readableState.endEmitted;
   }
+  get readableAborted() {
+    return this.destroyed && !this.readableEnded;
+  }
   get destroyed() {
     return this._readableState.destroyed;
   }
@@ -677,6 +680,9 @@ class Writable extends Stream {
   get writableFinished() {
     return this._writableState.finished;
   }
+  get writableAborted() {
+    return this.destroyed && !this.writableFinished;
+  }
   get writableNeedDrain() {
     return this._writableState.needDrain;
   }
@@ -733,6 +739,9 @@ class Duplex extends Readable {
   }
   get writableFinished() {
     return this._writableState.finished;
+  }
+  get writableAborted() {
+    return this.destroyed && !this.writableFinished;
   }
   write(chunk, encoding, callback) {
     return writableWrite(this, chunk, encoding, callback);
