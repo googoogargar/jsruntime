@@ -67,6 +67,13 @@ class StatementSync {
     return normalizeRows(native.all(this._id, params));
   }
 
+  *iterate(...params) {
+    this._ensureOpen();
+    for (const row of normalizeRows(native.all(this._id, params))) {
+      yield row;
+    }
+  }
+
   columns() {
     this._ensureOpen();
     return native.columns(this._id);
@@ -116,6 +123,14 @@ class DatabaseSync {
 
   get isOpen() {
     return this._open;
+  }
+
+  open() {
+    if (!this._open) {
+      this._id = native.open(this._path, this.readOnly);
+      this._open = true;
+    }
+    return this;
   }
 
   get isTransaction() {
