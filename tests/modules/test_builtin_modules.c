@@ -53,6 +53,7 @@ static const char *const main_source =
     "check('path.dirname root', path.dirname('/a') === '/');\n"
     "check('path.basename', path.basename('/a/b/c.txt') === 'c.txt');\n"
     "check('path.basename ext', path.basename('/a/b/c.txt', '.txt') === 'c');\n"
+    "check('path.matchesGlob', path.matchesGlob('/a/b.txt', '**/*.txt') === true && path.matchesGlob('/a/b.js', '**/*.txt') === false);\n"
     "check('path.extname', path.extname('/a/b/c.txt') === '.txt');\n"
     "check('path.extname dotfile', path.extname('.bashrc') === '');\n"
     "check('path.extname trailing dot', path.extname('a.') === '.');\n"

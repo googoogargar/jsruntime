@@ -43,7 +43,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
 | `assert` | ✅ | ok/equal/notEqual/strictEqual/deepStrictEqual/notDeepStrictEqual/**partialDeepStrictEqual**, throws/doesNotThrow/rejects/doesNotReject, match/doesNotMatch, ifError/fail, AssertionError (operator/actual/expected), strict namespace and CallTracker-free basics |
 | `events` | ✅ | EventEmitter (on/once/prepend/remove/off/emit/listeners/rawListeners/newListener/removeListener/max listeners/captureRejections) plus static helpers once, **on (async iterator)**, **getEventListeners**, **listenerCount**, **getMaxListeners**, errorMonitor, captureRejectionSymbol and **addAbortListener** |
-| `path` | ✅ | POSIX implementation: normalize/join/resolve/relative/dirname/basename/extname/parse/format/isAbsolute/toNamespacedPath, sep/delimiter, `posix` self-reference; verified against Node |
+| `path` | ✅ | posix/win32 variants, join/resolve/normalize, dirname/basename/extname, parse/format, relative/isAbsolute/sep/delimiter, toNamespacedPath, **matchesGlob** |
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |

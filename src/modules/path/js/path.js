@@ -432,6 +432,13 @@ function parse(path) {
   return ret;
 }
 
+function matchesGlob(pathValue, pattern) {
+  const minimatch = require("node:minimatch").minimatch;
+  const subject = String(pathValue).split(pathModule.sep === "\\" ? "\\" : "/").join("/");
+  const target = String(pattern).split(pathModule.sep === "\\" ? "\\" : "/").join("/");
+  return minimatch(subject, target);
+}
+
 function toNamespacedPath(path) {
   return path;
 }
@@ -450,6 +457,7 @@ const pathModule = {
   format: format,
   parse: parse,
   toNamespacedPath: toNamespacedPath,
+  matchesGlob: matchesGlob,
 };
 /* Node.js: require('path').posix === require('path'). */
 pathModule.posix = pathModule;
