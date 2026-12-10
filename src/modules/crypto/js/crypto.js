@@ -64,6 +64,15 @@ class KeyObject {
   }
 
   export(options) {
+    if (options && options.format === "jwk") {
+      if (this.type === "secret") {
+        return {
+          kty: "oct",
+          k: Buffer.from(this._material.raw).toString("base64url"),
+        };
+      }
+      return jwkExport(this._material.pem, this.type === "private");
+    }
     if (this.type === "secret") {
       return Buffer.from(this._material.raw);
     }
