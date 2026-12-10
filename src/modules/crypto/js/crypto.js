@@ -865,6 +865,10 @@ function jwkImport(kty, crv, n, e, d, p, q, dp, dq, qi, x, y, isPrivate) {
     isPrivate === true));
 }
 
+function getCurves() {
+  return ["prime256v1", "secp384r1", "secp521r1"];
+}
+
 function getCiphers() {
   return [
     "aes-128-cbc",
@@ -896,6 +900,7 @@ module.exports = {
   timingSafeEqual: timingSafeEqual,
   getHashes: getHashes,
   getCiphers: getCiphers,
+  getCurves: getCurves,
   KeyObject: KeyObject,
   createSecretKey: createSecretKey,
   createPrivateKey: createPrivateKey,
