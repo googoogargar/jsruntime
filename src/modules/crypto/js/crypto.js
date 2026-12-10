@@ -64,6 +64,16 @@ class KeyObject {
   }
 
   export(options) {
+    if (options && options.format === "der") {
+      if (this.type === "secret") {
+        return Buffer.from(this._material.raw);
+      }
+      const body = String(this._material.pem)
+        .replace(/-----BEGIN [^-]+-----/g, "")
+        .replace(/-----END [^-]+-----/g, "")
+        .replace(/\s+/g, "");
+      return Buffer.from(body, "base64");
+    }
     if (options && options.format === "jwk") {
       if (this.type === "secret") {
         return {
