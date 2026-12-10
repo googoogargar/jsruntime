@@ -133,9 +133,34 @@ function createSecretKey(key, encoding) {
   return new KeyObject("secret", { raw: toBuffer(key, encoding) });
 }
 
+function pemFromJwk(jwk, privateKey) {
+  if (jwk === null || typeof jwk !== "object") {
+    const error = new TypeError("JWK must be an object");
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  if (jwk.kty === "RSA") {
+    return jwkImport("RSA", "", jwk.n, jwk.e, privateKey ? jwk.d : "",
+                     privateKey ? jwk.p : "", privateKey ? jwk.q : "",
+                     privateKey ? jwk.dp : "", privateKey ? jwk.dq : "",
+                     privateKey ? jwk.qi : "", "", "", privateKey);
+  }
+  if (jwk.kty === "EC") {
+    return jwkImport("EC", jwk.crv, "", "", privateKey ? jwk.d : "",
+                     "", "", "", "", "", jwk.x || "", jwk.y || "", privateKey);
+  }
+  const error = new TypeError("Unsupported JWK key type: " + jwk.kty);
+  error.code = "ERR_INVALID_ARG_TYPE";
+  throw error;
+}
+
 function createPrivateKey(key) {
   if (key instanceof KeyObject) {
     return key;
+  }
+  if (key !== null && typeof key === "object" && key.format === "jwk" &&
+      key.key !== undefined) {
+    return new KeyObject("private", { pem: pemFromJwk(key.key, true) });
   }
   return new KeyObject("private", { pem: keyPem(key) });
 }
@@ -143,6 +168,10 @@ function createPrivateKey(key) {
 function createPublicKey(key) {
   if (key instanceof KeyObject) {
     return key;
+  }
+  if (key !== null && typeof key === "object" && key.format === "jwk" &&
+      key.key !== undefined) {
+    return new KeyObject("public", { pem: pemFromJwk(key.key, false) });
   }
   return new KeyObject("public", { pem: keyPem(key) });
 }
