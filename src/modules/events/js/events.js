@@ -134,6 +134,26 @@ EventEmitter.prototype.prependOnceListener = function prependOnceListener(
   return addListener(this, type, onceWrapper(this, type, listener), true);
 };
 
+function handleRejection(target, type, listenerResult, args) {
+  if (!target.captureRejections && !EventEmitter.captureRejections) {
+    return;
+  }
+  if (listenerResult === null || listenerResult === undefined ||
+      typeof listenerResult.then !== "function") {
+    return;
+  }
+  listenerResult.then(undefined, function (error) {
+    const symbol = Symbol.for("nodejs.rejection");
+    if (typeof target[symbol] === "function") {
+      target[symbol](error, type, ...args);
+      return;
+    }
+    if (target.listenerCount("error") > 0) {
+      target.emit("error", error);
+    }
+  });
+}
+
 EventEmitter.prototype.emit = function emit(type) {
   const events = this._events;
   const handler = events[type];
@@ -152,14 +172,14 @@ EventEmitter.prototype.emit = function emit(type) {
     }
     return false;
   }
+  const args = Array.prototype.slice.call(arguments, 1);
   if (typeof handler === "function") {
-    handler.apply(this, Array.prototype.slice.call(arguments, 1));
+    handleRejection(this, type, handler.apply(this, args), args);
     return true;
   }
   const listeners = handler.slice();
-  const args = Array.prototype.slice.call(arguments, 1);
   for (let i = 0; i < listeners.length; i++) {
-    listeners[i].apply(this, args);
+    handleRejection(this, type, listeners[i].apply(this, args), args);
   }
   return true;
 };
