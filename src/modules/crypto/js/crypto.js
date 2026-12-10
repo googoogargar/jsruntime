@@ -130,6 +130,12 @@ function keyPem(key) {
 }
 
 function createSecretKey(key, encoding) {
+  if (key !== null && typeof key === "object" && key.format === "jwk" &&
+      key.key !== undefined && key.key.kty === "oct") {
+    return new KeyObject("secret", {
+      raw: Buffer.from(String(key.key.k || ""), "base64url"),
+    });
+  }
   return new KeyObject("secret", { raw: toBuffer(key, encoding) });
 }
 
@@ -237,6 +243,18 @@ function createHash(algorithm) {
 
 function createHmac(algorithm, key) {
   return new Hmac(algorithm, key);
+}
+
+function getFips() {
+  return 0;
+}
+
+function setFips(enabled) {
+  if (enabled === true) {
+    const error = new Error("FIPS mode is not available");
+    error.code = "ERR_CRYPTO_FIPS_UNAVAILABLE";
+    throw error;
+  }
 }
 
 function hash(algorithm, data, outputEncoding) {
@@ -937,6 +955,8 @@ module.exports = {
   createHmac: createHmac,
   hash: hash,
   hmac: hmac,
+  getFips: getFips,
+  setFips: setFips,
   randomBytes: randomBytes,
   randomFillSync: randomFillSync,
   randomFill: randomFill,
