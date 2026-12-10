@@ -24,7 +24,7 @@ function restoreStores(stores) {
   }
 }
 
-function internalInit(type, trigger) {
+function internalInit(type, trigger, resource) {
   const id = ++nextAsyncId;
   contexts.set(id, {
     stores: captureStores(),
@@ -32,7 +32,7 @@ function internalInit(type, trigger) {
     previousStores: null,
     previousId: currentAsyncId,
   });
-  notify("init", id, String(type), contexts.get(id).trigger);
+  notify("init", id, String(type), contexts.get(id).trigger, resource);
   return id;
 }
 
@@ -165,15 +165,48 @@ class AsyncLocalStorage {
   }
 }
 
+let promiseHookActive = false;
+
+function promiseCreated(promise) {
+  internalInit("PROMISE", undefined, promise);
+}
+
+function updatePromiseHook() {
+  const native = globalThis.__jsrt_async_hooks_native;
+  if (!native) {
+    return;
+  }
+  let needed = false;
+  for (const hook of hooks) {
+    if (!hook.enabled) {
+      continue;
+    }
+    if (typeof hook.callbacks.init === "function" ||
+        typeof hook.callbacks.promiseResolve === "function") {
+      needed = true;
+      break;
+    }
+  }
+  if (needed && !promiseHookActive) {
+    native.setPromiseHook(promiseCreated);
+    promiseHookActive = true;
+  } else if (!needed && promiseHookActive) {
+    native.setPromiseHook(null);
+    promiseHookActive = false;
+  }
+}
+
 function createHook(callbacks) {
   const hook = { callbacks: callbacks || {}, enabled: false };
   hooks.push(hook);
   return {
     enable() {
       hook.enabled = true;
+      updatePromiseHook();
     },
     disable() {
       hook.enabled = false;
+      updatePromiseHook();
     },
   };
 }
