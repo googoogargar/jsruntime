@@ -1396,6 +1396,88 @@ static JSValue native_cipher_init(JSContext *ctx, JSValueConst this_val, int arg
   return JS_NewInt64(ctx, (int64_t)id);
 }
 
+static JSValue native_sign_pss(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (value_bytes(ctx, argv[1], &data, &length) != 0) {
+    return JS_ThrowTypeError(ctx, "data must be a Buffer");
+  }
+  int32_t salt_length = 32;
+  if (argc >= 4) {
+    JS_ToInt32(ctx, &salt_length, argv[3]);
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "signPss",
+      "(Ljava/lang/String;[BLjava/lang/String;I)[B");
+  jstring pem = jstring_from_js(env, ctx, argv[0]);
+  jbyteArray jdata = jbyte_array(env, data, length);
+  jstring hash = jstring_from_js(env, ctx, argv[2]);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, pem, jdata, hash, (jint)salt_length);
+  (*env)->DeleteLocalRef(env, pem);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, hash);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JSValue native_verify_pss(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv) {
+  (void)this_val;
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  const uint8_t *signature = NULL;
+  size_t signature_length = 0;
+  if (value_bytes(ctx, argv[1], &data, &length) != 0 ||
+      value_bytes(ctx, argv[2], &signature, &signature_length) != 0) {
+    return JS_ThrowTypeError(ctx, "data and signature must be Buffers");
+  }
+  int32_t salt_length = 32;
+  if (argc >= 5) {
+    JS_ToInt32(ctx, &salt_length, argv[4]);
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "verifyPss",
+      "(Ljava/lang/String;[B[BLjava/lang/String;I)Z");
+  jstring pem = jstring_from_js(env, ctx, argv[0]);
+  jbyteArray jdata = jbyte_array(env, data, length);
+  jbyteArray jsignature = jbyte_array(env, signature, signature_length);
+  jstring hash = jstring_from_js(env, ctx, argv[3]);
+  jboolean valid = (*env)->CallStaticBooleanMethod(
+      env, bridge, method, pem, jdata, jsignature, hash, (jint)salt_length);
+  (*env)->DeleteLocalRef(env, pem);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, jsignature);
+  (*env)->DeleteLocalRef(env, hash);
+  (*env)->DeleteLocalRef(env, bridge);
+  return JS_NewBool(ctx, valid != 0);
+}
+
 static JSValue native_rsa_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
@@ -1559,6 +1641,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("jwkImport", native_jwk_import, 13);
   DEFINE("generatePrime", native_generate_prime, 1);
   DEFINE("x509Info", native_x509_info, 1);
+  DEFINE("signPss", native_sign_pss, 4);
+  DEFINE("verifyPss", native_verify_pss, 5);
   DEFINE("ecdhGenerate", native_ecdh_generate, 1);
   DEFINE("ecdhCompute", native_ecdh_compute, 2);
   DEFINE("checkPrime", native_check_prime, 1);

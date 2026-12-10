@@ -242,6 +242,32 @@ public final class CryptoBridge {
         return cipher.doFinal(data);
     }
 
+    public static byte[] signPss(String privateKeyPem, byte[] data, String hash,
+            int saltLength) throws Exception {
+        PrivateKey key = readPrivateKey(privateKeyPem);
+        java.security.Signature signature =
+                java.security.Signature.getInstance("RSASSA-PSS");
+        signature.setParameter(new java.security.spec.PSSParameterSpec(
+                hash, "MGF1",
+                new java.security.spec.MGF1ParameterSpec(hash), saltLength, 1));
+        signature.initSign(key);
+        signature.update(data);
+        return signature.sign();
+    }
+
+    public static boolean verifyPss(String publicKeyPem, byte[] data,
+            byte[] signatureBytes, String hash, int saltLength) throws Exception {
+        PublicKey key = readPublicKey(publicKeyPem);
+        java.security.Signature signature =
+                java.security.Signature.getInstance("RSASSA-PSS");
+        signature.setParameter(new java.security.spec.PSSParameterSpec(
+                hash, "MGF1",
+                new java.security.spec.MGF1ParameterSpec(hash), saltLength, 1));
+        signature.initVerify(key);
+        signature.update(data);
+        return signature.verify(signatureBytes);
+    }
+
     public static byte[] sign(String algorithm, byte[] data, String privateKeyPem)
             throws Exception {
         PrivateKey key = readPrivateKey(privateKeyPem);

@@ -481,7 +481,15 @@ const subtle = {
           .update(bufferFrom(data))
           .digest());
     }
-    if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+    if (name === "RSA-PSS") {
+      const hash = hashName(normalized.hash);
+      const saltLength = normalized.saltLength !== undefined
+        ? Number(normalized.saltLength)
+        : hash === "SHA-384" ? 48 : hash === "SHA-512" ? 64 : 32;
+      return arrayBuffer(crypto.signPss(ensurePrivateKey(key),
+                                        bufferFrom(data), hash, saltLength));
+    }
+    if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5") {
       const signature = crypto.sign(hashName(normalized.hash),
                                     bufferFrom(data),
                                     ensurePrivateKey(key));
@@ -519,7 +527,15 @@ const subtle = {
       return expected.length === provided.length &&
         crypto.timingSafeEqual(expected, provided);
     }
-    if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5" || name === "RSA-PSS") {
+    if (name === "RSA-PSS") {
+      const hash = hashName(normalized.hash);
+      const saltLength = normalized.saltLength !== undefined
+        ? Number(normalized.saltLength)
+        : hash === "SHA-384" ? 48 : hash === "SHA-512" ? 64 : 32;
+      return crypto.verifyPss(ensurePublicKey(key), bufferFrom(data),
+                              bufferFrom(signature), hash, saltLength);
+    }
+    if (name === "ECDSA" || name === "RSASSA-PKCS1-V1_5") {
       const provided = name === "ECDSA"
         ? ecdsaRawToDer(signature, ecdsaSize(key))
         : bufferFrom(signature);

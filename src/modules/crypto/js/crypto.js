@@ -755,6 +755,16 @@ class ECDH {
   }
 }
 
+function signPss(privateKey, data, hash, saltLength) {
+  return Buffer.from(native.signPss(keyPem(privateKey), toBuffer(data),
+                                    String(hash), Number(saltLength) || 32));
+}
+
+function verifyPss(publicKey, data, signature, hash, saltLength) {
+  return native.verifyPss(keyPem(publicKey), toBuffer(data), toBuffer(signature),
+                          String(hash), Number(saltLength) || 32);
+}
+
 function aesKeyWrap(kek, data, wrap) {
   const key = toBuffer(kek);
   const input = toBuffer(data);
@@ -1069,6 +1079,8 @@ module.exports = {
   createECDH: createECDH,
   aesKeyWrap: aesKeyWrap,
   ecdhCompute: ecdhCompute,
+  signPss: signPss,
+  verifyPss: verifyPss,
   createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,
