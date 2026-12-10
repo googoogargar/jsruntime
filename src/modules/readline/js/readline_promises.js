@@ -8,9 +8,39 @@ class Interface {
     this._interface = readline.createInterface(input, output, completer, terminal);
   }
 
-  question(query) {
-    return new Promise((resolve) => {
-      this._interface.question(String(query), resolve);
+  question(query, options) {
+    const signal = options !== null && options !== undefined
+      ? options.signal
+      : undefined;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      function abortListener() {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        const error = new Error("The operation was aborted");
+        error.name = "AbortError";
+        error.code = "ABORT_ERR";
+        reject(error);
+      }
+      if (signal !== undefined) {
+        if (signal.aborted) {
+          abortListener();
+          return;
+        }
+        signal.addEventListener("abort", abortListener, { once: true });
+      }
+      this._interface.question(String(query), (answer) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (signal !== undefined) {
+          signal.removeEventListener("abort", abortListener);
+        }
+        resolve(answer);
+      });
     });
   }
 
