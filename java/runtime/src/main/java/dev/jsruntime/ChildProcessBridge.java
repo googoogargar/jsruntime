@@ -77,6 +77,69 @@ public final class ChildProcessBridge {
         stdin.close();
     }
 
+    private static byte[] readFully(InputStream stream) {
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        try {
+            int read;
+            while ((read = stream.read(buffer)) > 0) {
+                output.write(buffer, 0, read);
+            }
+        } catch (IOException ignored) {
+            /* return what was read */
+        }
+        return output.toByteArray();
+    }
+
+    /** Synchronous spawn used by spawnSync/execSync. */
+    public static String[] runSync(String[] command, String[] environment,
+            String workingDirectory, byte[] input) throws Exception {
+        java.util.List<String> commandList = Arrays.asList(command);
+        ProcessBuilder builder = new ProcessBuilder(commandList);
+        if (environment != null && environment.length > 0) {
+            java.util.Map<String, String> map = builder.environment();
+            map.clear();
+            for (int i = 0; i < environment.length; i++) {
+                int equals = environment[i].indexOf('=');
+                if (equals > 0) {
+                    map.put(environment[i].substring(0, equals),
+                            environment[i].substring(equals + 1));
+                }
+            }
+        }
+        if (workingDirectory != null && !workingDirectory.isEmpty()) {
+            builder.directory(new File(workingDirectory));
+        }
+        final Process process = builder.start();
+        if (input != null && input.length > 0) {
+            process.getOutputStream().write(input);
+        }
+        process.getOutputStream().close();
+        final byte[][] buffers = new byte[2][];
+        Thread stdoutThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                buffers[0] = readFully(process.getInputStream());
+            }
+        });
+        Thread stderrThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                buffers[1] = readFully(process.getErrorStream());
+            }
+        });
+        stdoutThread.start();
+        stderrThread.start();
+        int status = process.waitFor();
+        stdoutThread.join();
+        stderrThread.join();
+        return new String[] {
+                java.util.Base64.getEncoder().encodeToString(buffers[0]),
+                java.util.Base64.getEncoder().encodeToString(buffers[1]),
+                Integer.toString(status)
+        };
+    }
+
     public int waitFor() throws InterruptedException {
         return process.waitFor();
     }

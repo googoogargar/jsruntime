@@ -297,8 +297,95 @@ function fork(modulePath, args, options) {
                spawnOptions);
 }
 
+function environmentArray(environment) {
+  if (environment === undefined || environment === null) {
+    return undefined;
+  }
+  if (Array.isArray(environment)) {
+    return environment.map(String);
+  }
+  return Object.keys(environment).map(function (name) {
+    return name + "=" + String(environment[name]);
+  });
+}
+
+function inputBuffer(input) {
+  if (input === undefined || input === null) {
+    return undefined;
+  }
+  const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+function spawnSync(command, args, options) {
+  if (!Array.isArray(args)) {
+    options = args || {};
+    args = [];
+  }
+  options = options || {};
+  const commandArray = [String(command)].concat(args.map(String));
+  const result = native.runSync(
+    commandArray,
+    environmentArray(options.env),
+    options.cwd !== undefined ? String(options.cwd) : undefined,
+    inputBuffer(options.input)
+  );
+  const stdout = Buffer.from(result.stdoutBase64, "base64");
+  const stderr = Buffer.from(result.stderrBase64, "base64");
+  return {
+    pid: 0,
+    output: [null, stdout, stderr],
+    stdout: stdout,
+    stderr: stderr,
+    status: result.status,
+    signal: null,
+    error: null,
+  };
+}
+
+function syncError(command, result) {
+  const error = new Error("Command failed: " + command);
+  error.status = result.status;
+  error.signal = null;
+  error.stdout = result.stdout;
+  error.stderr = result.stderr;
+  return error;
+}
+
+function execSync(command, options) {
+  options = options || {};
+  const shell = options.shell !== undefined ? String(options.shell) : "/bin/sh";
+  const result = spawnSync(shell, ["-c", String(command)], options);
+  if (result.status !== 0 && options.ignoreErrors !== true) {
+    throw syncError(command, result);
+  }
+  if (options.encoding !== undefined && options.encoding !== null) {
+    return result.stdout.toString(options.encoding);
+  }
+  return result.stdout;
+}
+
+function execFileSync(file, args, options) {
+  if (!Array.isArray(args)) {
+    options = args || {};
+    args = [];
+  }
+  options = options || {};
+  const result = spawnSync(file, args, options);
+  if (result.status !== 0 && options.ignoreErrors !== true) {
+    throw syncError(String(file), result);
+  }
+  if (options.encoding !== undefined && options.encoding !== null) {
+    return result.stdout.toString(options.encoding);
+  }
+  return result.stdout;
+}
+
 module.exports = {
   spawn: spawn,
+  spawnSync: spawnSync,
+  execSync: execSync,
+  execFileSync: execFileSync,
   exec: exec,
   execFile: execFile,
   fork: fork,

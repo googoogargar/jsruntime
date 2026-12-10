@@ -229,6 +229,133 @@ static void task_after(void *arg, int status) {
 /* Native entry points                                                       */
 /* ------------------------------------------------------------------------- */
 
+static jobjectArray string_array_from_js(JSContext *ctx, JNIEnv *env,
+                                         JSValueConst value, bool *ok) {
+  *ok = false;
+  if (!JS_IsArray(ctx, value)) {
+    return NULL;
+  }
+  uint32_t count = 0;
+  JSValue length_value = JS_GetPropertyStr(ctx, value, "length");
+  JS_ToUint32(ctx, &count, length_value);
+  JS_FreeValue(ctx, length_value);
+  jclass string_class = (*env)->FindClass(env, "java/lang/String");
+  jobjectArray array = (*env)->NewObjectArray(env, (jsize)count, string_class, NULL);
+  (*env)->DeleteLocalRef(env, string_class);
+  for (uint32_t i = 0; i < count; i++) {
+    JSValue item = JS_GetPropertyUint32(ctx, value, i);
+    const char *text = JS_ToCString(ctx, item);
+    jstring converted = text != NULL ? (*env)->NewStringUTF(env, text) : NULL;
+    if (text != NULL) {
+      JS_FreeCString(ctx, text);
+    }
+    JS_FreeValue(ctx, item);
+    if (converted == NULL) {
+      (*env)->DeleteLocalRef(env, array);
+      return NULL;
+    }
+    (*env)->SetObjectArrayElement(env, array, (jsize)i, converted);
+    (*env)->DeleteLocalRef(env, converted);
+  }
+  *ok = true;
+  return array;
+}
+
+static JSValue native_run_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "runSync requires a command array");
+  }
+  JNIEnv *env = child_env();
+  if (env == NULL) {
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "child_process requires the Java runtime");
+  }
+  bool ok = false;
+  jobjectArray command = string_array_from_js(ctx, env, argv[0], &ok);
+  if (!ok) {
+    return JS_ThrowTypeError(ctx, "command must be an array of strings");
+  }
+  jobjectArray environment = NULL;
+  if (argc >= 2 && JS_IsArray(ctx, argv[1])) {
+    bool env_ok = false;
+    environment = string_array_from_js(ctx, env, argv[1], &env_ok);
+    if (!env_ok) {
+      environment = NULL;
+    }
+  }
+  jstring cwd = NULL;
+  if (argc >= 3 && JS_IsString(argv[2])) {
+    const char *text = JS_ToCString(ctx, argv[2]);
+    if (text != NULL) {
+      cwd = (*env)->NewStringUTF(env, text);
+      JS_FreeCString(ctx, text);
+    }
+  }
+  jbyteArray input = NULL;
+  if (argc >= 4 && !JS_IsUndefined(argv[3]) && !JS_IsNull(argv[3])) {
+    size_t total = 0;
+    uint8_t *base = JS_GetArrayBuffer(ctx, &total, argv[3]);
+    if (base != NULL) {
+      input = (*env)->NewByteArray(env, (jsize)total);
+      (*env)->SetByteArrayRegion(env, input, 0, (jsize)total, (const jbyte *)base);
+    } else {
+      JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/ChildProcessBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, command);
+    if (environment != NULL) (*env)->DeleteLocalRef(env, environment);
+    if (cwd != NULL) (*env)->DeleteLocalRef(env, cwd);
+    if (input != NULL) (*env)->DeleteLocalRef(env, input);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "ChildProcessBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "runSync",
+      "([Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;[B)[Ljava/lang/String;");
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, command, environment, cwd, input);
+  (*env)->DeleteLocalRef(env, command);
+  if (environment != NULL) (*env)->DeleteLocalRef(env, environment);
+  if (cwd != NULL) (*env)->DeleteLocalRef(env, cwd);
+  if (input != NULL) (*env)->DeleteLocalRef(env, input);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    if ((*env)->ExceptionCheck(env)) {
+      (*env)->ExceptionClear(env);
+    }
+    return js_error(ctx, "ERR_CHILD_PROCESS", "unable to spawn the child process");
+  }
+  const char *fields[2] = {"stdoutBase64", "stderrBase64"};
+  JSValue object = JS_NewObject(ctx);
+  for (int i = 0; i < 2; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, fields[i], JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      (*env)->ReleaseStringUTFChars(env, value, text);
+    }
+    if (value != NULL) {
+      (*env)->DeleteLocalRef(env, value);
+    }
+  }
+  jstring status_value = (jstring)(*env)->GetObjectArrayElement(env, result, 2);
+  const char *status_text = status_value != NULL
+      ? (*env)->GetStringUTFChars(env, status_value, NULL) : NULL;
+  JS_SetPropertyStr(ctx, object, "status",
+                    JS_NewInt32(ctx, status_text != NULL ? atoi(status_text) : -1));
+  if (status_text != NULL) {
+    (*env)->ReleaseStringUTFChars(env, status_value, status_text);
+  }
+  if (status_value != NULL) {
+    (*env)->DeleteLocalRef(env, status_value);
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return object;
+}
+
 static JSValue native_spawn(JSContext *ctx, JSValueConst this_val, int argc,
                             JSValueConst *argv) {
   (void)this_val;
@@ -634,6 +761,7 @@ int jsrt_child_process_install(jsrt_context_t *context) {
                             JS_NewCFunction(ctx, fn, name, length),          \
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE)
   DEFINE("spawn", native_spawn, 3);
+  DEFINE("runSync", native_run_sync, 4);
   DEFINE("read", native_read, 3);
   DEFINE("readAvailable", native_read_available, 3);
   DEFINE("write", native_write, 2);
