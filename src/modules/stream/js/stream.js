@@ -85,6 +85,7 @@ class Readable extends Stream {
       length: 0,
       flowing: null,
       reading: false,
+      didRead: false,
       ended: false,
       endEmitted: false,
       needReadable: false,
@@ -112,6 +113,9 @@ class Readable extends Stream {
   }
   get readableEnded() {
     return this._readableState.endEmitted;
+  }
+  get readableDidRead() {
+    return this._readableState.didRead;
   }
   get readableAborted() {
     return this.destroyed && !this.readableEnded;
@@ -264,6 +268,9 @@ class Readable extends Stream {
     }
     if (this.listenerCount("data") > 0 && state.flowing === true) {
       scheduleFlow(this);
+    }
+    if (chunk !== null) {
+      state.didRead = true;
     }
     return chunk;
   }
