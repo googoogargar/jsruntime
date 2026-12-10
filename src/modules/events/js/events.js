@@ -287,21 +287,48 @@ EventEmitter.prototype.eventNames = function eventNames() {
   return Reflect.ownKeys(this._events);
 };
 
-EventEmitter.once = function once(emitter, name) {
+EventEmitter.once = function once(emitter, name, options) {
   return new Promise(function (resolve, reject) {
-    function eventListener() {
+    const signal = options !== null && options !== undefined
+      ? options.signal
+      : undefined;
+    if (signal !== undefined && signal.aborted) {
+      const abortError = new Error("The operation was aborted");
+      abortError.name = "AbortError";
+      abortError.code = "ABORT_ERR";
+      reject(abortError);
+      return;
+    }
+    function cleanup() {
+      emitter.removeListener(name, eventListener);
       if (name !== "error") {
         emitter.removeListener("error", errorListener);
       }
+      if (signal !== undefined) {
+        signal.removeEventListener("abort", abortListener);
+      }
+    }
+    function eventListener() {
+      cleanup();
       resolve(Array.prototype.slice.call(arguments));
     }
     function errorListener(err) {
-      emitter.removeListener(name, eventListener);
+      cleanup();
       reject(err);
+    }
+    function abortListener() {
+      cleanup();
+      const abortError = new Error("The operation was aborted");
+      abortError.name = "AbortError";
+      abortError.code = "ABORT_ERR";
+      reject(abortError);
     }
     emitter.once(name, eventListener);
     if (name !== "error") {
       emitter.once("error", errorListener);
+    }
+    if (signal !== undefined) {
+      signal.addEventListener("abort", abortListener, { once: true });
     }
   });
 };
