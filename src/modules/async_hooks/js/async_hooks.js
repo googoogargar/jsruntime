@@ -31,6 +31,7 @@ function internalInit(type, trigger, resource) {
     trigger: trigger === undefined ? currentAsyncId : trigger,
     previousStores: null,
     previousId: currentAsyncId,
+    resource: resource,
   });
   notify("init", id, String(type), contexts.get(id).trigger, resource);
   return id;
@@ -280,11 +281,15 @@ function executionAsyncId() {
 }
 
 function triggerAsyncId() {
-  return 1;
+  const context = contexts.get(currentAsyncId);
+  return context !== undefined ? context.trigger : 1;
 }
 
 function executionAsyncResource() {
-  return {};
+  const context = contexts.get(currentAsyncId);
+  return context !== undefined && context.resource !== undefined
+    ? context.resource
+    : {};
 }
 
 Object.defineProperty(globalThis, "__jsrt_async_hooks", {

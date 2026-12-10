@@ -106,6 +106,7 @@ static const char *const main_source =
     "  promiseHook.disable();\n"
     "  check('promise async hooks', promiseEvents.length > 0 && promiseEvents.every((entry) => entry instanceof Promise));\n"
     "  check('promise resolve hooks', promiseResolved.length > 0);\n"
+    "  check('executionAsyncResource shape', typeof asyncHooks.executionAsyncResource() === 'object' && typeof asyncHooks.triggerAsyncId() === 'number');\n"
     "  check('promise before/after hooks', promisePhases.indexOf('before') !== -1 && promisePhases.indexOf('after') !== -1);\n"
     "  const alsAwait = new asyncHooks.AsyncLocalStorage();\n"
     "  const awaitedStore = await alsAwait.run('stored', async () => {\n"
