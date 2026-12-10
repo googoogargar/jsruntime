@@ -679,10 +679,6 @@ class ECDH {
   }
 }
 
-function aesKeyWrap(kek, data, wrap) {
-  return Buffer.from(native.aesKeyWrap(toBuffer(kek), toBuffer(data), wrap !== false));
-}
-
 function createECDH(curve) {
   return new ECDH(curve);
 }
@@ -911,7 +907,6 @@ module.exports = {
   X509Certificate: X509Certificate,
   ECDH: ECDH,
   createECDH: createECDH,
-  aesKeyWrap: aesKeyWrap,
   createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,

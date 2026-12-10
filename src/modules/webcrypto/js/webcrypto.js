@@ -153,8 +153,7 @@ const subtle = {
   generateKey: async function generateKey(algorithm, extractable, usages) {
     const normalized = normalizeAlgorithm(algorithm);
     const name = String(normalized.name).toUpperCase();
-    if (name === "AES-GCM" || name === "AES-CTR" || name === "AES-CBC" ||
-        name === "AES-KW") {
+    if (name === "AES-GCM" || name === "AES-CTR" || name === "AES-CBC") {
       const bits = aesKeyLength(normalized);
       const raw = crypto.randomBytes(bits / 8);
       return makeKey("secret", extractable, { name: normalized.name, length: bits },
@@ -217,8 +216,7 @@ const subtle = {
         throw new DOMExceptionClass("Unsupported JWK kty", "NotSupportedError");
       }
       const raw = base64UrlDecode(keyData.k);
-      if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR" ||
-          name === "AES-KW") {
+      if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR") {
         return makeKey("secret", extractable, normalized, usages, { raw: raw });
       }
       if (name === "HMAC") {
@@ -230,8 +228,7 @@ const subtle = {
     }
     if (format === "raw") {
       const raw = bufferFrom(keyData);
-      if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR" ||
-          name === "AES-KW") {
+      if (name === "AES-GCM" || name === "AES-CBC" || name === "AES-CTR") {
         return makeKey("secret", extractable, normalized, usages, { raw: raw });
       }
       if (name === "HMAC") {
@@ -404,14 +401,6 @@ const subtle = {
   },
 
   wrapKey: async function wrapKey(format, key, wrappingKey, wrapAlgorithm) {
-    const wrapName = String(normalizeAlgorithm(wrapAlgorithm).name).toUpperCase();
-    if (wrapName === "AES-KW") {
-      if (key.type !== "secret" || !key._material.raw) {
-        throw new DOMExceptionClass("AES-KW wraps secret keys only", "NotSupportedError");
-      }
-      return arrayBuffer(crypto.aesKeyWrap(ensureAesKey(wrappingKey),
-                                           key._material.raw, true));
-    }
     const exported = await subtle.exportKey(format, key);
     return subtle.encrypt(wrapAlgorithm, wrappingKey, exported);
   },
@@ -419,15 +408,8 @@ const subtle = {
   unwrapKey: async function unwrapKey(format, wrappedKey, unwrappingKey,
                                       unwrapAlgorithm, unwrappedKeyAlgorithm,
                                       extractable, keyUsages) {
-    const unwrapName = String(normalizeAlgorithm(unwrapAlgorithm).name).toUpperCase();
-    let plaintext;
-    if (unwrapName === "AES-KW") {
-      plaintext = crypto.aesKeyWrap(ensureAesKey(unwrappingKey),
-                                    bufferFrom(wrappedKey), false);
-    } else {
-      plaintext = await subtle.decrypt(unwrapAlgorithm, unwrappingKey,
-                                       wrappedKey);
-    }
+    const plaintext = await subtle.decrypt(unwrapAlgorithm, unwrappingKey,
+                                           wrappedKey);
     return subtle.importKey(format, plaintext, unwrappedKeyAlgorithm,
                             extractable, keyUsages || []);
   },

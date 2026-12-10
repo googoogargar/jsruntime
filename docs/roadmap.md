@@ -235,4 +235,3 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | 136 | Promise `.then` before/after: while promise tracking is active, Promise.prototype.then handlers are wrapped to enter/leave the derived promise's async resource (ALS restoration included), and the patch is removed when hooks disable; tests cover before/after phases. |
 | 137 | child_process sync APIs: spawnSync/execSync/execFileSync via a JNI Runtime.exec runner with concurrent stdout/stderr draining, env/cwd/input and Node-shaped results; JVM tests cover echo, exit status/stderr and exec/execFile. |
 | 138 | HTTP writeEarlyHints: sends a 103 Early Hints response with Link headers before the final response; raw-socket test checks the interim and final responses. |
-| 139 | WebCrypto AES-KW: JNI AESWrap bridge plus generateKey/importKey and wrapKey/unwrapKey branches; JVM test wraps an AES-GCM key and uses the unwrapped key. |

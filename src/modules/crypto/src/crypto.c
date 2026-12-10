@@ -1210,44 +1210,6 @@ static JSValue native_x509_info(JSContext *ctx, JSValueConst this_val, int argc,
   return object;
 }
 
-static JSValue native_aes_key_wrap(JSContext *ctx, JSValueConst this_val, int argc,
-                                  JSValueConst *argv) {
-  (void)this_val;
-  JNIEnv *env = crypto_env_or_error(ctx);
-  if (env == NULL) {
-    return JS_EXCEPTION;
-  }
-  const uint8_t *kek = NULL;
-  const uint8_t *data = NULL;
-  size_t kek_len = 0;
-  size_t data_len = 0;
-  if (value_bytes(ctx, argv[0], &kek, &kek_len) != 0 ||
-      value_bytes(ctx, argv[1], &data, &data_len) != 0) {
-    return JS_ThrowTypeError(ctx, "AES-KW requires key material buffers");
-  }
-  bool wrap = argc >= 3 && JS_ToBool(ctx, argv[2]) != 0;
-  jclass bridge = crypto_bridge(env);
-  if (bridge == NULL) {
-    (*env)->ExceptionClear(env);
-    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
-  }
-  jmethodID method = (*env)->GetStaticMethodID(
-      env, bridge, "aesKeyWrap", "([B[BZ)[B");
-  jbyteArray jkek = jbyte_array(env, kek, kek_len);
-  jbyteArray jdata = jbyte_array(env, data, data_len);
-  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
-      env, bridge, method, jkek, jdata, wrap);
-  (*env)->DeleteLocalRef(env, jkek);
-  (*env)->DeleteLocalRef(env, jdata);
-  (*env)->DeleteLocalRef(env, bridge);
-  if (result == NULL) {
-    return java_error(ctx, env, "ERR_CRYPTO");
-  }
-  JSValue output = byte_array_to_buffer(ctx, env, result);
-  (*env)->DeleteLocalRef(env, result);
-  return output;
-}
-
 static JSValue native_ecdh_generate(JSContext *ctx, JSValueConst this_val,
                                    int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1597,7 +1559,6 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("jwkImport", native_jwk_import, 13);
   DEFINE("generatePrime", native_generate_prime, 1);
   DEFINE("x509Info", native_x509_info, 1);
-  DEFINE("aesKeyWrap", native_aes_key_wrap, 3);
   DEFINE("ecdhGenerate", native_ecdh_generate, 1);
   DEFINE("ecdhCompute", native_ecdh_compute, 2);
   DEFINE("checkPrime", native_check_prime, 1);
