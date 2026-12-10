@@ -220,6 +220,7 @@ class Hash {
 
 class Hmac {
   constructor(algorithm, key) {
+    this._algorithmName = String(algorithm);
     this._algorithm = normalizeHmac(algorithm);
     this._key = toBuffer(key);
     this._chunks = [];
@@ -232,6 +233,15 @@ class Hmac {
     }
     this._chunks.push(toBuffer(data, encoding));
     return this;
+  }
+
+  copy() {
+    const clone = new Hmac(this._algorithmName, Buffer.from(this._key));
+    clone._chunks = this._chunks.map(function (chunk) {
+      return Buffer.from(chunk);
+    });
+    clone._finished = this._finished;
+    return clone;
   }
 
   digest(encoding) {
