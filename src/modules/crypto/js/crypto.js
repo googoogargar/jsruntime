@@ -637,6 +637,48 @@ function generateKeyPairSync(type, options) {
   return native.generateKeyPair(bits);
 }
 
+class Sign {
+  constructor(algorithm) {
+    this._algorithm = String(algorithm);
+    this._chunks = [];
+  }
+
+  update(data, encoding) {
+    this._chunks.push(toBuffer(data, encoding));
+    return this;
+  }
+
+  sign(key, encoding) {
+    const signature = sign(this._algorithm, Buffer.concat(this._chunks), key);
+    return encoding ? signature.toString(encoding) : signature;
+  }
+}
+
+class Verify {
+  constructor(algorithm) {
+    this._algorithm = String(algorithm);
+    this._chunks = [];
+  }
+
+  update(data, encoding) {
+    this._chunks.push(toBuffer(data, encoding));
+    return this;
+  }
+
+  verify(key, signature, signatureEncoding) {
+    return verify(this._algorithm, Buffer.concat(this._chunks), key,
+                  toBuffer(signature, signatureEncoding));
+  }
+}
+
+function createSign(algorithm) {
+  return new Sign(algorithm);
+}
+
+function createVerify(algorithm) {
+  return new Verify(algorithm);
+}
+
 function generatePrimeSync(size, options) {
   const bits = Number(size);
   if (!Number.isInteger(bits) || bits < 2) {
@@ -791,6 +833,8 @@ module.exports = {
   generateKeyPairSync: generateKeyPairSync,
   sign: sign,
   verify: verify,
+  createSign: createSign,
+  createVerify: createVerify,
   publicEncrypt: publicEncrypt,
   privateDecrypt: privateDecrypt,
   getRandomValues: undefined,
