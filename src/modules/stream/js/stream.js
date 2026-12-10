@@ -117,6 +117,12 @@ class Readable extends Stream {
   get readableDidRead() {
     return this._readableState.didRead;
   }
+  get readableObjectMode() {
+    return this._readableState.objectMode;
+  }
+  get readableEncoding() {
+    return this._readableState.encoding || null;
+  }
   get readableAborted() {
     return this.destroyed && !this.readableEnded;
   }
@@ -696,6 +702,9 @@ class Writable extends Stream {
   get writableCorked() {
     return this._writableState.corked;
   }
+  get writableObjectMode() {
+    return this._writableState.objectMode;
+  }
   get writableBuffer() {
     return this._writableState.buffer.slice();
   }
@@ -752,6 +761,9 @@ class Duplex extends Readable {
   }
   get writableCorked() {
     return this._writableState.corked;
+  }
+  get writableObjectMode() {
+    return this._writableState.objectMode;
   }
   get writableBuffer() {
     return this._writableState.buffer.slice();
