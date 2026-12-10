@@ -205,6 +205,8 @@ class Socket extends Duplex {
     }
     this._handle = null;
     this.connecting = false;
+    this.bytesRead = 0;
+    this.bytesWritten = 0;
     this._reading = false;
     this._closed = false;
     this._readEnded = false;
@@ -326,6 +328,7 @@ class Socket extends Duplex {
             break;
           }
           const buffer = Buffer.from(chunk);
+          self.bytesRead += buffer.length;
           if (!self.push(buffer)) {
             break;
           }
@@ -349,6 +352,7 @@ class Socket extends Duplex {
       callback(new Error("Socket is not connected"));
       return;
     }
+    this.bytesWritten += Buffer.byteLength(chunk, encoding);
     native.write(this._handle, chunk).then(
       () => callback(),
       (error) => callback(error)
@@ -480,6 +484,10 @@ class Socket extends Duplex {
       }, this._timeout);
     }
     return this;
+  }
+
+  get pending() {
+    return this.connecting;
   }
 
   get readyState() {
