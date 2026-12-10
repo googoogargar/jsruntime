@@ -184,6 +184,7 @@ function createPublicKey(key) {
 
 class Hash {
   constructor(algorithm) {
+    this._algorithmName = String(algorithm);
     this._algorithm = normalizeDigest(algorithm);
     this._chunks = [];
     this._finished = false;
@@ -195,6 +196,15 @@ class Hash {
     }
     this._chunks.push(toBuffer(data, encoding));
     return this;
+  }
+
+  copy() {
+    const clone = new Hash(this._algorithmName);
+    clone._chunks = this._chunks.map(function (chunk) {
+      return Buffer.from(chunk);
+    });
+    clone._finished = this._finished;
+    return clone;
   }
 
   digest(encoding) {
