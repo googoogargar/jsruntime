@@ -886,6 +886,40 @@ function transferableAbortController() {
   return new AbortController();
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* getCallSites                                                              */
+/* ------------------------------------------------------------------------- */
+
+function getCallSites(frames, options) {
+  void options;
+  const limit = frames === undefined ? 10 : Number(frames);
+  if (!Number.isInteger(limit) || limit < 1) {
+    const error = new RangeError('The value of "frames" is out of range');
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  const stack = String(new Error().stack || "").split("\n").slice(1);
+  const sites = [];
+  for (const line of stack) {
+    if (sites.length >= limit) {
+      break;
+    }
+    const match = line.match(/^\s*at\s+(?:(.*?)\s+\()?(.*?):(\d+):(\d+)\)?\s*$/);
+    if (match === null) {
+      continue;
+    }
+    sites.push({
+      functionName: match[1] || null,
+      scriptId: "0",
+      scriptName: match[2],
+      lineNumber: Number(match[3]),
+      columnNumber: Number(match[4]),
+    });
+  }
+  return sites;
+}
+
 module.exports = {
   format: format,
   formatWithOptions: formatWithOptions,
@@ -903,6 +937,7 @@ module.exports = {
   getSystemErrorMessage: getSystemErrorMessage,
   getSystemErrorMap: getSystemErrorMap,
   styleText: styleText,
+  getCallSites: getCallSites,
   aborted: aborted,
   transferableAbortSignal: transferableAbortSignal,
   transferableAbortController: transferableAbortController,
