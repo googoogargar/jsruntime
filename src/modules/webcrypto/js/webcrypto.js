@@ -416,7 +416,21 @@ const subtle = {
 
   deriveBits: async function deriveBits(algorithm, baseKey, length) {
     const normalized = normalizeAlgorithm(algorithm);
-    if (String(normalized.name).toUpperCase() !== "PBKDF2") {
+    const name = String(normalized.name).toUpperCase();
+    if (name === "HKDF") {
+      const bits = Number(length);
+      if (!Number.isInteger(bits) || bits <= 0 || bits % 8 !== 0) {
+        throw new DOMExceptionClass("Invalid HKDF length", "OperationError");
+      }
+      return crypto.hkdfSync(hashName(normalized.hash),
+                             ensureAesKey(baseKey),
+                             normalized.salt !== undefined
+                               ? bufferFrom(normalized.salt) : undefined,
+                             normalized.info !== undefined
+                               ? bufferFrom(normalized.info) : undefined,
+                             bits / 8);
+    }
+    if (name !== "PBKDF2") {
       throw new DOMExceptionClass("Unsupported derivation algorithm", "NotSupportedError");
     }
     const bits = Number(length);
