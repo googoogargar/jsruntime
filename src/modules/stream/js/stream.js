@@ -923,6 +923,63 @@ Stream.Stream = Stream;
 Stream.Readable = Readable;
 Stream.Writable = Writable;
 
+Stream.Readable.wrap = function wrap(readableStream, options) {
+  const readable = new Stream.Readable(options || {});
+  const source = readableStream;
+  source.on("data", function (chunk) {
+    if (readable.push(chunk) === false && typeof source.pause === "function") {
+      source.pause();
+    }
+  });
+  source.on("end", function () {
+    readable.push(null);
+  });
+  source.on("error", function (error) {
+    readable.destroy(error);
+  });
+  readable._read = function () {
+    if (typeof source.resume === "function") {
+      source.resume();
+    }
+  };
+  readable._destroy = function (error, callback) {
+    if (typeof source.destroy === "function") {
+      source.destroy();
+    }
+    callback(error);
+  };
+  return readable;
+};
+
+function duplexPair(options) {
+  options = options || {};
+  let left = null;
+  let right = null;
+  left = new Stream.Duplex(Object.assign({}, options, {
+    read: function () {},
+    write: function (chunk, encoding, callback) {
+      right.push(chunk);
+      callback();
+    },
+    final: function (callback) {
+      right.push(null);
+      callback();
+    },
+  }));
+  right = new Stream.Duplex(Object.assign({}, options, {
+    read: function () {},
+    write: function (chunk, encoding, callback) {
+      left.push(chunk);
+      callback();
+    },
+    final: function (callback) {
+      left.push(null);
+      callback();
+    },
+  }));
+  return [left, right];
+}
+
 Stream.Readable.from = function from(iterable, options) {
   options = options || {};
   const iterator = iterable !== null && typeof iterable === "object" &&
@@ -1070,5 +1127,7 @@ Stream.pipeline = pipeline;
 Stream.finished = finished;
 Stream.isReadable = isReadable;
 Stream.isWritable = isWritable;
+
+Stream.duplexPair = duplexPair;
 
 module.exports = Stream;
