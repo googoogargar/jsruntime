@@ -128,6 +128,22 @@ process.uptime = function uptime() {
   return native.uptimeMs() / 1000;
 };
 
+process.getuid = function getuid() {
+  return native.getuid();
+};
+
+process.geteuid = function geteuid() {
+  return native.geteuid();
+};
+
+process.getgid = function getgid() {
+  return native.getgid();
+};
+
+process.getegid = function getegid() {
+  return native.getegid();
+};
+
 process.availableMemory = function availableMemory() {
   return native.availableMemory();
 };

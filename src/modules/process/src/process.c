@@ -231,6 +231,38 @@ static JSValue native_hrtime_ns(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_NewBigInt64(ctx, monotonic_ns() - start_ns);
 }
 
+static JSValue native_getuid(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  return JS_NewInt32(ctx, (int32_t)getuid());
+}
+
+static JSValue native_geteuid(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  return JS_NewInt32(ctx, (int32_t)geteuid());
+}
+
+static JSValue native_getgid(JSContext *ctx, JSValueConst this_val, int argc,
+                             JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  return JS_NewInt32(ctx, (int32_t)getgid());
+}
+
+static JSValue native_getegid(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  return JS_NewInt32(ctx, (int32_t)getegid());
+}
+
 static JSValue native_available_memory(JSContext *ctx, JSValueConst this_val,
                                        int argc, JSValueConst *argv) {
   (void)this_val;
@@ -656,6 +688,14 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_hrtime_ns, "hrtimeNs", 0));
   define_hidden_property(ctx, native, "uptimeMs",
                          JS_NewCFunction(ctx, native_uptime_ms, "uptimeMs", 0));
+  define_hidden_property(ctx, native, "getuid",
+                         JS_NewCFunction(ctx, native_getuid, "getuid", 0));
+  define_hidden_property(ctx, native, "geteuid",
+                         JS_NewCFunction(ctx, native_geteuid, "geteuid", 0));
+  define_hidden_property(ctx, native, "getgid",
+                         JS_NewCFunction(ctx, native_getgid, "getgid", 0));
+  define_hidden_property(ctx, native, "getegid",
+                         JS_NewCFunction(ctx, native_getegid, "getegid", 0));
   define_hidden_property(ctx, native, "availableMemory",
                          JS_NewCFunction(ctx, native_available_memory, "availableMemory", 0));
   define_hidden_property(ctx, native, "constrainedMemory",
