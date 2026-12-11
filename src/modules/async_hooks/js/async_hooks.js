@@ -117,6 +117,7 @@ class AsyncLocalStorage {
   }
 
   run(store, callback, ...args) {
+    updatePromiseHook();
     const previous = this._store;
     this._store = store;
     try {
@@ -131,6 +132,7 @@ class AsyncLocalStorage {
   }
 
   enterWith(store) {
+    updatePromiseHook();
     this._store = store;
   }
 
@@ -237,7 +239,7 @@ function updatePromiseHook() {
   if (!native) {
     return;
   }
-  let needed = false;
+  let needed = alsInstances.length > 0;
   for (const hook of hooks) {
     if (!hook.enabled) {
       continue;

@@ -181,6 +181,43 @@ public final class JniSmoke {
             }
         }
 
+        // AsyncLocalStorage propagation without an explicit async_hooks hook.
+        try (JsRuntime alsRuntime = new JsRuntime()) {
+            try {
+                Path alsMain = Files.createTempFile("jsrt-als-", ".js");
+                String alsScript = String.join("\n",
+                        "(async () => {",
+                        "const assert = require('node:assert');",
+                        "const fs = require('node:fs');",
+                        "const { AsyncLocalStorage } = require('node:async_hooks');",
+                        "const storage = new AsyncLocalStorage();",
+                        "const seen = [];",
+                        "await storage.run({ id: 'r1' }, async () => {",
+                        "  seen.push(storage.getStore() && storage.getStore().id);",
+                        "  await new Promise((resolve) => setTimeout(resolve, 1));",
+                        "  seen.push(storage.getStore() && storage.getStore().id);",
+                        "  await new Promise((resolve) => setImmediate(resolve));",
+                        "  seen.push(storage.getStore() && storage.getStore().id);",
+                        "  await fs.promises.readFile(__filename, 'utf8');",
+                        "  seen.push(storage.getStore() && storage.getStore().id);",
+                        "});",
+                        "seen.push(storage.getStore() === undefined ? null : storage.getStore());",
+                        "assert.deepStrictEqual(seen, ['r1', 'r1', 'r1', 'r1', null]);",
+                        "globalThis.__alsDone = true;",
+                        "})().catch((error) => { globalThis.__alsError = String(error && error.message); });");
+                Files.write(alsMain, alsScript.getBytes(StandardCharsets.UTF_8));
+                check(alsRuntime.runMain(alsMain.toString()) == 0,
+                        "AsyncLocalStorage entry point ran");
+                check("true".equals(alsRuntime.eval("globalThis.__alsDone === true")),
+                        "AsyncLocalStorage survives await/setTimeout/setImmediate/fs");
+                check("undefined".equals(alsRuntime.eval("String(globalThis.__alsError)")),
+                        "AsyncLocalStorage reported no error");
+                Files.deleteIfExists(alsMain);
+            } catch (IOException error) {
+                check(false, "AsyncLocalStorage test file: " + error.getMessage());
+            }
+        }
+
         // Cryptography through JNI: Java providers, plus a CommonJS entry point.
         try (JsRuntime cryptoRuntime = new JsRuntime()) {
             try {
