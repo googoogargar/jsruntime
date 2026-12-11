@@ -589,6 +589,7 @@ class Server extends EventEmitter {
     this._listening = false;
     this._accepting = false;
     this.connections = 0;
+    this.maxConnections = undefined;
     if (typeof connectionListener === "function") {
       this.on("connection", connectionListener);
     }
@@ -646,6 +647,11 @@ class Server extends EventEmitter {
       }
       if (id === null || id === undefined) {
         break;
+      }
+      if (this.maxConnections !== undefined &&
+          this.connections >= this.maxConnections) {
+        native.close(id);
+        continue;
       }
       this.connections++;
       const socket = new Socket({ handle: id });
