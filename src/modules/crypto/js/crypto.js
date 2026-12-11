@@ -103,6 +103,34 @@ class KeyObject {
   }
 }
 
+KeyObject.from = function from(key) {
+  if (key instanceof KeyObject) {
+    return key;
+  }
+  if (key !== null && typeof key === "object" && key._material &&
+      key.algorithm !== undefined && key.extractable !== undefined) {
+    if (key._material.raw) {
+      return new KeyObject("secret", { raw: Buffer.from(key._material.raw) });
+    }
+    if (key._material.privatePem || key._material.pem) {
+      return new KeyObject("private", {
+        pem: key._material.privatePem || key._material.pem,
+      });
+    }
+    if (key._material.publicPem) {
+      return new KeyObject("public", { pem: key._material.publicPem });
+    }
+    if (key._material.ecdhPem) {
+      return new KeyObject("private", { pem: key._material.ecdhPem });
+    }
+  }
+  const error = new TypeError(
+    'The "key" argument must be a KeyObject or CryptoKey'
+  );
+  error.code = "ERR_INVALID_ARG_TYPE";
+  throw error;
+};
+
 function keyPem(key) {
   if (key instanceof KeyObject) {
     if (key.type === "secret" || key._material.pem === undefined) {
