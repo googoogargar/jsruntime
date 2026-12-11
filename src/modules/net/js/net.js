@@ -270,6 +270,34 @@ class Socket extends Duplex {
     }
     this.connecting = true;
     const self = this;
+    if (options.signal !== undefined && options.signal !== null) {
+      const signal = options.signal;
+      const abortError = function () {
+        const error = new Error("The operation was aborted");
+        error.name = "AbortError";
+        error.code = "ABORT_ERR";
+        return error;
+      };
+      if (signal.aborted) {
+        process.nextTick(function () {
+          self.connecting = false;
+          self.emit("error", abortError());
+          self.destroy();
+        });
+        return this;
+      }
+      const onAbort = function () {
+        if (!self.connecting) {
+          return;
+        }
+        self.connecting = false;
+        self.emit("error", abortError());
+        self.destroy();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this._connectAbortListener = onAbort;
+      this._connectAbortSignal = signal;
+    }
     dns.promises
       .lookup(host, { family: options.family || 0 })
       .then(function (address) {
@@ -286,6 +314,11 @@ class Socket extends Duplex {
             return;
           }
           self.connecting = false;
+          if (self._connectAbortSignal !== undefined) {
+            self._connectAbortSignal.removeEventListener("abort",
+                                                         self._connectAbortListener);
+            self._connectAbortSignal = undefined;
+          }
           self._attach(handle);
           self.emit("connect");
           self.emit("ready");
@@ -295,6 +328,11 @@ class Socket extends Duplex {
         },
         function (error) {
           self.connecting = false;
+          if (self._connectAbortSignal !== undefined) {
+            self._connectAbortSignal.removeEventListener("abort",
+                                                         self._connectAbortListener);
+            self._connectAbortSignal = undefined;
+          }
           self.destroy(error);
         }
       );
