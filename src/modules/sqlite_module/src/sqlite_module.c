@@ -103,6 +103,122 @@ static size_t statement_count;
 static size_t statement_cap;
 static uint64_t next_id;
 
+typedef struct sqlite_function_binding {
+  jsrt_context_t *context;
+  JSValue callback;
+  bool use_bigint;
+  char *name;
+} sqlite_function_binding;
+
+static void sqlite_function_destructor(void *opaque) {
+  sqlite_function_binding *binding = opaque;
+  if (binding == NULL) {
+    return;
+  }
+  JSContext *ctx = jsrt_context_js(binding->context);
+  if (ctx != NULL) {
+    JS_FreeValue(ctx, binding->callback);
+  }
+  free(binding->name);
+  free(binding);
+}
+
+static void sqlite_function_callback(sqlite3_context *context, int argc,
+                                     sqlite3_value **argv) {
+  sqlite_function_binding *binding = sqlite3_user_data(context);
+  if (binding == NULL) {
+    sqlite3_result_error(context, "missing SQLite function binding", -1);
+    return;
+  }
+  JSContext *ctx = jsrt_context_js(binding->context);
+  if (ctx == NULL) {
+    sqlite3_result_error(context, "runtime is gone", -1);
+    return;
+  }
+  JSValue arguments[16];
+  int count = argc > 16 ? 16 : argc;
+  for (int i = 0; i < count; i++) {
+    switch (sqlite3_value_type(argv[i])) {
+      case SQLITE_INTEGER:
+        arguments[i] = binding->use_bigint
+          ? JS_NewBigInt64(ctx, sqlite3_value_int64(argv[i]))
+          : JS_NewInt64(ctx, sqlite3_value_int64(argv[i]));
+        break;
+      case SQLITE_FLOAT:
+        arguments[i] = JS_NewFloat64(ctx, sqlite3_value_double(argv[i]));
+        break;
+      case SQLITE_TEXT: {
+        const unsigned char *text = sqlite3_value_text(argv[i]);
+        int length = sqlite3_value_bytes(argv[i]);
+        arguments[i] = JS_NewStringLen(ctx, (const char *)(text != NULL ? text : (const unsigned char *)""),
+                                       text != NULL ? (size_t)length : 0);
+        break;
+      }
+      case SQLITE_BLOB: {
+        const void *blob = sqlite3_value_blob(argv[i]);
+        int length = sqlite3_value_bytes(argv[i]);
+        arguments[i] = JS_NewArrayBufferCopy(ctx, blob, (size_t)length);
+        break;
+      }
+      default:
+        arguments[i] = JS_NULL;
+        break;
+    }
+  }
+  JSValue result = JS_Call(ctx, binding->callback, JS_UNDEFINED, count, arguments);
+  for (int i = 0; i < count; i++) {
+    JS_FreeValue(ctx, arguments[i]);
+  }
+  if (JS_IsException(result)) {
+    JSValue exception = JS_GetException(ctx);
+    const char *message = JS_ToCString(ctx, exception);
+    sqlite3_result_error(context, message != NULL ? message : "SQLite function failed", -1);
+    if (message != NULL) {
+      JS_FreeCString(ctx, message);
+    }
+    JS_FreeValue(ctx, exception);
+    return;
+  }
+  if (JS_IsNull(result) || JS_IsUndefined(result)) {
+    sqlite3_result_null(context);
+  } else if (JS_IsBool(result)) {
+    sqlite3_result_int(context, JS_ToBool(ctx, result) != 0);
+  } else if (JS_IsBigInt(ctx, result)) {
+    int64_t value = 0;
+    JS_ToBigInt64(ctx, &value, result);
+    sqlite3_result_int64(context, value);
+  } else if (JS_IsNumber(result)) {
+    double value = 0;
+    JS_ToFloat64(ctx, &value, result);
+    if (value == (double)(int64_t)value) {
+      sqlite3_result_int64(context, (int64_t)value);
+    } else {
+      sqlite3_result_double(context, value);
+    }
+  } else if (JS_IsString(result)) {
+    size_t length = 0;
+    const char *text = JS_ToCStringLen(ctx, &length, result);
+    if (text != NULL) {
+      sqlite3_result_text(context, text, (int)length, SQLITE_TRANSIENT);
+      JS_FreeCString(ctx, text);
+    } else {
+      sqlite3_result_error(context, "unable to convert SQLite function result", -1);
+    }
+  } else if (JS_IsObject(result)) {
+    size_t length = 0;
+    uint8_t *bytes = JS_GetArrayBuffer(ctx, &length, result);
+    if (bytes != NULL) {
+      sqlite3_result_blob(context, bytes, (int)length, SQLITE_TRANSIENT);
+    } else {
+      JS_FreeValue(ctx, JS_GetException(ctx));
+      sqlite3_result_error(context, "unsupported SQLite function result", -1);
+    }
+  } else {
+    sqlite3_result_error(context, "unsupported SQLite function result", -1);
+  }
+  JS_FreeValue(ctx, result);
+}
+
 static sqlite_db_t *find_database(uint64_t id) {
   for (size_t i = 0; i < database_count; i++) {
     if (databases[i]->id == id) {
@@ -800,6 +916,47 @@ static JSValue native_expanded_sql(JSContext *ctx, JSValueConst this_val,
   return result;
 }
 
+static JSValue native_register_function(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  sqlite_db_t *database = argc >= 1 ? database_from(ctx, argv[0]) : NULL;
+  if (database == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid database handle");
+  }
+  const char *name = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
+  int32_t nargs = -1;
+  bool deterministic = false;
+  bool use_bigint = false;
+  if (argc >= 3) JS_ToInt32(ctx, &nargs, argv[2]);
+  if (argc >= 4) deterministic = JS_ToBool(ctx, argv[3]) != 0;
+  if (argc >= 5) use_bigint = JS_ToBool(ctx, argv[4]) != 0;
+  if (name == NULL || argc < 6 || !JS_IsFunction(ctx, argv[5])) {
+    if (name != NULL) JS_FreeCString(ctx, name);
+    return JS_ThrowTypeError(ctx, "registerFunction requires (db, name, nargs, deterministic, bigint, fn)");
+  }
+  sqlite_function_binding *binding = calloc(1, sizeof(*binding));
+  if (binding == NULL) {
+    JS_FreeCString(ctx, name);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  binding->context = jsrt_context_owner(ctx);
+  binding->callback = JS_DupValue(ctx, argv[5]);
+  binding->use_bigint = use_bigint;
+  binding->name = strdup(name);
+  int flags = SQLITE_UTF8 | (deterministic ? SQLITE_DETERMINISTIC : 0);
+  int rc = sqlite3_create_function_v2(database->db, name, nargs, flags,
+                                      binding, sqlite_function_callback,
+                                      NULL, NULL, sqlite_function_destructor);
+  JS_FreeCString(ctx, name);
+  if (rc != SQLITE_OK) {
+    JS_FreeValue(ctx, binding->callback);
+    free(binding->name);
+    free(binding);
+    return sqlite_error(ctx, sqlite3_errmsg(database->db));
+  }
+  return JS_UNDEFINED;
+}
+
 static JSValue native_is_transaction(JSContext *ctx, JSValueConst this_val,
                                      int argc, JSValueConst *argv) {
   (void)this_val;
@@ -996,6 +1153,7 @@ int jsrt_sqlite_module_install(jsrt_context_t *context) {
   DEFINE("columns", native_columns, 1);
   DEFINE("expandedSql", native_expanded_sql, 1);
   DEFINE("isTransaction", native_is_transaction, 1);
+  DEFINE("registerFunction", native_register_function, 6);
   DEFINE("get", native_get, 2);
   DEFINE("all", native_all, 2);
   DEFINE("execAsync", native_exec_async, 2);

@@ -176,6 +176,28 @@ class DatabaseSync {
   }
 
   /* Runtime extension: asynchronous helpers use the general thread pool. */
+  function(name, options, callback) {
+    this._ensureOpen();
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    options = options || {};
+    if (typeof callback !== "function") {
+      const error = new TypeError('The "function" argument must be a function');
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
+    const nargs = options.varargs === true
+      ? -1
+      : options.length !== undefined ? Number(options.length) : callback.length;
+    native.registerFunction(this._id, String(name), nargs,
+                            options.deterministic === true,
+                            options.useBigIntArguments === true,
+                            callback);
+    return this;
+  }
+
   backup(destination) {
     this._ensureOpen();
     const escaped = String(destination).replace(/'/g, "''");
