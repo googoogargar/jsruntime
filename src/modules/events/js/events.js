@@ -307,6 +307,46 @@ EventEmitter.prototype.eventNames = function eventNames() {
   return Reflect.ownKeys(this._events);
 };
 
+class EventEmitterAsyncResource extends EventEmitter {
+  constructor(options) {
+    super(options);
+    const asyncHooks = require("node:async_hooks");
+    const name = options !== null && options !== undefined && options.name
+      ? String(options.name)
+      : "EventEmitterAsyncResource";
+    this._asyncResource = new asyncHooks.AsyncResource(name, options);
+  }
+
+  get asyncId() {
+    return this._asyncResource.asyncId;
+  }
+
+  get triggerAsyncId() {
+    return this._asyncResource.triggerAsyncId;
+  }
+
+  get asyncResource() {
+    return this._asyncResource;
+  }
+
+  emit() {
+    const self = this;
+    const args = arguments;
+    return this._asyncResource.runInAsyncScope(function () {
+      return EventEmitter.prototype.emit.apply(self, args);
+    });
+  }
+
+  emitDestroy() {
+    this._asyncResource.emitDestroy();
+    return this;
+  }
+
+  runInAsyncScope(fn, thisArg, ...args) {
+    return this._asyncResource.runInAsyncScope(fn, thisArg, ...args);
+  }
+}
+
 EventEmitter.once = function once(emitter, name, options) {
   return new Promise(function (resolve, reject) {
     const signal = options !== null && options !== undefined
@@ -441,5 +481,6 @@ EventEmitter.addAbortListener = function addAbortListener(signal, listener) {
 };
 
 EventEmitter.EventEmitter = EventEmitter;
+EventEmitter.EventEmitterAsyncResource = EventEmitterAsyncResource;
 
 module.exports = EventEmitter;
