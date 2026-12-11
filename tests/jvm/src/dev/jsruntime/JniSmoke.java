@@ -114,6 +114,42 @@ public final class JniSmoke {
             check(runtime.run() == 3, "run() returns the process exit code");
         }
 
+        // Builtin transform phase: __transformBuiltin registrations persist into
+        // the following main run.
+        try (JsRuntime transformRuntime = new JsRuntime()) {
+            try {
+                Path directory = Files.createTempDirectory("jsrt-transform-");
+                Path transformPath = directory.resolve("transform.js");
+                Path mainPath = directory.resolve("main.js");
+                Files.write(transformPath, String.join("\n",
+                        "__transformBuiltin('node:path', (exports) => {",
+                        "  exports.injected = () => 'yes';",
+                        "  return exports;",
+                        "});",
+                        "__transformBuiltin('*', (specifier) => {",
+                        "  return specifier === '@virtual-path' ? 'node:path' : undefined;",
+                        "});").getBytes(StandardCharsets.UTF_8));
+                Files.write(mainPath, String.join("\n",
+                        "const assert = require('node:assert');",
+                        "const path = require('node:path');",
+                        "assert.strictEqual(path.injected(), 'yes');",
+                        "const virtual = require('@virtual-path');",
+                        "assert.strictEqual(virtual.basename('/a/b'), 'b');",
+                        "globalThis.__transformMainOk = true;").getBytes(StandardCharsets.UTF_8));
+                check(transformRuntime.runTransformMain(transformPath.toString()) == 0,
+                        "transform phase entry point ran");
+                check(transformRuntime.runMain(mainPath.toString()) == 0,
+                        "main entry point ran after transform phase");
+                check("true".equals(transformRuntime.eval("globalThis.__transformMainOk === true")),
+                        "builtin transform and resolver hook applied");
+                Files.deleteIfExists(transformPath);
+                Files.deleteIfExists(mainPath);
+                Files.deleteIfExists(directory);
+            } catch (IOException error) {
+                check(false, "transform phase test files: " + error.getMessage());
+            }
+        }
+
         // Cryptography through JNI: Java providers, plus a CommonJS entry point.
         try (JsRuntime cryptoRuntime = new JsRuntime()) {
             try {

@@ -249,6 +249,34 @@ JNIEXPORT jint JNICALL Java_dev_jsruntime_JsRuntime_nativeRunMain(
                                               : 0;
 }
 
+JNIEXPORT jint JNICALL Java_dev_jsruntime_JsRuntime_nativeRunTransformMain(
+    JNIEnv *env, jclass clazz, jlong handle, jstring path) {
+  jsrt_context_t *context = context_from_handle(handle);
+  char *path_utf8 = jstring_to_utf8(env, path, NULL);
+  if (path_utf8 == NULL) {
+    throw_exception(env, "java/lang/IllegalArgumentException", "path is null");
+    return -1;
+  }
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue exports = jsrt_module_load_transform_main(context, path_utf8);
+  free(path_utf8);
+  if (JS_IsException(exports)) {
+    jsrt_context_dump_exception(context);
+    throw_exception(env, "java/lang/RuntimeException",
+                    jsrt_context_last_error(context));
+    return -1;
+  }
+  JS_FreeValue(ctx, exports);
+  jsrt_context_clear_error(context);
+  if (jsrt_context_run(context) != 0) {
+    throw_exception(env, "java/lang/RuntimeException",
+                    jsrt_context_last_error(context));
+    return -1;
+  }
+  return jsrt_context_exit_requested(context) ? jsrt_context_exit_code(context)
+                                              : 0;
+}
+
 JNIEXPORT jint JNICALL Java_dev_jsruntime_JsRuntime_nativeRun(JNIEnv *env,
                                                               jclass clazz,
                                                               jlong handle) {

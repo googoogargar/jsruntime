@@ -45,6 +45,8 @@ JSRT_INTERNAL_API bool jsrt_module_is_builtin_loaded(jsrt_context_t *context,
 /* Load `filename` (absolute, or relative to the current directory) as the main
  * CommonJS module and return its exports. Returns JS_EXCEPTION when the module
  * cannot be loaded; the exception is set on the context. */
+JSRT_INTERNAL_API JSValue jsrt_module_load_transform_main(jsrt_context_t *context,
+                                                         const char *filename);
 JSRT_INTERNAL_API JSValue jsrt_module_load_main(jsrt_context_t *context,
                                                 const char *filename);
 

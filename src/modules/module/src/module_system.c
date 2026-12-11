@@ -408,6 +408,46 @@ int jsrt_module_register_builtin(jsrt_context_t *context, const char *name,
   return rc < 0 ? -1 : 0;
 }
 
+static JSValue call_hidden(JSContext *ctx, JSValueConst global,
+                           const char *name) {
+  JSValue function = get_hidden(ctx, global, name);
+  if (!JS_IsFunction(ctx, function)) {
+    JS_FreeValue(ctx, function);
+    return JS_ThrowInternalError(ctx, "module system helper is not installed");
+  }
+  JSValue result = JS_Call(ctx, function, JS_UNDEFINED, 0, NULL);
+  JS_FreeValue(ctx, function);
+  return result;
+}
+
+JSValue jsrt_module_load_transform_main(jsrt_context_t *context,
+                                       const char *filename) {
+  if (context == NULL || filename == NULL) {
+    return JS_EXCEPTION;
+  }
+  JSContext *ctx = jsrt_context_js(context);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue begun = call_hidden(ctx, global, "__jsrt_module_begin_transform");
+  if (JS_IsException(begun)) {
+    JS_FreeValue(ctx, global);
+    return begun;
+  }
+  JS_FreeValue(ctx, begun);
+  JSValue result = jsrt_module_load_main(context, filename);
+  JSValue ended = call_hidden(ctx, global, "__jsrt_module_end_transform");
+  JS_FreeValue(ctx, global);
+  if (JS_IsException(ended)) {
+    if (!JS_IsException(result)) {
+      JS_FreeValue(ctx, result);
+      return ended;
+    }
+    JS_FreeValue(ctx, ended);
+  } else {
+    JS_FreeValue(ctx, ended);
+  }
+  return result;
+}
+
 JSValue jsrt_module_load_main(jsrt_context_t *context, const char *filename) {
   if (context == NULL || filename == NULL) {
     return JS_EXCEPTION;

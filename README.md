@@ -109,3 +109,32 @@ documented here so downstream projects can plan around them:
   inspection are supported; per-server client-certificate chains and custom
   secure-context mutation are not.
 - **vm**: `SourceTextModule`/`SyntheticModule` are not implemented.
+
+## Builtin transform phase
+
+Downstream hosts can adapt builtins before the application entry point runs.
+Create a runtime and execute a bootstrap script with
+`JsRuntime.runTransformMain(path)`: inside that script only, the global
+`__transformBuiltin(name, callback)` is available.
+
+```js
+// transform.js — runs before the application entry point
+__transformBuiltin('node:fs', (exports) => {
+  // wrap or replace the builtin module exports
+  return exports;
+});
+__transformBuiltin('*', (specifier, parentFilename) => {
+  // optionally rewrite a module specifier before resolution
+  return specifier === '@virtual' ? 'node:path' : undefined;
+});
+```
+
+- A builtin name (`fs`, `node:fs`, ...) receives `callback(exports, name)` and
+  the return value (when not `undefined`) replaces the exports. Transforms are
+  applied once per builtin and persist for later `require()`/`import` calls.
+- `'*'` (or any name starting with `resolve:`) installs a resolver hook
+  `callback(specifier, parentFilename)`; a returned string replaces the
+  specifier for CommonJS `require`/`require.resolve` and the runtime's ESM
+  resolution helper.
+- `__transformBuiltin` is removed when the transform script finishes; the
+  registrations stay active for the runtime lifetime.

@@ -63,6 +63,23 @@ public final class JsRuntime implements AutoCloseable {
         return nativeRunMain(handle, path);
     }
 
+    /**
+     * Loads a bootstrap script in the builtin-transform phase and drains the
+     * loop. During this phase the script may call
+     * {@code __transformBuiltin(name, callback)} to wrap builtin modules or to
+     * install module-resolution hooks; the registrations persist for later
+     * runs of this runtime.
+     *
+     * @param path absolute or relative path to the transform script
+     * @return the process exit code
+     * @throws RuntimeException on load errors, uncaught exceptions or
+     *         unhandled rejections
+     */
+    public int runTransformMain(String path) {
+        ensureOpen();
+        return nativeRunTransformMain(handle, path);
+    }
+
     /** Version of the runtime library, e.g. {@code 0.1.0}. */
     public static String version() {
         return nativeVersion();
@@ -93,6 +110,8 @@ public final class JsRuntime implements AutoCloseable {
     private static native int nativeRun(long handle);
 
     private static native int nativeRunMain(long handle, String path);
+
+    private static native int nativeRunTransformMain(long handle, String path);
 
     private static native String nativeVersion();
 }

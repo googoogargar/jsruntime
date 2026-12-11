@@ -34,6 +34,84 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
   const cache = Object.create(null);
   let mainModule = null;
 
+  const builtinTransformRegistry = Object.create(null);
+  const resolveTransformRegistry = [];
+  const transformedBuiltinCache = Object.create(null);
+
+  function normalizeBuiltinKey(name) {
+    const text = String(name);
+    return text.indexOf("node:") === 0 ? text.slice(5) : text;
+  }
+
+  function applyBuiltinTransforms(name, exportsValue) {
+    const key = normalizeBuiltinKey(name);
+    const transforms = builtinTransformRegistry[key];
+    if (transforms === undefined) {
+      return exportsValue;
+    }
+    let value = exportsValue;
+    for (let i = 0; i < transforms.length; i++) {
+      const next = transforms[i](value, name);
+      if (next !== undefined) {
+        value = next;
+      }
+    }
+    return value;
+  }
+
+  function getTransformedBuiltin(name) {
+    const key = normalizeBuiltinKey(name);
+    if (Object.prototype.hasOwnProperty.call(transformedBuiltinCache, key)) {
+      return transformedBuiltinCache[key];
+    }
+    const value = applyBuiltinTransforms(name, native.loadBuiltin(name));
+    transformedBuiltinCache[key] = value;
+    return value;
+  }
+
+  function applyResolveTransforms(specifier, parentFilename) {
+    let value = String(specifier);
+    for (let i = 0; i < resolveTransformRegistry.length; i++) {
+      const next = resolveTransformRegistry[i](value, parentFilename);
+      if (typeof next === "string" && next.length > 0 && next !== value) {
+        value = next;
+      }
+    }
+    return value;
+  }
+
+  function registerBuiltinTransform(name, callback) {
+    if (typeof callback !== "function") {
+      throw new TypeError('The "callback" argument must be a function');
+    }
+    const text = String(name);
+    if (text === "*" || text.indexOf("resolve:") === 0) {
+      resolveTransformRegistry.push(callback);
+      return;
+    }
+    const key = normalizeBuiltinKey(text);
+    if (builtinTransformRegistry[key] === undefined) {
+      builtinTransformRegistry[key] = [];
+    }
+    builtinTransformRegistry[key].push(callback);
+    delete transformedBuiltinCache[key];
+  }
+
+  function beginTransformPhase() {
+    global.__jsrt_transform_phase = true;
+    Object.defineProperty(global, "__transformBuiltin", {
+      value: registerBuiltinTransform,
+      writable: false,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+
+  function endTransformPhase() {
+    global.__jsrt_transform_phase = false;
+    delete global.__transformBuiltin;
+  }
+
   function makeError(code, message) {
     const error = new Error(message);
     error.code = code;
@@ -130,7 +208,12 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
   Object.defineProperty(globalThis, "__jsrt_esm_resolve", {
     value: function (request, parentFilename) {
       try {
-        return resolveRequest(String(request), String(parentFilename));
+        const transformed = applyResolveTransforms(String(request),
+                                                   String(parentFilename));
+        if (isBuiltin(transformed)) {
+          return transformed;
+        }
+        return resolveRequest(transformed, String(parentFilename));
       } catch (error) {
         return null;
       }
@@ -168,7 +251,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
   }
 
   function getBuiltin(request) {
-    return native.loadBuiltin(request);
+    return getTransformedBuiltin(request);
   }
 
   function loadAsFile(path) {
@@ -484,10 +567,11 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
           'The "id" argument must be of type string. Received ' + typeof request
         );
       }
-      if (isBuiltin(request)) {
-        return getBuiltin(request);
+      const transformed = applyResolveTransforms(request, module.filename);
+      if (isBuiltin(transformed)) {
+        return getBuiltin(transformed);
       }
-      return loadModule(resolveRequest(request, module.filename), module);
+      return loadModule(resolveRequest(transformed, module.filename), module);
     }
     require.resolve = function resolve(request) {
       if (typeof request !== "string") {
@@ -497,10 +581,11 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
             typeof request
         );
       }
-      if (isBuiltin(request)) {
-        return request;
+      const transformed = applyResolveTransforms(request, module.filename);
+      if (isBuiltin(transformed)) {
+        return transformed;
       }
-      return resolveRequest(request, module.filename);
+      return resolveRequest(transformed, module.filename);
     };
     require.cache = cache;
     require.main = mainModule;
@@ -659,6 +744,18 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     enumerable: false,
     configurable: true,
   });
+  Object.defineProperty(global, "__jsrt_module_begin_transform", {
+    value: beginTransformPhase,
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(global, "__jsrt_module_end_transform", {
+    value: endTransformPhase,
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
   /* Node.js exposes process/Buffer/timers as globals without evaluating their
    * modules at startup. Define lazy getters that load the module on first
    * access and then replace themselves with the real value. */
@@ -670,7 +767,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       configurable: true,
       enumerable: false,
       get() {
-        const exports = native.loadBuiltin(moduleName);
+        const exports = getBuiltin(moduleName);
         const value = select(exports);
         Object.defineProperty(global, name, {
           value: value,
