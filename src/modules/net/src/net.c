@@ -1031,6 +1031,22 @@ static JSValue native_getsockname(JSContext *ctx, JSValueConst this_val,
   return address_object(ctx, &storage);
 }
 
+static JSValue native_disconnect(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  net_handle_t *handle = argc >= 1 ? handle_from(ctx, argv[0]) : NULL;
+  if (handle == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid socket handle");
+  }
+  struct sockaddr sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_family = AF_UNSPEC;
+  if (connect(handle->fd, &sa, sizeof(sa)) != 0) {
+    return JS_Throw(ctx, create_error(ctx, errno, "disconnect", NULL, 0));
+  }
+  return JS_UNDEFINED;
+}
+
 static JSValue native_getpeername(JSContext *ctx, JSValueConst this_val,
                                   int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1189,6 +1205,7 @@ int jsrt_net_install(jsrt_context_t *context) {
   DEFINE("setSendBufferSize", native_set_send_buffer, 2);
   DEFINE("getSendBufferSize", native_get_send_buffer, 1);
   DEFINE("getpeername", native_getpeername, 1);
+  DEFINE("disconnect", native_disconnect, 1);
   DEFINE("setNoDelay", native_set_no_delay, 2);
   DEFINE("reset", native_reset, 1);
   DEFINE("setKeepAlive", native_set_keep_alive, 2);

@@ -22,6 +22,54 @@ class Socket extends EventEmitter {
     this._closed = false;
     this._receiving = false;
     this._bound = false;
+    this._connected = false;
+    this._remote = null;
+  }
+
+  connect(port, address, callback) {
+    if (typeof address === "function") {
+      callback = address;
+      address = undefined;
+    }
+    if (typeof port === "object" && port !== null) {
+      callback = typeof address === "function" ? address : callback;
+      address = port.address;
+      port = port.port;
+    }
+    if (!this._bound) {
+      this.bind(0);
+    }
+    const host = address !== undefined ? String(address)
+      : this.type === "udp6" ? "::1" : "127.0.0.1";
+    const remotePort = Number(port);
+    const self = this;
+    this._connected = true;
+    this._remote = { address: host, port: remotePort,
+                     family: this.type === "udp6" ? "IPv6" : "IPv4" };
+    this._startReceiving();
+    process.nextTick(function () {
+      self.emit("connect");
+      if (typeof callback === "function") {
+        callback();
+      }
+    });
+    return this;
+  }
+
+  disconnect(callback) {
+    if (this._connected) {
+      this._connected = false;
+      this._remote = null;
+      this.emit("disconnect");
+    }
+    if (typeof callback === "function") {
+      process.nextTick(callback);
+    }
+    return this;
+  }
+
+  remoteAddress() {
+    return this._remote;
   }
 
   bind(port, address, callback) {
@@ -95,6 +143,23 @@ class Socket extends EventEmitter {
     if (!this._bound) {
       /* Node implicitly binds an unbound UDP socket on first send. */
       this.bind(0);
+    }
+    if (this._connected && (port === undefined || typeof port === "function")) {
+      callback = typeof port === "function"
+        ? port
+        : typeof offset === "function" ? offset : callback;
+      const data = Buffer.isBuffer(message) ? message
+        : Buffer.from(String(message));
+      const self = this;
+      try {
+        const sent = native.sendTo(this._handle, data,
+                                   this._remote.address, this._remote.port);
+        if (typeof callback === "function") callback(null, sent);
+      } catch (error) {
+        if (typeof callback === "function") callback(error);
+        else self.emit("error", error);
+      }
+      return;
     }
     let buffer;
     let targetPort;
