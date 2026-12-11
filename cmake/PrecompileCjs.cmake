@@ -19,8 +19,13 @@ file(READ "${SOURCE_FILE}" _source)
 file(READ "${SUFFIX_FILE}" _suffix)
 file(WRITE "${WRAPPED_FILE}" "${_prefix}${_source}${_suffix}")
 
+# Compile through a relative filename so bytecode stack frames do not leak the
+# absolute build directory of the machine that produced the artifact.
+get_filename_component(_wrapped_dir "${WRAPPED_FILE}" DIRECTORY)
+get_filename_component(_wrapped_name "${WRAPPED_FILE}" NAME)
 execute_process(
-  COMMAND "${QJSC}" -c -N "${C_NAME}" -o "${OUTPUT_FILE}" "${WRAPPED_FILE}"
+  COMMAND "${QJSC}" -c -N "${C_NAME}" -o "${OUTPUT_FILE}" "${_wrapped_name}"
+  WORKING_DIRECTORY "${_wrapped_dir}"
   RESULT_VARIABLE _result)
 if(NOT _result EQUAL 0)
   message(FATAL_ERROR "qjsc failed for ${SOURCE_FILE} (exit ${_result})")

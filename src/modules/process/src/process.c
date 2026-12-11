@@ -246,6 +246,26 @@ static JSValue native_umask(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_NewInt32(ctx, (int32_t)current);
 }
 
+static JSValue native_chdir(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "chdir requires a path");
+  }
+  const char *path = JS_ToCString(ctx, argv[0]);
+  if (path == NULL) {
+    return JS_EXCEPTION;
+  }
+  int result = chdir(path);
+  if (result != 0) {
+    int error = errno;
+    JS_FreeCString(ctx, path);
+    return JS_ThrowInternalError(ctx, "chdir failed: %s", strerror(error));
+  }
+  JS_FreeCString(ctx, path);
+  return JS_UNDEFINED;
+}
+
 static JSValue native_getuid(JSContext *ctx, JSValueConst this_val, int argc,
                              JSValueConst *argv) {
   (void)this_val;
@@ -703,6 +723,8 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_hrtime_ns, "hrtimeNs", 0));
   define_hidden_property(ctx, native, "uptimeMs",
                          JS_NewCFunction(ctx, native_uptime_ms, "uptimeMs", 0));
+  define_hidden_property(ctx, native, "chdir",
+                         JS_NewCFunction(ctx, native_chdir, "chdir", 1));
   define_hidden_property(ctx, native, "umask",
                          JS_NewCFunction(ctx, native_umask, "umask", 1));
   define_hidden_property(ctx, native, "getuid",

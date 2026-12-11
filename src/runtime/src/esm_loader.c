@@ -526,7 +526,16 @@ static JSValue get_namespace_for(JSContext *ctx, const char *name,
 static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
                                   void *opaque) {
   (void)opaque;
-  JS_ThrowReferenceError(ctx, "module '%s' was not preloaded", module_name);
+  JS_ThrowReferenceError(
+      ctx,
+      "ESM module '%s' cannot be resolved: dynamic import of runtime "
+      "specifiers (including data: URLs) is not supported",
+      module_name);
+  JSValue exception = JS_GetException(ctx);
+  JS_DefinePropertyValueStr(ctx, exception, "code",
+                            JS_NewString(ctx, "ERR_ESM_UNSUPPORTED_SPECIFIER"),
+                            JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_Throw(ctx, exception);
   return NULL;
 }
 

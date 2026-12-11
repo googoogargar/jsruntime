@@ -84,6 +84,10 @@ process.versions = {
 process.release = { name: "jsruntime", version: process.version };
 process.exitCode = 0;
 
+process.chdir = function chdir(directory) {
+  native.chdir(String(directory));
+};
+
 process.cwd = function cwd() {
   return native.cwd();
 };
