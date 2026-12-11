@@ -698,6 +698,9 @@ class ClientRequest extends Writable {
     this.protocol = url.protocol;
     this.hostname = url.hostname;
     this.port = url.port || (this.protocol === "https:" ? "443" : "80");
+    this._signal = opts.signal !== undefined && opts.signal !== null
+      ? opts.signal
+      : undefined;
     this.path = url.pathname + url.search;
     this.host = url.host;
     this._url = url.href;
@@ -750,15 +753,37 @@ class ClientRequest extends Writable {
     callback();
   }
 
+  _abortError() {
+    const error = new Error("The operation was aborted");
+    error.name = "AbortError";
+    error.code = "ABORT_ERR";
+    return error;
+  }
+
   _send() {
     if (this._sent) {
       return;
     }
     this._sent = true;
+    if (this._signal !== undefined) {
+      if (this._signal.aborted) {
+        process.nextTick(() => this.emit("error", this._abortError()));
+        return;
+      }
+      const self = this;
+      this._signal.addEventListener("abort", function () {
+        if (self._responded) {
+          return;
+        }
+        self.emit("error", self._abortError());
+        self.destroy();
+      }, { once: true });
+    }
     const body = this._chunks.length > 0 ? Buffer.concat(this._chunks) : undefined;
     const self = this;
     native.request(this.method, this._url, this._headerPairs, body, this._insecure).then(
       function (result) {
+        self._responded = true;
         self.emit("response", new ClientResponse(result));
       },
       function (error) {
