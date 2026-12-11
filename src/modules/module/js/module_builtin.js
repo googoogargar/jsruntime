@@ -129,6 +129,7 @@ Module.prototype.load = function load(id) {
 };
 
 Module._cache = Object.create(null);
+Module._pathCache = Object.create(null);
 Module._extensions = globalThis.__jsrt_module_extensions || {
   ".js": function () {},
 };
@@ -142,9 +143,20 @@ Module._resolveFilename = function _resolveFilename(request, parent) {
   const base = parent !== null && parent !== undefined && parent.filename
     ? parent.filename
     : process.cwd() + "/index.js";
+  const loaderResolve = globalThis.__jsrt_loader_resolve;
+  if (typeof loaderResolve === "function") {
+    return loaderResolve(String(request), String(base));
+  }
   return createRequire(base).resolve(request);
 };
+Module._resolveFilename.defaultResolve = true;
 
+Object.defineProperty(globalThis, "__jsrt_module_class", {
+  value: Module,
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 Module.Module = Module;
 Module.builtinModules = builtinModules;
 Module.isBuiltin = isBuiltin;

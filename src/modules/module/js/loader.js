@@ -581,6 +581,31 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     }
   }
 
+  function resolveWithModuleHook(request, module) {
+    const ModuleClass = globalThis.__jsrt_module_class;
+    if (ModuleClass !== undefined && typeof ModuleClass._resolveFilename === "function" &&
+        ModuleClass._resolveFilename.defaultResolve !== true) {
+      try {
+        const resolved = ModuleClass._resolveFilename(request, module);
+        if (typeof resolved === "string") {
+          return resolved;
+        }
+      } catch (ignored) {
+        /* fall back to the built-in resolver */
+      }
+    }
+    return resolveRequest(request, module.filename);
+  }
+
+  Object.defineProperty(global, "__jsrt_loader_resolve", {
+    value: function (request, parentFilename) {
+      return resolveRequest(String(request), String(parentFilename));
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+
   function makeRequire(module) {
     function require(request) {
       if (typeof request !== "string") {
@@ -604,7 +629,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       if (isBuiltin(transformed)) {
         return getBuiltin(transformed);
       }
-      return loadModule(resolveRequest(transformed, module.filename), module);
+      return loadModule(resolveWithModuleHook(transformed, module), module);
     }
     require.resolve = function resolve(request) {
       if (typeof request !== "string") {
@@ -621,7 +646,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       if (isBuiltin(transformed)) {
         return transformed;
       }
-      return resolveRequest(transformed, module.filename);
+      return resolveWithModuleHook(transformed, module);
     };
     require.cache = cache;
     require.main = mainModule;

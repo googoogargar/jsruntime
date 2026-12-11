@@ -57,6 +57,10 @@ public final class JniSmoke {
         return context;
     }
 
+    private static String JavaString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
     private static void check(boolean condition, String what) {
         if (condition) {
             System.out.println("ok - " + what);
@@ -121,11 +125,19 @@ public final class JniSmoke {
                 Path directory = Files.createTempDirectory("jsrt-transform-");
                 Path transformPath = directory.resolve("transform.js");
                 Path mainPath = directory.resolve("main.js");
+                Path hookedPath = directory.resolve("hooked-target.js");
+                Files.write(hookedPath, "module.exports = { hooked: true };".getBytes(StandardCharsets.UTF_8));
                 Files.write(transformPath, String.join("\n",
                         "__transformBuiltin('node:path', (exports) => {",
                         "  exports.injected = () => 'yes';",
                         "  return exports;",
                         "});",
+                        "const Module = require('module');",
+                        "const originalResolve = Module._resolveFilename;",
+                        "Module._resolveFilename = function (request, parent) {",
+                        "  if (request === '@hooked-target') return " + JavaString(hookedPath.toString()) + ";",
+                        "  return originalResolve.apply(this, arguments);",
+                        "};",
                         "__transformBuiltin('*', (specifier) => {",
                         "  return specifier === '@virtual-path' ? 'node:path' : undefined;",
                         "});",
@@ -143,6 +155,9 @@ public final class JniSmoke {
                         "assert.strictEqual(virtual.basename('/a/b'), 'b');",
                         "const virtualSource = require('@virtual-source');",
                         "assert.strictEqual(virtualSource.value, 7);",
+                        "const hooked = require('@hooked-target');",
+                        "assert.strictEqual(hooked.hooked, true);",
+                        "assert.strictEqual(require('node:path').basename('/x/y'), 'y');",
                         "globalThis.__transformMainOk = true;").getBytes(StandardCharsets.UTF_8));
                 check(transformRuntime.runTransformMain(transformPath.toString()) == 0,
                         "transform phase entry point ran");
@@ -152,6 +167,7 @@ public final class JniSmoke {
                         "builtin transform and resolver hook applied");
                 Files.deleteIfExists(transformPath);
                 Files.deleteIfExists(mainPath);
+                Files.deleteIfExists(hookedPath);
                 Files.deleteIfExists(directory);
             } catch (IOException error) {
                 check(false, "transform phase test files: " + error.getMessage());
