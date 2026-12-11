@@ -47,6 +47,7 @@ static const char *const main_source =
     "  let body = '';\n"
     "  request.on('data', (chunk) => { body += chunk; });\n"
     "  request.on('end', () => {\n"
+    "    check('http2 stream session', request.stream.session instanceof http2.Http2Session && request.stream.session.type === 'server');\n"
     "    response.setHeader('x-method', request.method || 'GET');\n"
     "    response.end('http2 hello ' + (request.url || '/') + body);\n"
     "  });\n"

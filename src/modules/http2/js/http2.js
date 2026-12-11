@@ -49,9 +49,62 @@ function headerPairs(headers) {
   return pairs;
 }
 
+class Http2Session extends EventEmitter {
+  constructor(id, socket, type) {
+    super();
+    this.id = id;
+    this.socket = socket;
+    this.type = type;
+    this.settings = {};
+    this.remoteSettings = {};
+    this.state = {
+      effectiveLocalWindowSize: 65535,
+      effectiveRecvDataLength: 0,
+      nextStreamID: 1,
+      localWindowSize: 65535,
+      lastProcStreamID: 0,
+      remoteWindowSize: 65535,
+      localClose: 0,
+      remoteClose: 0,
+      sumDependencyWeight: 0,
+      weightSum: 0,
+    };
+    this.closed = false;
+    this.destroyed = false;
+  }
+
+  close(callback) {
+    this.closed = true;
+    if (this.socket !== undefined && this.socket !== null) {
+      this.socket.end();
+    }
+    if (typeof callback === "function") {
+      process.nextTick(callback);
+    }
+    return this;
+  }
+
+  destroy(error) {
+    this.destroyed = true;
+    if (this.socket !== undefined && this.socket !== null) {
+      this.socket.destroy(error);
+    }
+    this.emit("close");
+  }
+
+  ref() {
+    return this;
+  }
+
+  unref() {
+    return this;
+  }
+}
+
 class Http2Stream extends Duplex {
   constructor(options) {
     super();
+    this.session = options.session;
     this._sessionId = options.sessionId;
     this._streamId = options.streamId;
     this._socket = options.socket;
@@ -277,6 +330,8 @@ class Http2Server extends EventEmitter {
     if (created.output !== null && created.output.byteLength > 0) {
       socket.write(Buffer.from(created.output));
     }
+    const session = new Http2Session(sessionId, socket, "server");
+    this.emit("session", session);
     const streams = new Map();
     socket.on("data", (data) => {
       let result;
@@ -296,6 +351,7 @@ class Http2Server extends EventEmitter {
             sessionId: sessionId,
             streamId: event.streamId,
             socket: socket,
+            session: session,
             headers: parsed.headers,
             rawHeaders: parsed.rawHeaders,
           });
@@ -339,6 +395,9 @@ class Http2Server extends EventEmitter {
       } catch (ignored) {
         /* session already gone */
       }
+      session.closed = true;
+      session.destroyed = true;
+      session.emit("close");
       for (const entry of streams.values()) {
         entry.stream.destroy();
       }
@@ -567,6 +626,7 @@ module.exports = {
   createSecureServer: createSecureServer,
   connect: connect,
   ClientHttp2Session: ClientHttp2Session,
+  Http2Session: Http2Session,
   ClientHttp2Stream: ClientHttp2Stream,
   Http2Server: Http2Server,
   Http2Stream: Http2Stream,
