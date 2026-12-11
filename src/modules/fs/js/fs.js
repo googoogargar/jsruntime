@@ -81,6 +81,52 @@ function normalizeOptions(options) {
   throw invalidArg("options", "string or object", options);
 }
 
+function abortError() {
+  const error = new Error("The operation was aborted");
+  error.name = "AbortError";
+  error.code = "ABORT_ERR";
+  return error;
+}
+
+function withAbort(promise, signal) {
+  if (signal === undefined || signal === null) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(abortError());
+  }
+  return new Promise(function (resolve, reject) {
+    let settled = false;
+    function onAbort() {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      reject(abortError());
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      function (value) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      function (error) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
 function decodeBuffer(buffer, options) {
   const encoding = options.encoding;
   if (encoding === undefined || encoding === "buffer" || encoding === null) {
@@ -497,16 +543,19 @@ function rename(oldPath, newPath, callback) {
 const promises = {
   readFile: async function readFile(path, options) {
     const opts = normalizeOptions(options);
-    return decodeBuffer(Buffer.from(await native.readFile(toPath(path))), opts);
+    const result = await withAbort(native.readFile(toPath(path)), opts.signal);
+    return decodeBuffer(Buffer.from(result), opts);
   },
   writeFile: async function writeFile(path, data, options) {
     const opts = normalizeOptions(options);
     const append = typeof opts.flag === "string" && opts.flag.indexOf("a") !== -1;
-    await native.writeFile(toPath(path), toBuffer(data, opts.encoding), append);
+    await withAbort(native.writeFile(toPath(path), toBuffer(data, opts.encoding),
+                                     append), opts.signal);
   },
   appendFile: async function appendFile(path, data, options) {
     const opts = normalizeOptions(options);
-    await native.writeFile(toPath(path), toBuffer(data, opts.encoding), true);
+    await withAbort(native.writeFile(toPath(path), toBuffer(data, opts.encoding),
+                                     true), opts.signal);
   },
   stat: async function stat(path) {
     return wrapStats(await native.stat(toPath(path), false));
