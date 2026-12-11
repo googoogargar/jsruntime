@@ -191,6 +191,9 @@ static const char *const main_source =
     "    await watchIterator.return();\n"
 
     "    check('promises.watch', promisesWatchEvent !== null && typeof promisesWatchEvent.value.eventType === 'string');\n"
+    "    const devEntries = fs.readdirSync('/dev', { withFileTypes: true });\n"
+    "    const nullEntry = devEntries.find((entry) => entry.name === 'null');\n"
+    "    check('Dirent device types', nullEntry !== undefined && nullEntry.isCharacterDevice() === true);\n"
     "    const openedBlob = await fs.openAsBlob(cpSource + '/one.txt');\n"
     "    check('openAsBlob', openedBlob.size === 3 && (await openedBlob.text()) === 'one');\n"
     "    const globMatches = fs.globSync('**/*.txt', { cwd: cpSource }).sort();\n"

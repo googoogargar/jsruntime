@@ -135,6 +135,15 @@ class Dirent {
   isFIFO() {
     return this.type === 3;
   }
+  isSocket() {
+    return this.type === 4;
+  }
+  isCharacterDevice() {
+    return this.type === 5;
+  }
+  isBlockDevice() {
+    return this.type === 6;
+  }
 }
 
 function wrapStats(raw) {

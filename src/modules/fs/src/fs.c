@@ -353,8 +353,16 @@ static unsigned char dirent_type(const struct dirent *entry, const char *directo
         return 1;
       case DT_LNK:
         return 2;
-      default:
+      case DT_FIFO:
         return 3;
+      case DT_SOCK:
+        return 4;
+      case DT_CHR:
+        return 5;
+      case DT_BLK:
+        return 6;
+      default:
+        return 7;
     }
   }
   char full[4096];
@@ -366,7 +374,11 @@ static unsigned char dirent_type(const struct dirent *entry, const char *directo
   if (S_ISREG(info.st_mode)) return 0;
   if (S_ISDIR(info.st_mode)) return 1;
   if (S_ISLNK(info.st_mode)) return 2;
-  return 3;
+  if (S_ISFIFO(info.st_mode)) return 3;
+  if (S_ISSOCK(info.st_mode)) return 4;
+  if (S_ISCHR(info.st_mode)) return 5;
+  if (S_ISBLK(info.st_mode)) return 6;
+  return 7;
 }
 
 static void run_readdir(jsrt_fs_task_t *base) {
