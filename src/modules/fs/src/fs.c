@@ -65,6 +65,7 @@ typedef enum {
   kOpStatfs,
   kOpFutimes,
   kOpRm,
+  kOpRmdir,
 } fs_op_t;
 
 typedef struct {
@@ -467,6 +468,13 @@ static int remove_tree(const char *path, bool recursive, bool force) {
     return force && errno == ENOENT ? 0 : -1;
   }
   return 0;
+}
+
+static void run_rmdir(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (rmdir(task->path) != 0) {
+    base->error = errno;
+  }
 }
 
 static void run_rm(jsrt_fs_task_t *base) {
@@ -1025,6 +1033,36 @@ static JSValue native_readdir(JSContext *ctx, JSValueConst this_val, int argc,
   }
   task->path = dup_string(ctx, argv[0]);
   task->base.run = run_readdir;
+  return start_async(ctx, task);
+}
+
+static JSValue native_rmdir_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                                 JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "rmdirSync requires a path");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpRmdir);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_rmdir;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_rmdir(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "rmdir requires a path");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpRmdir);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->base.run = run_rmdir;
   return start_async(ctx, task);
 }
 
@@ -1987,6 +2025,8 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "mkdir", native_mkdir, 2);
   define_native(ctx, native, "readdirSync", native_readdir_sync, 1);
   define_native(ctx, native, "readdir", native_readdir, 1);
+  define_native(ctx, native, "rmdirSync", native_rmdir_sync, 1);
+  define_native(ctx, native, "rmdir", native_rmdir, 1);
   define_native(ctx, native, "rmSync", native_rm_sync, 3);
   define_native(ctx, native, "rm", native_rm, 3);
   define_native(ctx, native, "unlinkSync", native_unlink_sync, 1);

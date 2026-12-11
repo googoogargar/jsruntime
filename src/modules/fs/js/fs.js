@@ -426,6 +426,30 @@ function unlinkSync(path) {
   native.unlinkSync(toPath(path));
 }
 
+function rmdirSync(path, options) {
+  const opts = normalizeOptions(options);
+  if (opts.recursive === true) {
+    rmSync(path, { recursive: true, force: true });
+    return;
+  }
+  native.rmdirSync(toPath(path));
+}
+
+function rmdir(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  if (opts.recursive === true) {
+    rm(path, { recursive: true, force: true }, callback);
+    return;
+  }
+  const promise = native.rmdir(toPath(path));
+  settle(promise, () => undefined, callback);
+}
+
 function rmSync(path, options) {
   const opts = normalizeOptions(options);
   native.rmSync(toPath(path), opts.recursive === true, opts.force === true);
@@ -496,6 +520,14 @@ const promises = {
     const opts = normalizeOptions(options);
     await native.rm(toPath(path), opts.recursive === true,
                     opts.force === true);
+  },
+  rmdir: async function rmdirPromise(path, options) {
+    const opts = normalizeOptions(options);
+    if (opts.recursive === true) {
+      await native.rm(toPath(path), true, true);
+      return;
+    }
+    await native.rmdir(toPath(path));
   },
   rename: async function rename(oldPath, newPath) {
     await native.rename(toPath(oldPath), toPath(newPath));
@@ -1708,6 +1740,8 @@ module.exports = {
   unlink: unlink,
   rmSync: rmSync,
   rm: rm,
+  rmdirSync: rmdirSync,
+  rmdir: rmdir,
   renameSync: renameSync,
   rename: rename,
   openSync: openSync,
