@@ -8,8 +8,53 @@
 const EventEmitter = require("node:events");
 const process = require("node:process");
 
-const kDefaultHighWaterMark = 16384;
-const kDefaultObjectModeHighWaterMark = 16;
+let kDefaultHighWaterMark = 16384;
+let kDefaultObjectModeHighWaterMark = 16;
+
+function getDefaultHighWaterMark(objectMode) {
+  return objectMode === true ? kDefaultObjectModeHighWaterMark
+                             : kDefaultHighWaterMark;
+}
+
+function setDefaultHighWaterMark(objectMode, value) {
+  const size = Number(value);
+  if (!Number.isInteger(size) || size < 0) {
+    const error = new RangeError('The "value" argument is out of range');
+    error.code = "ERR_OUT_OF_RANGE";
+    throw error;
+  }
+  if (objectMode === true) {
+    kDefaultObjectModeHighWaterMark = size;
+  } else {
+    kDefaultHighWaterMark = size;
+  }
+}
+
+function addAbortSignal(signal, stream) {
+  if (signal === null || signal === undefined ||
+      typeof signal.addEventListener !== "function") {
+    const error = new TypeError('The "signal" argument must be an AbortSignal');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  function onAbort() {
+    const error = new Error("The operation was aborted");
+    error.name = "AbortError";
+    error.code = "ABORT_ERR";
+    stream.destroy(error);
+  }
+  if (signal.aborted) {
+    process.nextTick(onAbort);
+    return stream;
+  }
+  signal.addEventListener("abort", onAbort, { once: true });
+  const cleanup = function () {
+    signal.removeEventListener("abort", onAbort);
+  };
+  stream.once("close", cleanup);
+  stream.once("end", cleanup);
+  return stream;
+}
 
 function nextTick(fn) {
   process.nextTick(fn);
@@ -1241,5 +1286,8 @@ function compose() {
 }
 
 Stream.compose = compose;
+Stream.addAbortSignal = addAbortSignal;
+Stream.getDefaultHighWaterMark = getDefaultHighWaterMark;
+Stream.setDefaultHighWaterMark = setDefaultHighWaterMark;
 
 module.exports = Stream;
