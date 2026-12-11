@@ -93,6 +93,7 @@ static const char *const main_source =
     "class SubRequest extends Request {}\n"
     "const subRequest = new SubRequest('http://example.com/path');\n"
     "check('Request subclass', subRequest.url === 'http://example.com/path' && subRequest.method === 'GET' && subRequest.headers instanceof Headers);\n"
+    "check('Request metadata', subRequest.cache === 'default' && subRequest.credentials === 'same-origin' && subRequest.redirect === 'follow' && subRequest.mode === 'cors' && subRequest.duplex === 'half');\n"
     "const jsonResponse = Response.json({ ok: true });\n"
     "check('Response.json', jsonResponse.status === 200 && jsonResponse.ok === true && jsonResponse.headers.get('content-type') === 'application/json');\n"
     "const form = new FormData();\n"

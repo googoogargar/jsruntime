@@ -708,6 +708,19 @@ class Request {
     }
     this._bodyUsed = false;
     this._bodyStream = null;
+    this.cache = init.cache !== undefined ? String(init.cache) : "default";
+    this.credentials = init.credentials !== undefined
+      ? String(init.credentials) : "same-origin";
+    this.destination = "";
+    this.integrity = init.integrity !== undefined ? String(init.integrity) : "";
+    this.keepalive = init.keepalive === true;
+    this.mode = init.mode !== undefined ? String(init.mode) : "cors";
+    this.redirect = init.redirect !== undefined ? String(init.redirect) : "follow";
+    this.referrer = init.referrer !== undefined
+      ? String(init.referrer) : "about:client";
+    this.referrerPolicy = init.referrerPolicy !== undefined
+      ? String(init.referrerPolicy) : "";
+    this.duplex = init.duplex !== undefined ? String(init.duplex) : "half";
   }
 
   get url() { return this._url; }
