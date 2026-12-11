@@ -216,7 +216,15 @@ class ServerResponse extends Writable {
     } else if (statusMessage !== null && typeof statusMessage === "object") {
       headers = statusMessage;
     }
-    if (headers !== null && typeof headers === "object") {
+    if (Array.isArray(headers)) {
+      for (let i = 0; i + 1 < headers.length; i += 2) {
+        this.setHeader(headers[i], headers[i + 1]);
+      }
+    } else if (headers instanceof Map) {
+      for (const [name, value] of headers) {
+        this.setHeader(name, value);
+      }
+    } else if (headers !== null && typeof headers === "object") {
       for (const key of Object.keys(headers)) {
         this.setHeader(key, headers[key]);
       }
