@@ -166,8 +166,8 @@ class Dirent {
   constructor(raw) {
     this.name = raw.name;
     this.type = raw.type;
-    this.parentPath = "";
-    this.path = "";
+    this.parentPath = raw.parentPath !== undefined ? String(raw.parentPath) : "";
+    this.path = this.parentPath;
   }
   isFile() {
     return this.type === 0;
@@ -196,11 +196,15 @@ function wrapStats(raw) {
   return raw instanceof Stats ? raw : new Stats(raw);
 }
 
-function readdirResult(entries, options) {
+function readdirResult(entries, options, parentPath) {
   const withFileTypes = options.withFileTypes === true;
   const encoding = options.encoding;
   if (withFileTypes) {
-    return entries.map((entry) => new Dirent(entry));
+    const directory = parentPath !== undefined ? String(parentPath) : "";
+    return entries.map((entry) => {
+      entry.parentPath = directory;
+      return new Dirent(entry);
+    });
   }
   if (encoding === "buffer") {
     return entries.map((entry) => Buffer.from(entry.name));
@@ -402,7 +406,7 @@ function mkdir(path, options, callback) {
 
 function readdirSync(path, options) {
   const opts = normalizeOptions(options);
-  return readdirResult(native.readdirSync(toPath(path)), opts);
+  return readdirResult(native.readdirSync(toPath(path)), opts, toPath(path));
 }
 
 function readdir(path, options, callback) {
@@ -412,7 +416,8 @@ function readdir(path, options, callback) {
   }
   requireCallback(callback);
   const opts = normalizeOptions(options);
-  settle(native.readdir(toPath(path)), (value) => readdirResult(value, opts), callback);
+  settle(native.readdir(toPath(path)),
+         (value) => readdirResult(value, opts, toPath(path)), callback);
 }
 
 class Dir {
@@ -461,7 +466,8 @@ class Dir {
 
 function opendirSync(path, options) {
   const resolved = toPath(path);
-  const entries = readdirResult(native.readdirSync(resolved), { withFileTypes: true });
+  const entries = readdirResult(native.readdirSync(resolved),
+                                { withFileTypes: true }, resolved);
   return new Dir(entries, resolved);
 }
 
@@ -473,7 +479,8 @@ function opendir(path, options, callback) {
   requireCallback(callback);
   const resolved = toPath(path);
   settle(native.readdir(resolved),
-         (value) => new Dir(readdirResult(value, { withFileTypes: true }), resolved),
+         (value) => new Dir(readdirResult(value, { withFileTypes: true }, resolved),
+                            resolved),
          callback);
 }
 
@@ -575,7 +582,7 @@ const promises = {
   },
   readdir: async function readdir(path, options) {
     const opts = normalizeOptions(options);
-    return readdirResult(await native.readdir(toPath(path)), opts);
+    return readdirResult(await native.readdir(toPath(path)), opts, toPath(path));
   },
   unlink: async function unlink(path) {
     await native.unlink(toPath(path));
@@ -1192,7 +1199,8 @@ class FileHandle {
 promises.opendir = async function opendir(path, options) {
   const resolved = toPath(path);
   const entries = await native.readdir(resolved);
-  return new Dir(readdirResult(entries, { withFileTypes: true }), resolved);
+  return new Dir(readdirResult(entries, { withFileTypes: true }, resolved),
+                 resolved);
 };
 
 promises.open = async function open(path, flags, mode) {
