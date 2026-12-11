@@ -151,18 +151,33 @@ class AsyncLocalStorage {
   }
 
   static bind(fn) {
-    return fn;
+    if (typeof fn !== "function") {
+      throw new TypeError('The "fn" argument must be a function');
+    }
+    const stores = captureStores();
+    return function (...args) {
+      const previous = captureStores();
+      restoreStores(stores);
+      try {
+        return fn.apply(this, args);
+      } finally {
+        restoreStores(previous);
+      }
+    };
   }
 
   static snapshot() {
-    const store = this._store;
+    const stores = captureStores();
     return function (callback, ...args) {
-      const previous = this._store;
-      this._store = store;
+      if (typeof callback !== "function") {
+        throw new TypeError('The "callback" argument must be a function');
+      }
+      const previous = captureStores();
+      restoreStores(stores);
       try {
         return callback(...args);
       } finally {
-        this._store = previous;
+        restoreStores(previous);
       }
     };
   }
