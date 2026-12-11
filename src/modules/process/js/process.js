@@ -303,6 +303,15 @@ process.loadEnvFile = function loadEnvFile(path) {
   }
 };
 
+process.getBuiltinModule = function getBuiltinModule(id) {
+  const moduleBuiltin = require("node:module");
+  const name = String(id);
+  if (!moduleBuiltin.isBuiltin(name)) {
+    return undefined;
+  }
+  return require(name);
+};
+
 process.getActiveResourcesInfo = function getActiveResourcesInfo() {
   return [];
 };
