@@ -597,6 +597,35 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return resolveRequest(request, module.filename);
   }
 
+  Object.defineProperty(global, "__jsrt_loader_load", {
+    value: function (request, parentFilename) {
+      const transformed = applyResolveTransforms(String(request),
+                                                 String(parentFilename));
+      if (transformed !== null && typeof transformed === "object") {
+        const filename = transformed.filename;
+        if (cache[filename] !== undefined) {
+          return cache[filename].exports;
+        }
+        const virtualModule = createModule(filename, null);
+        virtualModule.source = transformed.source;
+        cache[filename] = virtualModule;
+        executeModule(virtualModule);
+        return virtualModule.exports;
+      }
+      if (isBuiltin(transformed)) {
+        return getBuiltin(transformed);
+      }
+      return loadModule(resolveWithModuleHook(transformed, {
+        filename: String(parentFilename),
+        parent: null,
+        children: [],
+      }), null);
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+
   Object.defineProperty(global, "__jsrt_loader_resolve", {
     value: function (request, parentFilename) {
       return resolveRequest(String(request), String(parentFilename));
@@ -613,6 +642,11 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
           "ERR_INVALID_ARG_TYPE",
           'The "id" argument must be of type string. Received ' + typeof request
         );
+      }
+      const ModuleClass = globalThis.__jsrt_module_class;
+      if (ModuleClass !== undefined && typeof ModuleClass._load === "function" &&
+          ModuleClass._load.defaultLoad !== true) {
+        return ModuleClass._load(request, module, false);
       }
       const transformed = applyResolveTransforms(request, module.filename);
       if (transformed !== null && typeof transformed === "object") {
@@ -638,6 +672,11 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
           'The "request" argument must be of type string. Received ' +
             typeof request
         );
+      }
+      const ModuleClass = globalThis.__jsrt_module_class;
+      if (ModuleClass !== undefined && typeof ModuleClass._load === "function" &&
+          ModuleClass._load.defaultLoad !== true) {
+        return ModuleClass._load(request, module, false);
       }
       const transformed = applyResolveTransforms(request, module.filename);
       if (transformed !== null && typeof transformed === "object") {

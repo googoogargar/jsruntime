@@ -189,8 +189,13 @@ Module._load = function _load(request, parent) {
   const base = parent !== null && parent !== undefined && parent.filename
     ? parent.filename
     : process.cwd() + "/index.js";
+  const loaderLoad = globalThis.__jsrt_loader_load;
+  if (typeof loaderLoad === "function") {
+    return loaderLoad(String(request), String(base));
+  }
   return createRequire(base)(request);
 };
+Module._load.defaultLoad = true;
 Module._resolveFilename = function _resolveFilename(request, parent) {
   const base = parent !== null && parent !== undefined && parent.filename
     ? parent.filename

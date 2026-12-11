@@ -142,6 +142,6 @@ __transformBuiltin('*', (specifier, parentFilename) => {
   `{ source: "...", filename: "virtual:config.js" }`).
 - `__transformBuiltin` is removed when the transform script finishes; the
   registrations stay active for the runtime lifetime.
-- Monkey-patching `Module._resolveFilename` is honoured by the loader; the
-  built-in resolver remains reachable and bypasses user hooks to avoid
-  recursion.
+- Monkey-patching `Module._resolveFilename` and `Module._load` is honoured by
+  the loader; the built-in resolver/loader remains reachable and bypasses user
+  hooks to avoid recursion.
