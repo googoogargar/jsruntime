@@ -288,6 +288,132 @@ for (let i = 0; i < hookableCallbacks.length; i++) {
   }
 }
 
+class Resolver {
+  constructor(options) {
+    options = options || {};
+    this._timeout = options.timeout;
+    this._tries = options.tries;
+    this._cancelled = false;
+    this._servers = [];
+  }
+
+  _callback(operation, work, callback) {
+    if (typeof callback !== "function") {
+      throw new TypeError('The "callback" argument must be of type function');
+    }
+    const self = this;
+    work.then(
+      function (value) {
+        if (self._cancelled) {
+          const error = unsupported(operation);
+          error.code = CANCELLED;
+          callback(error);
+          return;
+        }
+        callback(null, value);
+      },
+      function (error) {
+        callback(error);
+      }
+    );
+  }
+
+  resolve4(hostname, options, callback) {
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    this._callback("resolve4", resolveFamily(String(hostname), 4), callback);
+  }
+
+  resolve6(hostname, options, callback) {
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    this._callback("resolve6", resolveFamily(String(hostname), 6), callback);
+  }
+
+  reverse(ip, callback) {
+    this._callback("reverse", native.reverse(String(ip)), callback);
+  }
+
+  cancel() {
+    this._cancelled = true;
+  }
+
+  setServers(servers) {
+    this._servers = Array.isArray(servers) ? servers.map(String) : [];
+  }
+
+  getServers() {
+    return this._servers.slice();
+  }
+}
+
+for (const name of [
+  "resolveAny",
+  "resolveCaa",
+  "resolveCname",
+  "resolveMx",
+  "resolveNaptr",
+  "resolveNs",
+  "resolvePtr",
+  "resolveSoa",
+  "resolveSrv",
+  "resolveTxt",
+]) {
+  Resolver.prototype[name] = makeUnsupported(name);
+}
+
+class PromisesResolver {
+  constructor(options) {
+    this._resolver = new Resolver(options);
+  }
+
+  resolve4(hostname) {
+    return resolveFamily(String(hostname), 4);
+  }
+
+  resolve6(hostname) {
+    return resolveFamily(String(hostname), 6);
+  }
+
+  reverse(ip) {
+    return native.reverse(String(ip));
+  }
+
+  cancel() {
+    this._resolver.cancel();
+  }
+
+  setServers(servers) {
+    this._resolver.setServers(servers);
+  }
+
+  getServers() {
+    return this._resolver.getServers();
+  }
+}
+
+for (const name of [
+  "resolveAny",
+  "resolveCaa",
+  "resolveCname",
+  "resolveMx",
+  "resolveNaptr",
+  "resolveNs",
+  "resolvePtr",
+  "resolveSoa",
+  "resolveSrv",
+  "resolveTxt",
+]) {
+  PromisesResolver.prototype[name] = promiseUnsupported(name);
+}
+
+module.exports.Resolver = Resolver;
+promises.Resolver = PromisesResolver;
+
 for (const name of [
   "resolveAny",
   "resolveCaa",
