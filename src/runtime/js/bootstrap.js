@@ -101,10 +101,7 @@
         return frames;
       }
       const lines = raw.split("\n");
-      const limit = typeof Error.stackTraceLimit === "number"
-        ? Error.stackTraceLimit
-        : 10;
-      for (let i = 0; i < lines.length && frames.length < limit; i++) {
+      for (let i = 0; i < lines.length; i++) {
         const trimmed = lines[i].trim();
         if (trimmed.indexOf("at ") !== 0) {
           continue;
@@ -131,6 +128,12 @@
       return frames;
     }
 
+    function stackLimit() {
+      return typeof Error.stackTraceLimit === "number"
+        ? Error.stackTraceLimit
+        : 10;
+    }
+
     Object.defineProperty(Error.prototype, "stack", {
       configurable: true,
       enumerable: false,
@@ -139,7 +142,7 @@
         const prepare = Error.prepareStackTrace;
         if (typeof prepare === "function") {
           try {
-            return prepare(this, parseCallSites(raw));
+            return prepare(this, parseCallSites(raw).slice(0, stackLimit()));
           } catch (ignored) {
             return raw;
           }
@@ -150,6 +153,56 @@
         originalStackDescriptor.set.call(this, value);
       },
     });
+
+    Error.captureStackTrace = function captureStackTrace(target, constructorOpt) {
+      if (target === null || target === undefined ||
+          (typeof target !== "object" && typeof target !== "function")) {
+        return;
+      }
+      const holder = new Error();
+      const raw = String(originalStackDescriptor.get.call(holder) || "");
+      let cached;
+      let hasCached = false;
+      function captureFrames() {
+        let frames = parseCallSites(raw);
+        while (frames.length > 0 &&
+               /^captureStackTrace\b/.test(frames[0].toString())) {
+          frames.shift();
+        }
+        const constructorName = constructorOpt !== null &&
+          constructorOpt !== undefined && typeof constructorOpt.name === "string"
+          ? constructorOpt.name
+          : "";
+        if (constructorName !== "") {
+          for (let i = 0; i < frames.length; i++) {
+            if (frames[i].getFunctionName() === constructorName) {
+              frames = frames.slice(i + 1);
+              break;
+            }
+          }
+        }
+        return frames.slice(0, stackLimit());
+      }
+      Object.defineProperty(target, "stack", {
+        configurable: true,
+        enumerable: false,
+        get() {
+          if (hasCached) {
+            return cached;
+          }
+          const prepare = Error.prepareStackTrace;
+          cached = typeof prepare === "function"
+            ? prepare(target, captureFrames())
+            : raw;
+          hasCached = true;
+          return cached;
+        },
+        set(value) {
+          cached = value;
+          hasCached = true;
+        },
+      });
+    };
   }
 
   if (typeof global.queueMicrotask !== "function") {
