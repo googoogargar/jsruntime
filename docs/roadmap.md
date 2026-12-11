@@ -75,7 +75,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | llhttp | ✅ built | local static llhttp 9.5.0 library staged to build/llhttp (HTTP server parser dependency) |
 | `http` | 🚧 | server: llhttp + net (http.Server, IncomingMessage, ServerResponse, chunked/Content-Length, keep-alive/pipelining, idle keep-alive timeout, malformed 400); client: OkHttp via JNI (http.request/get, buffered request/response, headers); http.Agent behaviour, streaming request bodies and http2 pending |
 | `https` | 🚧 | client through OkHttp (TLS handled by the JVM); https.createServer not implemented (server side is HTTP/1.1 llhttp only) |
-| `tls` | ✅ | client and server TLS through Java JSSE: tls.connect/TLSSocket with SNI, ALPN, rejectUnauthorized, peer certificate details, getProtocol/getCipher; tls.createServer with PEM cert/key, ALPN, **createSecureContext**/secureContext option and secureConnection events |
+| `tls` | 🚧 | JNI/JSSE TLS client+server, TLS sockets, ALPN, session info/cipher/protocol, peer certificate fields, **getCertificate local cert**, createSecureContext/secureContext, rejectUnauthorized, Android API 26 ALPN fallbacks. Custom CA chains remain |
 | OkHttp bridge | ✅ | Java HttpBridge on OkHttp's dispatcher with daemon threads; results posted to the loop thread through jsrt_loop_post_threadsafe; runtime exit is not blocked |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |

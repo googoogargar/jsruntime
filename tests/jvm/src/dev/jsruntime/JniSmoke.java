@@ -782,6 +782,8 @@ public final class JniSmoke {
                         "assert.strictEqual(secureContext.cert, cert);",
                         "assert.strictEqual(secureContext._jsrtSecureContext, true);",
                         "const server = tls.createServer({ secureContext: secureContext }, (socket) => {",
+                        "  const localCertificate = socket.getCertificate();",
+                        "  assert.ok(localCertificate.raw.length > 0 && typeof localCertificate.subject === 'string');",
                         "  socket.on('data', (chunk) => { socket.write('echo:' + chunk); socket.end(); });",
                         "});",
                         "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",

@@ -85,6 +85,27 @@ class TLSSocket extends Duplex {
     process.nextTick(() => this.destroy());
   }
 
+  getCertificate() {
+    if (this._options.cert === undefined || this._options.cert === null) {
+      return {};
+    }
+    if (this._certificate === undefined) {
+      const { X509Certificate } = require("node:crypto");
+      const certificate = new X509Certificate(String(this._options.cert));
+      this._certificate = {
+        subject: certificate.subject,
+        issuer: certificate.issuer,
+        valid_from: certificate.validFrom,
+        valid_to: certificate.validTo,
+        serialNumber: certificate.serialNumber,
+        fingerprint: certificate.fingerprint,
+        fingerprint256: certificate.fingerprint256,
+        raw: certificate.raw,
+      };
+    }
+    return this._certificate;
+  }
+
   getPeerCertificate() {
     if (!this._handle) {
       return {};
@@ -266,7 +287,10 @@ class Server extends EventEmitter {
           native.close(handle);
           return;
         }
-        const socket = new TLSSocket(handle, { rejectUnauthorized: false });
+        const socket = new TLSSocket(handle, {
+          rejectUnauthorized: false,
+          cert: this._options.cert,
+        });
         socket.encrypted = true;
         socket.alpnProtocol = native.alpnProtocol(handle);
         this._sockets.add(socket);
