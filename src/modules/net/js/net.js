@@ -425,6 +425,14 @@ class Socket extends Duplex {
     return this.off(event, listener);
   }
 
+  destroySoon() {
+    if (this.writableEnded) {
+      this.destroy();
+    } else {
+      this.end();
+    }
+  }
+
   destroy(error) {
     if (this._closed) {
       return this;

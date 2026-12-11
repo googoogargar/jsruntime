@@ -162,6 +162,21 @@ class ServerResponse extends Writable {
     return result;
   }
 
+  setHeaders(headers) {
+    if (headers instanceof Map) {
+      for (const [name, value] of headers) {
+        this.setHeader(name, value);
+      }
+      return this;
+    }
+    if (headers !== null && typeof headers === "object") {
+      for (const name of Object.keys(headers)) {
+        this.setHeader(name, headers[name]);
+      }
+    }
+    return this;
+  }
+
   getHeaderNames() {
     return Object.keys(this._headers);
   }
@@ -750,6 +765,10 @@ class ClientRequest extends Writable {
         self.emit("error", error);
       }
     );
+  }
+
+  flushHeaders() {
+    this._send();
   }
 
   abort() {

@@ -45,7 +45,7 @@ static const char *const main_source =
     "check('tty exports', typeof tty.isatty === 'function' && typeof tty.ReadStream === 'function' && typeof tty.WriteStream === 'function');\n"
     "check('tty isatty is false on mobile', tty.isatty(0) === false);\n"
     "const readStream = new tty.ReadStream(0);\n"
-    "check('tty ReadStream', readStream.isTTY === false && readStream.setRawMode(true) === readStream && readStream.isRaw() === true);\n"
+    "check('tty ReadStream', readStream.isTTY === false && readStream.setRawMode(true) === readStream && readStream.isRaw() === true && readStream.isPaused() === false);\n"
     "const writeStream = new tty.WriteStream(1);\n"
     "check('tty WriteStream', writeStream.columns === 80 && writeStream.rows === 24 && writeStream.write('x') === true);\n"
     "check('tty window/colors', writeStream.getWindowSize().join('x') === '80x24' && writeStream.getColorDepth() === 1 && writeStream.hasColors() === false);\n"

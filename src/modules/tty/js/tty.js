@@ -26,6 +26,10 @@ class ReadStream extends EventEmitter {
     return this._raw;
   }
 
+  isPaused() {
+    return false;
+  }
+
   setEncoding() {
     return this;
   }
