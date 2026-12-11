@@ -30,7 +30,7 @@ napi子项目：提供napi原生模块加载的能力，仅实现napi接口与uv
 
 wasm子项目：集成wasm运行时，实现web标准的WebAssembly接口面，禁用jit
 
-以下模块（注：各自为一个子项目）严格对照nodejs行为实现：assert，async context，async hooks，buffer，domain，events，stream/iter，path，punycode，querystrings，stream，string decoder，timers，url，utils，vm，web streams api
+以下模块（注：各自为一个子项目）严格对照nodejs行为实现：assert，async context，async hooks，buffer，domain，events，module，stream/iter，path，punycode，querystrings，stream，string decoder，timers，url，utils，vm，web streams api
 
 以下模块在安卓上存在一些可接受的平台特定差异，nodejs行为部分对照，部分参考：os，process。process的stdout/stderr直接同步打印，stdin用epoll，信号用自管道接入epoll
 
@@ -66,8 +66,10 @@ temporal子项目：直接转发temporal polyfill
 
 关于art（Android runtime）接口：项目目标api level为>=26，i.e. art接口只能调用<=26时就已经有了的接口。鉴于开发环境下不便实际调试，因此允许art调用在未经测试的情况下上线，做好出错回退即可
 
+下游框架出于移动端平台的特殊需求，可能需要对内置模块做一些特殊的处理。我们定义一个特殊的时态，在这个时态的作用域中暴露__transformBuiltin(name, cb)接口，用于改变内建核心库或模块导入解析的行为。新增对外接口，用于以此时态执行脚本，下游可以在运行程序入口脚本之前以此干预运行时行为
+
 最终交付的产物：
-1. 运行时动态库（安卓arm64与x64），打包了运行时核心及各模块实现，内部js源码已预编译为qbc字节码。暴露可供上层java调用的jni接口
+1. 运行时动态库（安卓arm64与x64，api level=26），打包了运行时核心及各模块实现，内部js源码已预编译为qbc字节码。暴露可供上层java调用的jni接口
 2. okhttp单jar
 交付产物体积须最小化，动态库应剥离调试符号
 
