@@ -136,6 +136,22 @@ class Console {
     }
   }
 
+  timeStamp() {
+    /* no-op: performance marks are not emitted by this runtime */
+  }
+
+  profile() {
+    /* no-op: V8 profiling is unavailable */
+  }
+
+  profileEnd() {
+    /* no-op */
+  }
+
+  dirxml() {
+    return this.log.apply(this, arguments);
+  }
+
   table(data) {
     this._write(this._stdout, this._indent + util.inspect(data));
   }
