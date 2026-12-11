@@ -88,3 +88,24 @@ tools/test.sh host
 - [docs/dependencies.md](docs/dependencies.md) — third-party pins and policies
 - [docs/conventions.md](docs/conventions.md) — code and repository hygiene
 - [docs/roadmap.md](docs/roadmap.md) — component status and milestones
+
+## Known limitations
+
+The runtime targets Node.js behaviour on Android, with a few deliberate limits
+documented here so downstream projects can plan around them:
+
+- **WebAssembly** runs on wasm3 without JIT. Imported memories/tables, mutable
+  imported globals, `Memory.grow`, `Table.set/grow` and WASI are not supported;
+  exported tables are read-only views.
+- **async_hooks**: Promise `init`/`promiseResolve`, `.then` callbacks and
+  async/await resumption emit before/after with AsyncLocalStorage restoration;
+  Promise `destroy` is not emitted (GC-driven) and promise reaction internals
+  beyond those hooks are not instrumented.
+- **child_process IPC** is not implemented; `fork()` is approximated by
+  `spawn()` and `send()` reports the limitation.
+- **worker_threads** uses ShadowRealm-based pseudo workers (no real OS threads;
+  SharedArrayBuffer/Atomics are shims).
+- **TLS**: PEM certificate/key server contexts, SNI, ALPN and peer-certificate
+  inspection are supported; per-server client-certificate chains and custom
+  secure-context mutation are not.
+- **vm**: `SourceTextModule`/`SyntheticModule` are not implemented.

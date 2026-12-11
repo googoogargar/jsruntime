@@ -94,6 +94,7 @@ static const char *const main_source =
     "    check('Blob text', (await blob.text()) === 'hello');\n"
     "    const buffer = await blob.arrayBuffer();\n"
     "    check('Blob arrayBuffer', buffer.byteLength === 5 && new Uint8Array(buffer)[0] === 104);\n"
+    "    check('Blob bytes', (await blob.bytes()).length === 5 && (await blob.bytes())[0] === 104);\n"
     "    const timeoutSignal = AbortSignal.timeout(5);\n"
     "    await new Promise((resolve) => timeoutSignal.addEventListener('abort', resolve));\n"
     "    check('AbortSignal.timeout', timeoutSignal.aborted === true);\n"

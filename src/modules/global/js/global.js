@@ -207,6 +207,10 @@ class Blob {
     return Promise.resolve(this._buffer().toString("utf8"));
   }
 
+  bytes() {
+    return Promise.resolve(new Uint8Array(this._buffer()));
+  }
+
   slice(start, end, contentType) {
     const bytes = this._buffer();
     const from = start === undefined ? 0 : start < 0 ? Math.max(bytes.length + start, 0) : Math.min(start, bytes.length);
