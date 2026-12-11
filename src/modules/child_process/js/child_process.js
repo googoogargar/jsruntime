@@ -106,6 +106,27 @@ class ChildProcess extends EventEmitter {
       return;
     }
     process.nextTick(() => this.emit("spawn"));
+    if (options.signal !== undefined && options.signal !== null) {
+      const signal = options.signal;
+      const self = this;
+      const onAbort = function () {
+        if (self._exited) {
+          return;
+        }
+        const error = new Error("The operation was aborted");
+        error.name = "AbortError";
+        error.code = "ABORT_ERR";
+        self.kill("SIGTERM");
+        self.emit("error", error);
+      };
+      this._abortSignal = signal;
+      this._abortListener = onAbort;
+      if (signal.aborted) {
+        process.nextTick(onAbort);
+      } else {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+    }
     this._pump(1, this.stdout);
     this._pump(2, this.stderr);
     // Exit detection uses the loop's epoll timers (no thread-pool blocking).
@@ -118,6 +139,11 @@ class ChildProcess extends EventEmitter {
         clearInterval(this._exitTimer);
         this._exitTimer = null;
         this.exitCode = code;
+        this._exited = true;
+        if (this._abortSignal !== undefined) {
+          this._abortSignal.removeEventListener("abort", this._abortListener);
+          this._abortSignal = undefined;
+        }
         this.emit("exit", code, null);
         this.emit("close", code, null);
       }
@@ -141,7 +167,11 @@ class ChildProcess extends EventEmitter {
         }
       }
     } catch (error) {
-      readable.destroy(error);
+      if (readable.listenerCount("error") > 0) {
+        readable.destroy(error);
+      } else {
+        readable.push(null);
+      }
     }
   }
 
