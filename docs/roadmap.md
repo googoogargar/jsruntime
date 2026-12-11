@@ -86,7 +86,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ✅ | Event/EventTarget, AbortController/AbortSignal (abort/timeout/any), Blob/File, atob/btoa, structuredClone, queueMicrotask, navigator and lazy **globalThis.crypto** (WebCrypto) plus URL globals |
+| `global` | ✅ | EventTarget/Event, AbortController/Signal, Blob/File, structuredClone, atob/btoa, DOMException, **Error.prepareStackTrace/CallSite**, Node globals wired lazily |
 | `intl` (JNI) | ⬜ | |
 | `temporal` (polyfill) | ⬜ | |
 | Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
