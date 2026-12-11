@@ -1562,6 +1562,53 @@ static JSValue native_verify_pss(JSContext *ctx, JSValueConst this_val, int argc
   return JS_NewBool(ctx, valid != 0);
 }
 
+static JSValue rsa_pkcs1_call(JSContext *ctx, JSValueConst *argv,
+                              const char *method, const char *signature,
+                              bool encrypt) {
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  const uint8_t *data = NULL;
+  size_t length = 0;
+  if (value_bytes(ctx, argv[0], &data, &length) != 0) {
+    return JS_ThrowTypeError(ctx, "data must be a Buffer");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID fn = (*env)->GetStaticMethodID(env, bridge, method, signature);
+  jbyteArray jdata = jbyte_array(env, data, length);
+  jstring key = jstring_from_js(env, ctx, argv[1]);
+  jbyteArray result = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, fn, encrypt ? jdata : jdata, key);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, key);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue output = byte_array_to_buffer(ctx, env, result);
+  (*env)->DeleteLocalRef(env, result);
+  return output;
+}
+
+static JSValue native_rsa_pkcs1_encrypt(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  return rsa_pkcs1_call(ctx, argv, "rsaPkcs1Encrypt",
+                        "([BLjava/lang/String;)[B", true);
+}
+
+static JSValue native_rsa_pkcs1_decrypt(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  return rsa_pkcs1_call(ctx, argv, "rsaPkcs1Decrypt",
+                        "([BLjava/lang/String;)[B", false);
+}
+
 static JSValue native_rsa_encrypt(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
@@ -1733,6 +1780,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("ecdhCompute", native_ecdh_compute, 2);
   DEFINE("checkPrime", native_check_prime, 1);
   DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
+  DEFINE("rsaPkcs1Encrypt", native_rsa_pkcs1_encrypt, 2);
+  DEFINE("rsaPkcs1Decrypt", native_rsa_pkcs1_decrypt, 2);
   DEFINE("rsaDecrypt", native_rsa_decrypt, 2);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_crypto", native,

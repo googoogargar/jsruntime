@@ -228,6 +228,24 @@ public final class CryptoBridge {
         return new String[] { privatePem, publicPem };
     }
 
+    public static byte[] rsaPkcs1Encrypt(byte[] data, String publicKeyPem)
+            throws Exception {
+        PublicKey key = readPublicKey(publicKeyPem);
+        javax.crypto.Cipher cipher =
+                javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key);
+        return cipher.doFinal(data);
+    }
+
+    public static byte[] rsaPkcs1Decrypt(byte[] data, String privateKeyPem)
+            throws Exception {
+        PrivateKey key = readPrivateKey(privateKeyPem);
+        javax.crypto.Cipher cipher =
+                javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key);
+        return cipher.doFinal(data);
+    }
+
     public static byte[] rsaEncrypt(byte[] data, String publicKeyPem) throws Exception {
         PublicKey key = readPublicKey(publicKeyPem);
         Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");

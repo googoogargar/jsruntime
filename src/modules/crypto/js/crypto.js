@@ -1057,12 +1057,73 @@ function verify(algorithm, data, key, signature) {
   );
 }
 
-function publicEncrypt(key, data) {
-  return Buffer.from(native.rsaEncrypt(toBuffer(data), keyPem(key)));
+const constants = {
+  RSA_PKCS1_PADDING: 1,
+  RSA_SSLV23_PADDING: 2,
+  RSA_NO_PADDING: 3,
+  RSA_PKCS1_OAEP_PADDING: 4,
+  RSA_X931_PADDING: 5,
+  RSA_PKCS1_PSS_PADDING: 6,
+  POINT_CONVERSION_UNCOMPRESSED: 4,
+  POINT_CONVERSION_COMPRESSED: 2,
+  POINT_CONVERSION_HYBRID: 6,
+};
+
+function javaHashName(hash) {
+  try {
+    return normalizeDigest(hash).java;
+  } catch (ignored) {
+    return String(hash);
+  }
 }
 
-function privateDecrypt(key, data) {
-  return Buffer.from(native.rsaDecrypt(toBuffer(data), keyPem(key)));
+function encryptionOptions(key, options) {
+  if (options !== null && typeof options === "object" && options.key !== undefined) {
+    return { key: options.key, options: options };
+  }
+  return { key: key, options: options !== null && typeof options === "object" ? options : {} };
+}
+
+function publicEncrypt(key, data, options) {
+  const normalized = encryptionOptions(key, options);
+  const padding = normalized.options.padding !== undefined
+    ? Number(normalized.options.padding)
+    : constants.RSA_PKCS1_OAEP_PADDING;
+  if (padding === constants.RSA_PKCS1_PADDING) {
+    return Buffer.from(native.rsaPkcs1Encrypt(toBuffer(data),
+                                               keyPem(normalized.key)));
+  }
+  if (padding !== constants.RSA_PKCS1_OAEP_PADDING) {
+    const error = new Error("Unsupported RSA padding for publicEncrypt");
+    error.code = "ERR_CRYPTO_INVALID_PADDING";
+    throw error;
+  }
+  const hash = javaHashName(normalized.options.oaepHash !== undefined
+    ? normalized.options.oaepHash : "sha1");
+  const label = normalized.options.oaepLabel !== undefined
+    ? toBuffer(normalized.options.oaepLabel) : undefined;
+  return oaepEncrypt(normalized.key, toBuffer(data), hash, label);
+}
+
+function privateDecrypt(key, data, options) {
+  const normalized = encryptionOptions(key, options);
+  const padding = normalized.options.padding !== undefined
+    ? Number(normalized.options.padding)
+    : constants.RSA_PKCS1_OAEP_PADDING;
+  if (padding === constants.RSA_PKCS1_PADDING) {
+    return Buffer.from(native.rsaPkcs1Decrypt(toBuffer(data),
+                                               keyPem(normalized.key)));
+  }
+  if (padding !== constants.RSA_PKCS1_OAEP_PADDING) {
+    const error = new Error("Unsupported RSA padding for privateDecrypt");
+    error.code = "ERR_CRYPTO_INVALID_PADDING";
+    throw error;
+  }
+  const hash = javaHashName(normalized.options.oaepHash !== undefined
+    ? normalized.options.oaepHash : "sha1");
+  const label = normalized.options.oaepLabel !== undefined
+    ? toBuffer(normalized.options.oaepLabel) : undefined;
+  return oaepDecrypt(normalized.key, toBuffer(data), hash, label);
 }
 
 function jwkExport(pem, isPrivate) {
@@ -1141,6 +1202,7 @@ module.exports = {
   ecdhCompute: ecdhCompute,
   oaepEncrypt: oaepEncrypt,
   oaepDecrypt: oaepDecrypt,
+  constants: constants,
   signPss: signPss,
   verifyPss: verifyPss,
   createVerify: createVerify,
