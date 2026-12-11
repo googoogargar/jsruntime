@@ -118,6 +118,58 @@ function stripTypeScriptTypes(code, options) {
   return transform.stripTypes(String(code), filename);
 }
 
+function findPackageJSON(specifier, base) {
+  const request = String(specifier);
+  if (request.indexOf("node:") === 0 || request.indexOf("data:") === 0) {
+    return undefined;
+  }
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const start = base !== undefined && base !== null
+    ? String(base)
+    : process.cwd();
+  let directory;
+  if (request[0] === "." || request[0] === "/") {
+    const resolved = path.resolve(start, request);
+    try {
+      directory = fs.statSync(resolved).isDirectory()
+        ? resolved
+        : path.dirname(resolved);
+    } catch (ignored) {
+      directory = path.dirname(resolved);
+    }
+  } else {
+    const parts = request.split("/");
+    const packageName = parts[0][0] === "@"
+      ? parts.slice(0, 2).join("/")
+      : parts[0];
+    let current = path.resolve(start);
+    for (;;) {
+      const candidate = path.join(current, "node_modules", packageName,
+                                  "package.json");
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+      const parent = path.dirname(current);
+      if (parent === current) {
+        return undefined;
+      }
+      current = parent;
+    }
+  }
+  for (;;) {
+    const candidate = path.join(directory, "package.json");
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) {
+      return undefined;
+    }
+    directory = parent;
+  }
+}
+
 function syncBuiltinESMExports() {
   return undefined;
 }
@@ -161,6 +213,7 @@ Module.Module = Module;
 Module.builtinModules = builtinModules;
 Module.isBuiltin = isBuiltin;
 Module.createRequire = createRequire;
+Module.findPackageJSON = findPackageJSON;
 Module.syncBuiltinESMExports = syncBuiltinESMExports;
 Module.stripTypeScriptTypes = stripTypeScriptTypes;
 
