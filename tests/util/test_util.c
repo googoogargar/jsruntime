@@ -70,6 +70,8 @@ static const char *const main_source =
     "function callSiteProbe() { return util.getCallSites(2); }\n"
     "const callSites = callSiteProbe();\n"
     "check('getCallSites', Array.isArray(callSites) && callSites.length >= 1 && typeof callSites[0].scriptName === 'string' && typeof callSites[0].lineNumber === 'number');\n"
+    "check('types typed arrays', util.types.isInt32Array(new Int32Array(1)) && util.types.isFloat64Array(new Float64Array(1)) && util.types.isDataView(new DataView(new ArrayBuffer(1))));\n"
+    "check('types boxed primitives', util.types.isNumberObject(new Number(1)) && util.types.isBoxedPrimitive(new String('x')) && util.types.isWeakSet(new WeakSet()));\n"
     "(async () => {\n"
     "  const controller = new AbortController();\n"
     "  const pending = util.aborted(controller.signal);\n"

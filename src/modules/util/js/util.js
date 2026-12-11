@@ -418,6 +418,78 @@ const types = {
   isGeneratorFunction: function isGeneratorFunction(value) {
     return typeof value === "function" && /^function\*/.test(Function.prototype.toString.call(value));
   },
+  isArgumentsObject: function isArgumentsObject(value) {
+    return Object.prototype.toString.call(value) === "[object Arguments]";
+  },
+  isDataView: function isDataView(value) {
+    return typeof DataView !== "undefined" && value instanceof DataView;
+  },
+  isInt8Array: function isInt8Array(value) {
+    return typeof Int8Array !== "undefined" && value instanceof Int8Array;
+  },
+  isInt16Array: function isInt16Array(value) {
+    return typeof Int16Array !== "undefined" && value instanceof Int16Array;
+  },
+  isInt32Array: function isInt32Array(value) {
+    return typeof Int32Array !== "undefined" && value instanceof Int32Array;
+  },
+  isUint8ClampedArray: function isUint8ClampedArray(value) {
+    return typeof Uint8ClampedArray !== "undefined" && value instanceof Uint8ClampedArray;
+  },
+  isUint16Array: function isUint16Array(value) {
+    return typeof Uint16Array !== "undefined" && value instanceof Uint16Array;
+  },
+  isUint32Array: function isUint32Array(value) {
+    return typeof Uint32Array !== "undefined" && value instanceof Uint32Array;
+  },
+  isFloat32Array: function isFloat32Array(value) {
+    return typeof Float32Array !== "undefined" && value instanceof Float32Array;
+  },
+  isFloat64Array: function isFloat64Array(value) {
+    return typeof Float64Array !== "undefined" && value instanceof Float64Array;
+  },
+  isBigInt64Array: function isBigInt64Array(value) {
+    return typeof BigInt64Array !== "undefined" && value instanceof BigInt64Array;
+  },
+  isBigUint64Array: function isBigUint64Array(value) {
+    return typeof BigUint64Array !== "undefined" && value instanceof BigUint64Array;
+  },
+  isWeakMap: function isWeakMap(value) {
+    return typeof WeakMap !== "undefined" && value instanceof WeakMap;
+  },
+  isWeakSet: function isWeakSet(value) {
+    return typeof WeakSet !== "undefined" && value instanceof WeakSet;
+  },
+  isNumberObject: function isNumberObject(value) {
+    return Object.prototype.toString.call(value) === "[object Number]";
+  },
+  isStringObject: function isStringObject(value) {
+    return Object.prototype.toString.call(value) === "[object String]";
+  },
+  isBooleanObject: function isBooleanObject(value) {
+    return Object.prototype.toString.call(value) === "[object Boolean]";
+  },
+  isSymbolObject: function isSymbolObject(value) {
+    return Object.prototype.toString.call(value) === "[object Symbol]";
+  },
+  isBigIntObject: function isBigIntObject(value) {
+    return Object.prototype.toString.call(value) === "[object BigInt]";
+  },
+  isBoxedPrimitive: function isBoxedPrimitive(value) {
+    return types.isNumberObject(value) || types.isStringObject(value) ||
+      types.isBooleanObject(value) || types.isSymbolObject(value) ||
+      types.isBigIntObject(value);
+  },
+  isKeyObject: function isKeyObject(value) {
+    return value !== null && typeof value === "object" &&
+      value.constructor !== undefined && value.constructor.name === "KeyObject" &&
+      typeof value.type === "string";
+  },
+  isCryptoKey: function isCryptoKey(value) {
+    return value !== null && typeof value === "object" &&
+      value.algorithm !== undefined && value.extractable !== undefined &&
+      Array.isArray(value.usages) && value._material !== undefined;
+  },
 };
 
 function deprecate(fn, message) {
