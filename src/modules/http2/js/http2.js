@@ -73,6 +73,10 @@ class Http2Session extends EventEmitter {
     this.destroyed = false;
   }
 
+  setLocalWindowSize(size) {
+    this.state.localWindowSize = Number(size);
+  }
+
   close(callback) {
     this.closed = true;
     if (this.socket !== undefined && this.socket !== null) {
