@@ -946,44 +946,41 @@ class Response {
   }
 }
 
-async function fetch(input, init) {
-  const request = input instanceof Request ? new Request(input, init)
-                                           : new Request(input, init);
+async function performFetch(request, redirectCount) {
   let requestBody = request._bytes;
   if (requestBody !== null && isBodyStream(requestBody)) {
     requestBody = await readBodyStream(requestBody);
   }
-  return new Promise(function (resolve, reject) {
-    const url = new URL(request.url);
-    const transport = url.protocol === "https:"
-      ? require("node:https")
-      : require("node:http");
-    const headers = {};
-    for (const [name, value] of request.headers.entries()) {
-      headers[name] = value;
-    }
-    const options = {
-      method: request.method,
-      headers: headers,
-    };
-    if (request.signal !== null && request.signal !== undefined) {
-      options.signal = request.signal;
-    }
-    const clientRequest = transport.request(url, options, function (response) {
+  const url = new URL(request.url);
+  const transport = url.protocol === "https:"
+    ? require("node:https")
+    : require("node:http");
+  const headers = {};
+  for (const [name, value] of request.headers.entries()) {
+    headers[name] = value;
+  }
+  const options = {
+    method: request.method,
+    headers: headers,
+  };
+  if (request.signal !== null && request.signal !== undefined) {
+    options.signal = request.signal;
+  }
+  const response = await new Promise(function (resolve, reject) {
+    const clientRequest = transport.request(url, options, function (incoming) {
       const chunks = [];
-      response.on("data", function (chunk) {
+      incoming.on("data", function (chunk) {
         chunks.push(Buffer.from(chunk));
       });
-      response.on("end", function () {
-        const result = new Response(Buffer.concat(chunks), {
-          status: response.statusCode,
-          statusText: response.statusMessage,
-          headers: response.headers,
+      incoming.on("end", function () {
+        resolve(new Response(Buffer.concat(chunks), {
+          status: incoming.statusCode,
+          statusText: incoming.statusMessage,
+          headers: incoming.headers,
           url: request.url,
-        });
-        resolve(result);
+        }));
       });
-      response.on("error", reject);
+      incoming.on("error", reject);
     });
     clientRequest.on("error", reject);
     if (requestBody !== null && requestBody.length > 0 &&
@@ -992,6 +989,55 @@ async function fetch(input, init) {
     }
     clientRequest.end();
   });
+
+  const isRedirect = response.status === 301 || response.status === 302 ||
+    response.status === 303 || response.status === 307 || response.status === 308;
+  if (!isRedirect) {
+    return response;
+  }
+  if (request.redirect === "error") {
+    await response._consume();
+    throw new TypeError("Redirect encountered with redirect: 'error'");
+  }
+  if (request.redirect !== "follow") {
+    return response;
+  }
+  if (redirectCount >= 20) {
+    await response._consume();
+    throw new TypeError("Redirect count exceeded");
+  }
+  const location = response.headers.get("location");
+  if (location === null) {
+    return response;
+  }
+  await response._consume();
+  let method = request.method;
+  let body = requestBody;
+  if (response.status === 303 ||
+      ((response.status === 301 || response.status === 302) &&
+       method === "POST")) {
+    method = "GET";
+    body = null;
+  }
+  const next = new Request(new URL(location, request.url).href, {
+    method: method,
+    headers: request.headers,
+    body: body,
+    signal: request.signal,
+    redirect: "follow",
+    credentials: request.credentials,
+    mode: request.mode,
+    referrer: request.referrer,
+  });
+  const finalResponse = await performFetch(next, redirectCount + 1);
+  finalResponse.redirected = true;
+  return finalResponse;
+}
+
+async function fetch(input, init) {
+  const request = input instanceof Request ? new Request(input, init)
+                                           : new Request(input, init);
+  return performFetch(request, 0);
 }
 
 const exported = {

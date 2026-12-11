@@ -37,6 +37,8 @@ public final class HttpBridge {
             }));
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .dispatcher(DISPATCHER)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
