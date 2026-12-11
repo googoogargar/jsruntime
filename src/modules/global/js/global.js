@@ -8,6 +8,24 @@
 const { Buffer } = require("node:buffer");
 const process = require("node:process");
 
+if (typeof Error.captureStackTrace !== "function") {
+  Error.captureStackTrace = function captureStackTrace(target, constructorOpt) {
+    if (target === null || typeof target !== "object") {
+      return;
+    }
+    try {
+      const holder = {};
+      Error.captureStackTraceHolder = holder;
+      target.stack = String(new Error().stack || "");
+    } catch (ignored) {
+      /* best effort: stack capture must never throw */
+    }
+  };
+}
+if (typeof Error.stackTraceLimit !== "number") {
+  Error.stackTraceLimit = 10;
+}
+
 class DOMException extends Error {
   constructor(message, name) {
     super(message === undefined ? "" : String(message));

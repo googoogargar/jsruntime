@@ -104,7 +104,9 @@ documented here so downstream projects can plan around them:
 - **child_process IPC** is not implemented; `fork()` is approximated by
   `spawn()` and `send()` reports the limitation.
 - **worker_threads** uses ShadowRealm-based pseudo workers (no real OS threads;
-  SharedArrayBuffer/Atomics are shims).
+  SharedArrayBuffer/Atomics are shims). `eval: true` workers get a CommonJS
+  prelude (`require`, `module`, `exports`, `__filename`, `__dirname`) whose
+  `require` currently resolves `worker_threads` only.
 - **TLS**: PEM certificate/key server contexts, SNI, ALPN and peer-certificate
   inspection are supported; per-server client-certificate chains and custom
   secure-context mutation are not.
@@ -135,6 +137,8 @@ __transformBuiltin('*', (specifier, parentFilename) => {
 - `'*'` (or any name starting with `resolve:`) installs a resolver hook
   `callback(specifier, parentFilename)`; a returned string replaces the
   specifier for CommonJS `require`/`require.resolve` and the runtime's ESM
-  resolution helper.
+  resolution helper. Returning `{ source, filename }` supplies the module
+  contents directly (the filename is used for the cache/stack, e.g.
+  `{ source: "...", filename: "virtual:config.js" }`).
 - `__transformBuiltin` is removed when the transform script finishes; the
   registrations stay active for the runtime lifetime.

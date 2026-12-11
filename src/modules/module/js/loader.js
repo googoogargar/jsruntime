@@ -34,6 +34,19 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
   const cache = Object.create(null);
   let mainModule = null;
 
+  const requireExtensions = Object.create(null);
+  function defaultExtensionHandler() {}
+  defaultExtensionHandler.defaultHandler = true;
+  requireExtensions[".js"] = defaultExtensionHandler;
+  requireExtensions[".json"] = defaultExtensionHandler;
+  requireExtensions[".node"] = defaultExtensionHandler;
+  Object.defineProperty(globalThis, "__jsrt_module_extensions", {
+    value: requireExtensions,
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+
   const builtinTransformRegistry = Object.create(null);
   const resolveTransformRegistry = [];
   const transformedBuiltinCache = Object.create(null);
@@ -73,6 +86,15 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     let value = String(specifier);
     for (let i = 0; i < resolveTransformRegistry.length; i++) {
       const next = resolveTransformRegistry[i](value, parentFilename);
+      if (next !== null && typeof next === "object" &&
+          typeof next.source === "string") {
+        return {
+          source: next.source,
+          filename: next.filename !== undefined
+            ? String(next.filename)
+            : "virtual:" + String(specifier),
+        };
+      }
       if (typeof next === "string" && next.length > 0 && next !== value) {
         value = next;
       }
@@ -568,6 +590,17 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
         );
       }
       const transformed = applyResolveTransforms(request, module.filename);
+      if (transformed !== null && typeof transformed === "object") {
+        const filename = transformed.filename;
+        if (cache[filename] !== undefined) {
+          return cache[filename].exports;
+        }
+        const virtualModule = createModule(filename, module);
+        virtualModule.source = transformed.source;
+        cache[filename] = virtualModule;
+        executeModule(virtualModule);
+        return virtualModule.exports;
+      }
       if (isBuiltin(transformed)) {
         return getBuiltin(transformed);
       }
@@ -582,6 +615,9 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
         );
       }
       const transformed = applyResolveTransforms(request, module.filename);
+      if (transformed !== null && typeof transformed === "object") {
+        return transformed.filename;
+      }
       if (isBuiltin(transformed)) {
         return transformed;
       }
@@ -589,6 +625,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     };
     require.cache = cache;
     require.main = mainModule;
+    require.extensions = requireExtensions;
     return require;
   }
 
@@ -621,6 +658,19 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
 
   function executeModule(module) {
     const filename = module.filename;
+    const extensionIndex = filename.lastIndexOf(".");
+    if (extensionIndex !== -1) {
+      const extension = filename.slice(extensionIndex);
+      const handler = requireExtensions[extension];
+      if (typeof handler === "function" && handler.defaultHandler !== true) {
+        handler(module, filename);
+        module.loaded = true;
+        if (module.parent !== null) {
+          module.parent.children.push(module);
+        }
+        return;
+      }
+    }
     if (filename.slice(-5) === ".json") {
       module.exports = readJsonModule(
         filename,
@@ -652,7 +702,8 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       module.loaded = true;
       return;
     }
-    let source = native.readFile(filename);
+    let source = module.source !== undefined ? module.source
+      : native.readFile(filename);
     preloadDynamicImports(source, filename);
     if (source !== null && filename.slice(-3) === ".ts") {
       const stripped = makeRequire(module)("node:module_transform").stripTypes(

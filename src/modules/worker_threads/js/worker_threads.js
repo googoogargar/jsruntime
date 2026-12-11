@@ -223,14 +223,29 @@ class Worker extends EventEmitter {
       const source = this._eval ? this._filename
         : fs.readFileSync(this._filename, "utf8");
       const realm = new ShadowRealm();
+      const workerFilename = this._eval ? "[worker eval]" : this._filename;
+      const workerDirname = this._eval ? "." :
+        this._filename.slice(0, this._filename.lastIndexOf("/")) || ".";
       const prelude =
         "(function () {" +
         "globalThis.__jsrt_outbox = [];" +
         "globalThis.postMessage = function (value) { globalThis.__jsrt_outbox.push(value); };" +
+        "globalThis.module = { exports: {} };" +
+        "globalThis.exports = globalThis.module.exports;" +
+        "globalThis.__filename = " + JSON.stringify(workerFilename) + ";" +
+        "globalThis.__dirname = " + JSON.stringify(workerDirname) + ";" +
         "globalThis.parentPort = {" +
         "  postMessage: function (value) { globalThis.__jsrt_outbox.push(value); }," +
         "  start: function () {}," +
         "  close: function () {}" +
+        "};" +
+        "globalThis.require = function (name) {" +
+        "  var key = String(name).replace(/^node:/, '');" +
+        "  if (key === 'worker_threads') {" +
+        "    return { parentPort: globalThis.parentPort, isMainThread: false," +
+        "             workerData: globalThis.workerData, threadId: " + this.threadId + " };" +
+        "  }" +
+        "  throw new Error(\"Cannot find module '\" + name + \"' in worker\");" +
         "};" +
         "globalThis.workerData = " +
         JSON.stringify(this.workerData === undefined ? null : this.workerData) +

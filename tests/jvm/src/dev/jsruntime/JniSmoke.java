@@ -128,6 +128,12 @@ public final class JniSmoke {
                         "});",
                         "__transformBuiltin('*', (specifier) => {",
                         "  return specifier === '@virtual-path' ? 'node:path' : undefined;",
+                        "});",
+                        "__transformBuiltin('*', (specifier) => {",
+                        "  return specifier === '@virtual-source' ? {",
+                        "    filename: 'virtual-source.js',",
+                        "    source: 'module.exports = { value: 7 };',",
+                        "  } : undefined;",
                         "});").getBytes(StandardCharsets.UTF_8));
                 Files.write(mainPath, String.join("\n",
                         "const assert = require('node:assert');",
@@ -135,6 +141,8 @@ public final class JniSmoke {
                         "assert.strictEqual(path.injected(), 'yes');",
                         "const virtual = require('@virtual-path');",
                         "assert.strictEqual(virtual.basename('/a/b'), 'b');",
+                        "const virtualSource = require('@virtual-source');",
+                        "assert.strictEqual(virtualSource.value, 7);",
                         "globalThis.__transformMainOk = true;").getBytes(StandardCharsets.UTF_8));
                 check(transformRuntime.runTransformMain(transformPath.toString()) == 0,
                         "transform phase entry point ran");

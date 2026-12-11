@@ -129,7 +129,9 @@ Module.prototype.load = function load(id) {
 };
 
 Module._cache = Object.create(null);
-Module._extensions = { ".js": function () {} };
+Module._extensions = globalThis.__jsrt_module_extensions || {
+  ".js": function () {},
+};
 Module._load = function _load(request, parent) {
   const base = parent !== null && parent !== undefined && parent.filename
     ? parent.filename
