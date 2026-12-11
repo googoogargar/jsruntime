@@ -541,6 +541,12 @@ function rename(oldPath, newPath, callback) {
 /* ------------------------------------------------------------------------- */
 
 const promises = {
+  glob: async function* globPromise(pattern, options) {
+    const matches = await globAsync(pattern, options);
+    for (const match of matches) {
+      yield match;
+    }
+  },
   readFile: async function readFile(path, options) {
     const opts = normalizeOptions(options);
     const result = await withAbort(native.readFile(toPath(path)), opts.signal);
