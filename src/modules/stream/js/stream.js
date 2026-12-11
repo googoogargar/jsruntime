@@ -235,6 +235,14 @@ class Readable extends Stream {
     return result;
   }
 
+  async toArray() {
+    const chunks = [];
+    for await (const chunk of this) {
+      chunks.push(chunk);
+    }
+    return chunks;
+  }
+
   read(n) {
     const state = this._readableState;
     if (state.destroyed) {

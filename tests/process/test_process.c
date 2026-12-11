@@ -77,7 +77,7 @@ static const char *const main_source =
     "check('cwd matches process.cwd()', process.cwd() === path.resolve('.'));\n"
     "check('env object', typeof process.env === 'object' && process.env !== null && typeof process.env.PATH === 'string');\n"
     "check('version', /^v[0-9]+\\.[0-9]+\\.[0-9]+/.test(process.version));\n"
-    "check('versions', typeof process.versions.jsruntime === 'string');\n"
+    "check('versions', typeof process.versions.jsruntime === 'string' && process.versions.node.split('.')[0] === '22');\n"
     "check('argv', Array.isArray(process.argv) && process.argv.length >= 1);\n"
     "const t0 = process.hrtime();\n"
     "check('hrtime array', Array.isArray(t0) && t0.length === 2 && typeof t0[0] === 'number' && typeof t0[1] === 'number');\n"

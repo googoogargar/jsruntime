@@ -64,6 +64,7 @@ typedef enum {
   kOpFtruncate,
   kOpStatfs,
   kOpFutimes,
+  kOpRm,
 } fs_op_t;
 
 typedef struct {
@@ -416,6 +417,64 @@ static void run_readdir(jsrt_fs_task_t *base) {
     task->name_count++;
   }
   closedir(directory);
+}
+
+static int remove_tree(const char *path, bool recursive, bool force) {
+  struct stat info;
+  if (lstat(path, &info) != 0) {
+    return force && errno == ENOENT ? 0 : -1;
+  }
+  if (S_ISDIR(info.st_mode) && !S_ISLNK(info.st_mode)) {
+    if (!recursive) {
+      errno = EISDIR;
+      return -1;
+    }
+    DIR *directory = opendir(path);
+    if (directory == NULL) {
+      return force && errno == ENOENT ? 0 : -1;
+    }
+    struct dirent *entry;
+    int result = 0;
+    while ((entry = readdir(directory)) != NULL) {
+      if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+        continue;
+      }
+      size_t length = strlen(path) + strlen(entry->d_name) + 2;
+      char *child = malloc(length);
+      if (child == NULL) {
+        errno = ENOMEM;
+        result = -1;
+        break;
+      }
+      snprintf(child, length, "%s/%s", path, entry->d_name);
+      int child_result = remove_tree(child, recursive, force);
+      free(child);
+      if (child_result != 0) {
+        result = -1;
+        break;
+      }
+    }
+    closedir(directory);
+    if (result != 0) {
+      return -1;
+    }
+    if (rmdir(path) != 0) {
+      return force && errno == ENOENT ? 0 : -1;
+    }
+    return 0;
+  }
+  if (unlink(path) != 0) {
+    return force && errno == ENOENT ? 0 : -1;
+  }
+  return 0;
+}
+
+static void run_rm(jsrt_fs_task_t *base) {
+  fs_task_t *task = (fs_task_t *)base;
+  if (remove_tree(task->path, (task->flags & 1) != 0,
+                  (task->flags & 2) != 0) != 0) {
+    base->error = errno;
+  }
 }
 
 static void run_unlink(jsrt_fs_task_t *base) {
@@ -966,6 +1025,42 @@ static JSValue native_readdir(JSContext *ctx, JSValueConst this_val, int argc,
   }
   task->path = dup_string(ctx, argv[0]);
   task->base.run = run_readdir;
+  return start_async(ctx, task);
+}
+
+static JSValue native_rm_sync(JSContext *ctx, JSValueConst this_val, int argc,
+                              JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "rmSync requires a path");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpRm);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->flags = 0;
+  if (argc >= 2 && JS_ToBool(ctx, argv[1]) != 0) task->flags |= 1;
+  if (argc >= 3 && JS_ToBool(ctx, argv[2]) != 0) task->flags |= 2;
+  task->base.run = run_rm;
+  return run_sync(ctx, task);
+}
+
+static JSValue native_rm(JSContext *ctx, JSValueConst this_val, int argc,
+                         JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "rm requires a path");
+  }
+  fs_task_t *task = new_task(jsrt_context_owner(ctx), kOpRm);
+  if (task == NULL) {
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  task->path = dup_string(ctx, argv[0]);
+  task->flags = 0;
+  if (argc >= 2 && JS_ToBool(ctx, argv[1]) != 0) task->flags |= 1;
+  if (argc >= 3 && JS_ToBool(ctx, argv[2]) != 0) task->flags |= 2;
+  task->base.run = run_rm;
   return start_async(ctx, task);
 }
 
@@ -1892,6 +1987,8 @@ int jsrt_fs_install(jsrt_context_t *context) {
   define_native(ctx, native, "mkdir", native_mkdir, 2);
   define_native(ctx, native, "readdirSync", native_readdir_sync, 1);
   define_native(ctx, native, "readdir", native_readdir, 1);
+  define_native(ctx, native, "rmSync", native_rm_sync, 3);
+  define_native(ctx, native, "rm", native_rm, 3);
   define_native(ctx, native, "unlinkSync", native_unlink_sync, 1);
   define_native(ctx, native, "unlink", native_unlink, 1);
   define_native(ctx, native, "renameSync", native_rename_sync, 2);

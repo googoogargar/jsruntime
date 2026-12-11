@@ -1,0 +1,32 @@
+diff --git a/quickjs.c b/quickjs.c
+index 5e5f328..fda2baf 100644
+--- a/quickjs.c
++++ b/quickjs.c
+@@ -7784,6 +7784,27 @@ static void build_backtrace(JSContext *ctx, JSValueConst error_val,
+     error_obj = JS_DupValue(ctx, error_val);
+     
+     js_dbuf_init(ctx, &dbuf);
++    /* jsrt error stack header: prepend "Name: message" like Node.js. */
++    if (JS_IsError(ctx, error_obj)) {
++        JSValue name = JS_GetPropertyStr(ctx, error_obj, "name");
++        JSValue message = JS_GetPropertyStr(ctx, error_obj, "message");
++        if (JS_IsString(name) && JS_IsString(message)) {
++            const char *name_str = JS_ToCString(ctx, name);
++            const char *message_str = JS_ToCString(ctx, message);
++            if (name_str != NULL && message_str != NULL) {
++                if (message_str[0] != '\0')
++                    dbuf_printf(&dbuf, "%s: %s\n", name_str, message_str);
++                else
++                    dbuf_printf(&dbuf, "%s\n", name_str);
++            }
++            if (name_str != NULL)
++                JS_FreeCString(ctx, name_str);
++            if (message_str != NULL)
++                JS_FreeCString(ctx, message_str);
++        }
++        JS_FreeValue(ctx, name);
++        JS_FreeValue(ctx, message);
++    }
+     if (filename) {
+         dbuf_printf(&dbuf, "    at %s", filename);
+         if (line_num != -1)

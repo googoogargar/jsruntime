@@ -143,6 +143,7 @@ static const char *const main_source =
     "setTimeout(() => { check('cjs dynamic import tla', globalThis.__cjsDynamic === 40 && globalThis.__cjsDynamicError === undefined); }, 100);\n"
     "const moduleBuiltin = require('node:module');\n"
     "check('module builtin exports', moduleBuiltin.isBuiltin('node:fs') === true && moduleBuiltin.builtinModules.indexOf('fs') !== -1 && require('module') === moduleBuiltin);\n"
+    "check('module is Module function', typeof moduleBuiltin === 'function' && typeof moduleBuiltin.prototype === 'object' && typeof moduleBuiltin.prototype.require === 'function' && typeof moduleBuiltin._load === 'function' && typeof moduleBuiltin._resolveFilename === 'function' && moduleBuiltin.Module === moduleBuiltin);\n"
     "check('builtinModules format', moduleBuiltin.builtinModules.indexOf('fs/promises') !== -1 && moduleBuiltin.builtinModules.indexOf('node:fs') === -1);\n"
     "const strippedCode = moduleBuiltin.stripTypeScriptTypes('const value: number = 1;');\n"
     "check('stripTypeScriptTypes', strippedCode.indexOf(': number') === -1 && strippedCode.indexOf('const value') !== -1);\n"

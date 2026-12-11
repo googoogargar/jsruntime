@@ -8,7 +8,9 @@
 
 const EventEmitter = require("node:events");
 const native = globalThis.__jsrt_process;
-const version = "v" + native.versionString;
+const runtimeVersion = native.versionString;
+const version = "v" + runtimeVersion;
+const NODE_VERSION = "22.0.0";
 
 const SIGNAL_NUMBERS = {
   SIGHUP: 1,
@@ -74,12 +76,12 @@ process.pid = native.pid();
 process.env = native.env();
 process.argv = ["jsruntime"];
 process.execPath = "jsruntime";
-process.version = version;
+process.version = "v" + NODE_VERSION;
 process.versions = {
-  jsruntime: native.versionString,
-  node: native.versionString,
+  jsruntime: "0.1.0",
+  node: NODE_VERSION,
 };
-process.release = { name: "jsruntime", version: version };
+process.release = { name: "jsruntime", version: process.version };
 process.exitCode = 0;
 
 process.cwd = function cwd() {

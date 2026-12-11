@@ -64,6 +64,7 @@ static const char *const main_source =
     "    objectStream.setEncoding('utf8');\n"
     "    const objectWritable = new Writable({ objectMode: true, write(chunk, encoding, callback) { callback(); } });\n"
     "    check('stream mode getters', objectStream.readableObjectMode === true && objectStream.readableEncoding === 'utf8' && objectWritable.writableObjectMode === true);\n"
+    "    check('Readable.toArray', (await Readable.from(['a', 'b']).toArray()).join('') === 'ab');\n"
     "    objectWritable.destroy();\n"
     "    corkedWritable.uncork();\n"
     "    await new Promise((resolve) => corkedWritable.end(resolve));\n"

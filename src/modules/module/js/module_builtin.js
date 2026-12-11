@@ -122,11 +122,32 @@ function syncBuiltinESMExports() {
   return undefined;
 }
 
-module.exports = {
-  Module: Module,
-  builtinModules: builtinModules,
-  isBuiltin: isBuiltin,
-  createRequire: createRequire,
-  syncBuiltinESMExports: syncBuiltinESMExports,
-  stripTypeScriptTypes: stripTypeScriptTypes,
+Module.prototype.load = function load(id) {
+  this.exports = this.require(id);
+  this.loaded = true;
+  return this.exports;
 };
+
+Module._cache = Object.create(null);
+Module._extensions = { ".js": function () {} };
+Module._load = function _load(request, parent) {
+  const base = parent !== null && parent !== undefined && parent.filename
+    ? parent.filename
+    : process.cwd() + "/index.js";
+  return createRequire(base)(request);
+};
+Module._resolveFilename = function _resolveFilename(request, parent) {
+  const base = parent !== null && parent !== undefined && parent.filename
+    ? parent.filename
+    : process.cwd() + "/index.js";
+  return createRequire(base).resolve(request);
+};
+
+Module.Module = Module;
+Module.builtinModules = builtinModules;
+Module.isBuiltin = isBuiltin;
+Module.createRequire = createRequire;
+Module.syncBuiltinESMExports = syncBuiltinESMExports;
+Module.stripTypeScriptTypes = stripTypeScriptTypes;
+
+module.exports = Module;

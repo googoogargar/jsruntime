@@ -37,6 +37,24 @@ if(EXISTS "${QJS_PROMISE_HOOK_PATCH}")
   endif()
 endif()
 
+set(QJS_ERROR_STACK_PATCH
+  "${RUNTIME_ROOT_DIR}/patches/quickjs-error-stack.patch")
+if(EXISTS "${QJS_ERROR_STACK_PATCH}")
+  file(READ "${QJS_SRC}/quickjs.c" _qjs_error_source)
+  string(FIND "${_qjs_error_source}" "jsrt error stack header" _qjs_error_index)
+  if(_qjs_error_index EQUAL -1)
+    execute_process(
+      COMMAND git -C "${QJS_SRC}" apply --whitespace=nowarn
+              "${QJS_ERROR_STACK_PATCH}"
+      RESULT_VARIABLE _qjs_error_result
+      ERROR_VARIABLE _qjs_error_error)
+    if(NOT _qjs_error_result EQUAL 0)
+      message(FATAL_ERROR
+        "Failed to apply ${QJS_ERROR_STACK_PATCH}: ${_qjs_error_error}")
+    endif()
+  endif()
+endif()
+
 file(STRINGS "${QJS_SRC}/VERSION" QJS_VERSION LIMIT_COUNT 1)
 if(NOT QJS_VERSION)
   set(QJS_VERSION "unknown")

@@ -6,13 +6,13 @@ const native = globalThis.__jsrt_os;
 const os = {
   EOL: "\n",
   devNull: "/dev/null",
-  platform: native.platform(),
-  arch: native.arch(),
-  type: native.uname(0),
-  release: native.uname(1),
-  version: native.uname(2),
-  machine: native.uname(3),
-  hostname: native.hostname(),
+  platform: function platform() { return native.platform(); },
+  arch: function arch() { return native.arch(); },
+  type: function type() { return native.uname(0); },
+  release: function release() { return native.uname(1); },
+  version: function version() { return native.uname(2); },
+  machine: function machine() { return native.uname(3); },
+  hostname: function hostname() { return native.hostname(); },
   constants: {
     signals: native.signals(),
     errno: {
@@ -56,6 +56,12 @@ const os = {
     return native.homedir();
   },
   tmpdir: function tmpdir() {
+    const env = globalThis.process !== undefined ? globalThis.process.env : null;
+    if (env !== null && env !== undefined) {
+      if (env.TMPDIR) return String(env.TMPDIR);
+      if (env.TMP) return String(env.TMP);
+      if (env.TEMP) return String(env.TEMP);
+    }
     return native.tmpdir();
   },
   totalmem: function totalmem() {

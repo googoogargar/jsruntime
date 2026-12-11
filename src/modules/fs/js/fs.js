@@ -426,6 +426,23 @@ function unlinkSync(path) {
   native.unlinkSync(toPath(path));
 }
 
+function rmSync(path, options) {
+  const opts = normalizeOptions(options);
+  native.rmSync(toPath(path), opts.recursive === true, opts.force === true);
+}
+
+function rm(path, options, callback) {
+  if (typeof options === "function") {
+    callback = options;
+    options = {};
+  }
+  requireCallback(callback);
+  const opts = normalizeOptions(options);
+  const promise = native.rm(toPath(path), opts.recursive === true,
+                            opts.force === true);
+  settle(promise, () => undefined, callback);
+}
+
 function unlink(path, callback) {
   requireCallback(callback);
   settle(native.unlink(toPath(path)), () => undefined, callback);
@@ -474,6 +491,11 @@ const promises = {
   },
   unlink: async function unlink(path) {
     await native.unlink(toPath(path));
+  },
+  rm: async function rmPromise(path, options) {
+    const opts = normalizeOptions(options);
+    await native.rm(toPath(path), opts.recursive === true,
+                    opts.force === true);
   },
   rename: async function rename(oldPath, newPath) {
     await native.rename(toPath(oldPath), toPath(newPath));
@@ -1684,6 +1706,8 @@ module.exports = {
   Dir: Dir,
   unlinkSync: unlinkSync,
   unlink: unlink,
+  rmSync: rmSync,
+  rm: rm,
   renameSync: renameSync,
   rename: rename,
   openSync: openSync,
