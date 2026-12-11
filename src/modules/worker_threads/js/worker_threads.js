@@ -234,8 +234,14 @@ class Worker extends EventEmitter {
         "globalThis.exports = globalThis.module.exports;" +
         "globalThis.__filename = " + JSON.stringify(workerFilename) + ";" +
         "globalThis.__dirname = " + JSON.stringify(workerDirname) + ";" +
+        "globalThis.__jsrt_listeners = [];" +
         "globalThis.parentPort = {" +
         "  postMessage: function (value) { globalThis.__jsrt_outbox.push(value); }," +
+        "  on: function (event, listener) { if (event === 'message' && typeof listener === 'function') globalThis.__jsrt_listeners.push(listener); return this; }," +
+        "  once: function (event, listener) { if (event === 'message' && typeof listener === 'function') { var wrapped = function (value) { globalThis.parentPort.removeListener('message', wrapped); return listener(value); }; globalThis.__jsrt_listeners.push(wrapped); } return this; }," +
+        "  removeListener: function (event, listener) { if (event === 'message') globalThis.__jsrt_listeners = globalThis.__jsrt_listeners.filter(function (entry) { return entry !== listener; }); return this; }," +
+        "  off: function (event, listener) { return globalThis.parentPort.removeListener(event, listener); }," +
+        "  removeAllListeners: function (event) { if (event === 'message' || event === undefined) globalThis.__jsrt_listeners = []; return this; }," +
         "  start: function () {}," +
         "  close: function () {}" +
         "};" +
@@ -324,9 +330,10 @@ class Worker extends EventEmitter {
     const literal = json === undefined ? "undefined" : json;
     try {
       this._realm.evaluate(
-        "(function () { if (typeof globalThis.onmessage === 'function') { globalThis.onmessage({ data: (" +
-          literal +
-          ") }); } })()"
+        "(function () { var value = (" + literal + ");" +
+          "if (typeof globalThis.onmessage === 'function') globalThis.onmessage({ data: value });" +
+          "if (globalThis.__jsrt_listeners) { var listeners = globalThis.__jsrt_listeners.slice();" +
+          "for (var i = 0; i < listeners.length; i++) listeners[i]({ data: value }); } })()"
       );
     } catch (error) {
       this.emit("error", error);
