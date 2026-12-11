@@ -983,6 +983,11 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     "atob",
     "btoa",
     "structuredClone",
+    "Headers",
+    "Request",
+    "Response",
+    "FormData",
+    "fetch",
   ];
   for (let i = 0; i < globalModuleNames.length; i++) {
     (function (name) {

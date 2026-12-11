@@ -511,6 +511,46 @@ public final class JniSmoke {
             }
         }
 
+        // WHATWG fetch through the OkHttp-backed HTTP client.
+        try (JsRuntime fetchRuntime = new JsRuntime()) {
+            try {
+                Path fetchMain = Files.createTempFile("jsrt-fetch-", ".js");
+                String fetchScript = String.join("\n",
+                        "(async () => {",
+                        "const http = require('node:http');",
+                        "const assert = require('node:assert');",
+                        "const server = http.createServer((req, res) => {",
+                        "  const chunks = [];",
+                        "  req.on('data', (chunk) => chunks.push(chunk));",
+                        "  req.on('end', () => {",
+                        "    res.setHeader('X-Server', 'jsrt');",
+                        "    res.end('fetch:' + req.method + ':' + req.url + ':' + Buffer.concat(chunks).toString());",
+                        "  });",
+                        "});",
+                        "await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));",
+                        "const port = server.address().port;",
+                        "const response = await fetch('http://127.0.0.1:' + port + '/get', { headers: { 'x-test': 'yes' } });",
+                        "assert.strictEqual(response.status, 200);",
+                        "assert.strictEqual(response.headers.get('x-server'), 'jsrt');",
+                        "assert.strictEqual(await response.text(), 'fetch:GET:/get:');",
+                        "const post = await fetch('http://127.0.0.1:' + port + '/post', { method: 'POST', body: 'payload' });",
+                        "assert.strictEqual(await post.text(), 'fetch:POST:/post:payload');",
+                        "server.close();",
+                        "globalThis.__fetchDone = true;",
+                        "})().catch((error) => { globalThis.__fetchError = String(error && error.message); });");
+                Files.write(fetchMain, fetchScript.getBytes(StandardCharsets.UTF_8));
+                check(fetchRuntime.runMain(fetchMain.toString()) == 0,
+                        "fetch entry point ran");
+                check("true".equals(fetchRuntime.eval("globalThis.__fetchDone === true")),
+                        "fetch GET/POST round trip");
+                check("undefined".equals(fetchRuntime.eval("String(globalThis.__fetchError)")),
+                        "fetch reported no error");
+                Files.deleteIfExists(fetchMain);
+            } catch (IOException error) {
+                check(false, "fetch test file: " + error.getMessage());
+            }
+        }
+
         // HTTP response trailers through OkHttp.
         try (JsRuntime trailersRuntime = new JsRuntime()) {
             try {

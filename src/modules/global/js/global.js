@@ -453,6 +453,457 @@ defineLazyGlobal("MessageChannel", "node:worker_threads", "MessageChannel");
 defineLazyGlobal("MessagePort", "node:worker_threads", "MessagePort");
 defineLazyGlobal("BroadcastChannel", "node:worker_threads", "BroadcastChannel");
 
+
+/* ------------------------------------------------------------------------- */
+/* WHATWG Fetch API                                                           */
+/* ------------------------------------------------------------------------- */
+
+class Headers {
+  constructor(init) {
+    this._entries = new Map();
+    if (init === undefined || init === null) {
+      return;
+    }
+    if (init instanceof Headers) {
+      init.forEach((value, name) => this.append(name, value));
+      return;
+    }
+    if (Array.isArray(init)) {
+      for (const pair of init) {
+        if (!Array.isArray(pair) || pair.length !== 2) {
+          throw new TypeError("Headers initializer must contain [name, value] pairs");
+        }
+        this.append(pair[0], pair[1]);
+      }
+      return;
+    }
+    if (typeof init === "object") {
+      for (const name of Object.keys(init)) {
+        this.append(name, init[name]);
+      }
+      return;
+    }
+    throw new TypeError("Unsupported Headers initializer");
+  }
+
+  _find(name) {
+    return this._entries.get(String(name).toLowerCase());
+  }
+
+  append(name, value) {
+    const key = String(name).toLowerCase();
+    if (key === "") {
+      throw new TypeError("Header name must not be empty");
+    }
+    const existing = this._entries.get(key);
+    if (existing === undefined) {
+      this._entries.set(key, { name: String(name), values: [String(value)] });
+    } else {
+      existing.values.push(String(value));
+    }
+  }
+
+  delete(name) {
+    this._entries.delete(String(name).toLowerCase());
+  }
+
+  get(name) {
+    const entry = this._find(name);
+    return entry === undefined ? null : entry.values.join(", ");
+  }
+
+  getSetCookie() {
+    const entry = this._find("set-cookie");
+    return entry === undefined ? [] : entry.values.slice();
+  }
+
+  has(name) {
+    return this._entries.has(String(name).toLowerCase());
+  }
+
+  set(name, value) {
+    const key = String(name).toLowerCase();
+    this._entries.set(key, { name: String(name), values: [String(value)] });
+  }
+
+  forEach(callback, thisArg) {
+    this._entries.forEach((entry) => {
+      callback.call(thisArg, entry.values.join(", "), entry.name, this);
+    });
+  }
+
+  *entries() {
+    for (const entry of this._entries.values()) {
+      yield [entry.name, entry.values.join(", ")];
+    }
+  }
+
+  *keys() {
+    for (const entry of this._entries.values()) {
+      yield entry.name;
+    }
+  }
+
+  *values() {
+    for (const entry of this._entries.values()) {
+      yield entry.values.join(", ");
+    }
+  }
+
+  [Symbol.iterator]() {
+    return this.entries();
+  }
+}
+
+class FormData {
+  constructor() {
+    this._entries = [];
+  }
+
+  append(name, value) {
+    this._entries.push([String(name), value]);
+  }
+
+  set(name, value) {
+    const key = String(name);
+    this._entries = this._entries.filter((entry) => entry[0] !== key);
+    this._entries.push([key, value]);
+  }
+
+  get(name) {
+    const key = String(name);
+    for (const entry of this._entries) {
+      if (entry[0] === key) {
+        return entry[1];
+      }
+    }
+    return null;
+  }
+
+  getAll(name) {
+    const key = String(name);
+    return this._entries.filter((entry) => entry[0] === key)
+                        .map((entry) => entry[1]);
+  }
+
+  has(name) {
+    const key = String(name);
+    return this._entries.some((entry) => entry[0] === key);
+  }
+
+  delete(name) {
+    const key = String(name);
+    this._entries = this._entries.filter((entry) => entry[0] !== key);
+  }
+
+  forEach(callback, thisArg) {
+    for (const entry of this._entries) {
+      callback.call(thisArg, entry[1], entry[0], this);
+    }
+  }
+
+  *entries() {
+    for (const entry of this._entries) {
+      yield [entry[0], entry[1]];
+    }
+  }
+
+  *keys() {
+    for (const entry of this._entries) {
+      yield entry[0];
+    }
+  }
+
+  *values() {
+    for (const entry of this._entries) {
+      yield entry[1];
+    }
+  }
+
+  [Symbol.iterator]() {
+    return this.entries();
+  }
+}
+
+function bodyToBytes(body) {
+  if (body === undefined || body === null) {
+    return null;
+  }
+  if (Buffer.isBuffer(body)) {
+    return body;
+  }
+  if (typeof body === "string") {
+    return Buffer.from(body, "utf8");
+  }
+  if (body instanceof ArrayBuffer) {
+    return Buffer.from(body);
+  }
+  if (ArrayBuffer.isView(body)) {
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (body instanceof Blob) {
+    return body._buffer();
+  }
+  if (body instanceof URLSearchParams) {
+    return Buffer.from(body.toString(), "utf8");
+  }
+  if (body instanceof FormData) {
+    const params = new URLSearchParams();
+    for (const [name, value] of body.entries()) {
+      params.append(name, typeof value === "string" ? value : String(value));
+    }
+    return Buffer.from(params.toString(), "utf8");
+  }
+  return Buffer.from(String(body), "utf8");
+}
+
+function bytesToStream(bytes) {
+  const { ReadableStream } = require("node:stream/web");
+  return new ReadableStream({
+    start(controller) {
+      if (bytes !== null && bytes.length > 0) {
+        controller.enqueue(new Uint8Array(bytes));
+      }
+      controller.close();
+    },
+  });
+}
+
+class Request {
+  constructor(input, init) {
+    init = init || {};
+    let base = null;
+    if (input instanceof Request) {
+      base = input;
+    }
+    if (base === null && input !== null && typeof input === "object" &&
+        typeof input.href === "string") {
+      this._url = input.href;
+    } else if (base !== null) {
+      this._url = base.url;
+    } else {
+      this._url = new URL(String(input)).href;
+    }
+    const method = init.method !== undefined
+      ? String(init.method)
+      : base !== null ? base.method : "GET";
+    this._method = method.toUpperCase();
+    this._headers = new Headers(init.headers !== undefined
+      ? init.headers : base !== null ? base.headers : {});
+    this._signal = init.signal !== undefined
+      ? init.signal : base !== null ? base.signal : null;
+    if (init.body !== undefined) {
+      this._bytes = bodyToBytes(init.body);
+    } else if (base !== null) {
+      if (base.bodyUsed) {
+        throw new TypeError("Cannot clone a Request whose body has been used");
+      }
+      this._bytes = base._bytes;
+    } else {
+      this._bytes = null;
+    }
+    if ((this._method === "GET" || this._method === "HEAD") &&
+        this._bytes !== null && this._bytes.length > 0) {
+      throw new TypeError("Request with GET/HEAD method cannot have body");
+    }
+    this._bodyUsed = false;
+    this._bodyStream = null;
+  }
+
+  get url() { return this._url; }
+  get method() { return this._method; }
+  get headers() { return this._headers; }
+  get signal() { return this._signal; }
+  get bodyUsed() { return this._bodyUsed; }
+
+  get body() {
+    if (this._bytes === null) {
+      return null;
+    }
+    if (this._bodyStream === null) {
+      this._bodyStream = bytesToStream(this._bytes);
+    }
+    return this._bodyStream;
+  }
+
+  clone() {
+    return new Request(this);
+  }
+
+  _consume() {
+    if (this._bodyUsed) {
+      return Promise.reject(new TypeError("Body is unusable"));
+    }
+    this._bodyUsed = true;
+    return Promise.resolve(this._bytes === null ? Buffer.alloc(0) : this._bytes);
+  }
+
+  arrayBuffer() {
+    return this._consume().then((bytes) =>
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  }
+
+  text() {
+    return this._consume().then((bytes) => bytes.toString("utf8"));
+  }
+
+  json() {
+    return this.text().then((text) => JSON.parse(text));
+  }
+
+  formData() {
+    return this.text().then((text) => {
+      const form = new FormData();
+      for (const [name, value] of new URLSearchParams(text)) {
+        form.append(name, value);
+      }
+      return form;
+    });
+  }
+}
+
+class Response {
+  constructor(body, init) {
+    init = init || {};
+    this._bytes = bodyToBytes(body);
+    this.status = init.status !== undefined ? Number(init.status) : 200;
+    this.statusText = init.statusText !== undefined ? String(init.statusText) : "";
+    this.headers = new Headers(init.headers !== undefined ? init.headers : {});
+    this.ok = this.status >= 200 && this.status <= 299;
+    this.type = "default";
+    this.redirected = false;
+    this.url = init.url !== undefined ? String(init.url) : "";
+    this.bodyUsed = false;
+    this._bodyStream = null;
+  }
+
+  get body() {
+    if (this._bytes === null) {
+      return null;
+    }
+    if (this._bodyStream === null) {
+      this._bodyStream = bytesToStream(this._bytes);
+    }
+    return this._bodyStream;
+  }
+
+  clone() {
+    if (this.bodyUsed) {
+      throw new TypeError("Cannot clone a Response whose body has been used");
+    }
+    return new Response(this._bytes, {
+      status: this.status,
+      statusText: this.statusText,
+      headers: this.headers,
+      url: this.url,
+    });
+  }
+
+  _consume() {
+    if (this.bodyUsed) {
+      return Promise.reject(new TypeError("Body is unusable"));
+    }
+    this.bodyUsed = true;
+    return Promise.resolve(this._bytes === null ? Buffer.alloc(0) : this._bytes);
+  }
+
+  arrayBuffer() {
+    return this._consume().then((bytes) =>
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  }
+
+  text() {
+    return this._consume().then((bytes) => bytes.toString("utf8"));
+  }
+
+  json() {
+    return this.text().then((text) => JSON.parse(text));
+  }
+
+  formData() {
+    return this.text().then((text) => {
+      const form = new FormData();
+      for (const [name, value] of new URLSearchParams(text)) {
+        form.append(name, value);
+      }
+      return form;
+    });
+  }
+
+  static json(data, init) {
+    const bytes = Buffer.from(JSON.stringify(data), "utf8");
+    const response = new Response(bytes, init);
+    if (!response.headers.has("content-type")) {
+      response.headers.set("content-type", "application/json");
+    }
+    return response;
+  }
+
+  static error() {
+    const response = new Response(null, { status: 0 });
+    response.type = "error";
+    return response;
+  }
+
+  static redirect(url, status) {
+    const response = new Response(null, {
+      status: status === undefined ? 302 : status,
+      headers: { location: new URL(String(url)).href },
+    });
+    return response;
+  }
+}
+
+function fetch(input, init) {
+  return new Promise(function (resolve, reject) {
+    let request;
+    try {
+      request = input instanceof Request ? new Request(input, init)
+                                         : new Request(input, init);
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    const url = new URL(request.url);
+    const transport = url.protocol === "https:"
+      ? require("node:https")
+      : require("node:http");
+    const headers = {};
+    for (const [name, value] of request.headers.entries()) {
+      headers[name] = value;
+    }
+    const options = {
+      method: request.method,
+      headers: headers,
+    };
+    if (request.signal !== null && request.signal !== undefined) {
+      options.signal = request.signal;
+    }
+    const clientRequest = transport.request(url, options, function (response) {
+      const chunks = [];
+      response.on("data", function (chunk) {
+        chunks.push(Buffer.from(chunk));
+      });
+      response.on("end", function () {
+        const result = new Response(Buffer.concat(chunks), {
+          status: response.statusCode,
+          statusText: response.statusMessage,
+          headers: response.headers,
+          url: request.url,
+        });
+        resolve(result);
+      });
+      response.on("error", reject);
+    });
+    clientRequest.on("error", reject);
+    if (request._bytes !== null && request._bytes.length > 0 &&
+        request.method !== "GET" && request.method !== "HEAD") {
+      clientRequest.write(request._bytes);
+    }
+    clientRequest.end();
+  });
+}
+
 const exported = {
   Event: Event,
   EventTarget: EventTarget,
@@ -463,6 +914,11 @@ const exported = {
   atob: atob,
   btoa: btoa,
   structuredClone: structuredClone,
+  Headers: Headers,
+  Request: Request,
+  Response: Response,
+  FormData: FormData,
+  fetch: fetch,
 };
 
 for (const name of Object.keys(exported)) {
