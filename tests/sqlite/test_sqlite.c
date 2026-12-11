@@ -98,6 +98,8 @@ static const char *const main_source =
     "    check('DatabaseSync.backup', backupDb.prepare('SELECT COUNT(*) AS c FROM t').get().c === 2);\n"
     "    db.function('add2', { deterministic: true }, (a, b) => a + b);\n"
     "    check('DatabaseSync.function', db.prepare('SELECT add2(20, 22) AS v').get().v === 42);\n"
+    "    db.aggregate('totalScore', { start: 0, step: (total, value) => total + value, result: (total) => total });\n"
+    "    check('DatabaseSync.aggregate', db.prepare('SELECT totalScore(score) AS v FROM t').get().v === 4);\n"
     "    backupDb.close();\n"
     "    const asyncRun = await asyncDb.runAsync('INSERT INTO n (v) VALUES (?)', [8]);\n"
     "    check('async run', asyncRun.changes === 1 && asyncRun.lastInsertRowid === 2);\n"

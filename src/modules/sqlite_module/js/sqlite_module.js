@@ -176,6 +176,35 @@ class DatabaseSync {
   }
 
   /* Runtime extension: asynchronous helpers use the general thread pool. */
+  aggregate(name, options, aggregate) {
+    this._ensureOpen();
+    if (aggregate === undefined && options !== null &&
+        typeof options === "object" && typeof options.step === "function") {
+      aggregate = options;
+      options = {};
+    }
+    options = options || {};
+    if (aggregate === null || typeof aggregate !== "object" ||
+        typeof aggregate.step !== "function") {
+      const error = new TypeError('The "aggregate" argument must provide step()');
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
+    const start = aggregate.start;
+    const result = typeof aggregate.result === "function"
+      ? aggregate.result
+      : function identity(value) { return value; };
+    const nargs = options.varargs === true
+      ? -1
+      : options.length !== undefined ? Number(options.length)
+        : Math.max(0, aggregate.step.length - 1);
+    native.registerAggregate(this._id, String(name), nargs,
+                             options.deterministic === true,
+                             options.useBigIntArguments === true,
+                             start, aggregate.step, result);
+    return this;
+  }
+
   function(name, options, callback) {
     this._ensureOpen();
     if (typeof options === "function") {
