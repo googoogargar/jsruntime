@@ -181,6 +181,33 @@ public final class JniSmoke {
             }
         }
 
+        // data: URL dynamic ESM imports.
+        try (JsRuntime dataRuntime = new JsRuntime()) {
+            try {
+                Path dataMain = Files.createTempFile("jsrt-data-import-", ".js");
+                String dataScript = String.join("\n",
+                        "(async () => {",
+                        "const assert = require('node:assert');",
+                        "const ns = await import('data:text/javascript,export default 42');",
+                        "assert.strictEqual(ns.default, 42);",
+                        "const encoded = Buffer.from('export const answer = 7;').toString('base64');",
+                        "const ns2 = await import('data:text/javascript;base64,' + encoded);",
+                        "assert.strictEqual(ns2.answer, 7);",
+                        "globalThis.__dataImportDone = true;",
+                        "})().catch((error) => { globalThis.__dataImportError = String(error && error.message); });");
+                Files.write(dataMain, dataScript.getBytes(StandardCharsets.UTF_8));
+                check(dataRuntime.runMain(dataMain.toString()) == 0,
+                        "data: import entry point ran");
+                check("true".equals(dataRuntime.eval("globalThis.__dataImportDone === true")),
+                        "data: URL dynamic import (plain and base64)");
+                check("undefined".equals(dataRuntime.eval("String(globalThis.__dataImportError)")),
+                        "data: import reported no error");
+                Files.deleteIfExists(dataMain);
+            } catch (IOException error) {
+                check(false, "data: import test file: " + error.getMessage());
+            }
+        }
+
         // AsyncLocalStorage propagation without an explicit async_hooks hook.
         try (JsRuntime alsRuntime = new JsRuntime()) {
             try {

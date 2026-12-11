@@ -520,12 +520,108 @@ static JSValue get_namespace_for(JSContext *ctx, const char *name,
   return JS_GetModuleNamespace(ctx, module);
 }
 
-/* The QuickJS module resolver is deliberately empty: all modules are
- * pre-evaluated/pre-registered by the runtime before evaluation, so resolution
- * is decoupled from QuickJS' compiler. */
+static int base64_value(char c) {
+  if (c >= 'A' && c <= 'Z') return c - 'A';
+  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if (c >= '0' && c <= '9') return c - '0' + 52;
+  if (c == '+') return 62;
+  if (c == '/') return 63;
+  return -1;
+}
+
+static char *decode_data_url(const char *url, size_t *out_len) {
+  const char *comma = strchr(url, ',');
+  if (comma == NULL) {
+    return NULL;
+  }
+  bool is_base64 = false;
+  for (const char *cursor = url + 5; cursor < comma; cursor++) {
+    if (strncmp(cursor, ";base64", 7) == 0) {
+      is_base64 = true;
+      break;
+    }
+  }
+  const char *payload = comma + 1;
+  size_t payload_len = strlen(payload);
+  if (is_base64) {
+    unsigned char *output = malloc(payload_len + 1);
+    if (output == NULL) {
+      return NULL;
+    }
+    size_t out = 0;
+    int accumulator = 0;
+    int bits = 0;
+    for (size_t i = 0; i < payload_len; i++) {
+      char c = payload[i];
+      if (c == '=' || c == '\n' || c == '\r') {
+        continue;
+      }
+      int value = base64_value(c);
+      if (value < 0) {
+        continue;
+      }
+      accumulator = (accumulator << 6) | value;
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        output[out++] = (unsigned char)((accumulator >> bits) & 0xff);
+      }
+    }
+    output[out] = '\0';
+    *out_len = out;
+    return (char *)output;
+  }
+  char *output = malloc(payload_len + 1);
+  if (output == NULL) {
+    return NULL;
+  }
+  size_t out = 0;
+  for (size_t i = 0; i < payload_len; i++) {
+    if (payload[i] == '%' && i + 2 < payload_len) {
+      int high = payload[i + 1];
+      int low = payload[i + 2];
+      int h = (high >= '0' && high <= '9') ? high - '0'
+              : (high >= 'a' && high <= 'f') ? high - 'a' + 10
+              : (high >= 'A' && high <= 'F') ? high - 'A' + 10 : -1;
+      int l = (low >= '0' && low <= '9') ? low - '0'
+              : (low >= 'a' && low <= 'f') ? low - 'a' + 10
+              : (low >= 'A' && low <= 'F') ? low - 'A' + 10 : -1;
+      if (h >= 0 && l >= 0) {
+        output[out++] = (char)((h << 4) | l);
+        i += 2;
+        continue;
+      }
+    }
+    output[out++] = payload[i];
+  }
+  output[out] = '\0';
+  *out_len = out;
+  return output;
+}
+
+/* The QuickJS module resolver is deliberately empty for non-file modules:
+ * all file modules are pre-evaluated/pre-registered by the runtime before
+ * evaluation. data: URLs are compiled directly from their payload. */
 static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
                                   void *opaque) {
   (void)opaque;
+  if (strncmp(module_name, "data:", 5) == 0) {
+    size_t source_len = 0;
+    char *source = decode_data_url(module_name, &source_len);
+    if (source == NULL) {
+      JS_ThrowSyntaxError(ctx, "invalid data: module URL");
+      return NULL;
+    }
+    JSValue compiled = JS_Eval(ctx, source, source_len, module_name,
+                               JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    free(source);
+    if (JS_IsException(compiled)) {
+      return NULL;
+    }
+    JSModuleDef *module = JS_VALUE_GET_PTR(compiled);
+    JS_FreeValue(ctx, compiled);
+    return module;
+  }
   JS_ThrowReferenceError(
       ctx,
       "ESM module '%s' cannot be resolved: dynamic import of runtime "
