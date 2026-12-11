@@ -597,6 +597,25 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return resolveRequest(request, module.filename);
   }
 
+  Object.defineProperty(global, "__jsrt_module_register_resolve_hook", {
+    value: function (callback) {
+      if (typeof callback === "function") {
+        resolveTransformRegistry.push(callback);
+      }
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(global, "__jsrt_module_register_builtin_hook", {
+    value: function (name, callback) {
+      registerBuiltinTransform(name, callback);
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+
   Object.defineProperty(global, "__jsrt_loader_load", {
     value: function (request, parentFilename) {
       const transformed = applyResolveTransforms(String(request),

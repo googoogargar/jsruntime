@@ -170,6 +170,59 @@ function findPackageJSON(specifier, base) {
   }
 }
 
+function registerHooks(hooks) {
+  if (hooks === null || typeof hooks !== "object") {
+    const error = new TypeError('The "hooks" argument must be an object');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  const resolveHook = globalThis.__jsrt_module_register_resolve_hook;
+  if (typeof resolveHook !== "function") {
+    return;
+  }
+  if (typeof hooks.resolve === "function") {
+    resolveHook(function (specifier, parentFilename) {
+      const result = hooks.resolve(
+        String(specifier),
+        { parentURL: parentFilename },
+        function next(request) { return request; }
+      );
+      if (typeof result === "string") {
+        return result;
+      }
+      if (result !== null && typeof result === "object") {
+        if (typeof result.url === "string") {
+          return result.url;
+        }
+        if (result.source !== undefined) {
+          return {
+            source: String(result.source),
+            filename: String(result.url !== undefined ? result.url : specifier),
+          };
+        }
+      }
+      return undefined;
+    });
+  }
+  if (typeof hooks.load === "function") {
+    resolveHook(function (specifier) {
+      const result = hooks.load(
+        String(specifier),
+        { format: "commonjs" },
+        function next() { return undefined; }
+      );
+      if (result !== null && typeof result === "object" &&
+          result.source !== undefined) {
+        return {
+          source: String(result.source),
+          filename: String(result.url !== undefined ? result.url : specifier),
+        };
+      }
+      return undefined;
+    });
+  }
+}
+
 function syncBuiltinESMExports() {
   return undefined;
 }
@@ -219,6 +272,7 @@ Module.builtinModules = builtinModules;
 Module.isBuiltin = isBuiltin;
 Module.createRequire = createRequire;
 Module.findPackageJSON = findPackageJSON;
+Module.registerHooks = registerHooks;
 Module.syncBuiltinESMExports = syncBuiltinESMExports;
 Module.stripTypeScriptTypes = stripTypeScriptTypes;
 
