@@ -823,9 +823,25 @@ class ClientRequest extends Writable {
 class Agent {
   constructor(options) {
     this.options = options || {};
+    this.maxSockets = this.options.maxSockets !== undefined
+      ? Number(this.options.maxSockets)
+      : Infinity;
+    this.maxFreeSockets = this.options.maxFreeSockets !== undefined
+      ? Number(this.options.maxFreeSockets)
+      : 256;
+    this.sockets = Object.create(null);
+    this.freeSockets = Object.create(null);
+    this.requests = Object.create(null);
   }
-  destroy() {}
+
+  destroy() {
+    this.sockets = Object.create(null);
+    this.freeSockets = Object.create(null);
+    this.requests = Object.create(null);
+  }
 }
+
+const globalAgent = new Agent();
 
 function request() {
   const args = Array.prototype.slice.call(arguments);
@@ -850,5 +866,5 @@ module.exports = {
   Agent: Agent,
   STATUS_CODES: STATUS_CODES,
   METHODS: METHODS,
-  globalAgent: undefined,
+  globalAgent: globalAgent,
 };

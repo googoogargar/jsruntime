@@ -51,5 +51,5 @@ module.exports = {
   createServer: createServer,
   Server: http.Server,
   Agent: http.Agent,
-  globalAgent: undefined,
+  globalAgent: http.globalAgent,
 };

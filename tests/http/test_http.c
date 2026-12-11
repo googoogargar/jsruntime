@@ -43,6 +43,8 @@ static const char *const main_source =
     "const http = require('node:http');\n"
     "const net = require('node:net');\n"
     "check('exports', typeof http.createServer === 'function' && http.STATUS_CODES[200] === 'OK' && http.METHODS.indexOf('GET') !== -1);\n"
+    "check('http helper methods', typeof http.ClientRequest.prototype.flushHeaders === 'function' && typeof http.ServerResponse.prototype.setHeaders === 'function');\n"
+    "check('http globalAgent', http.globalAgent instanceof http.Agent && http.globalAgent.maxSockets === Infinity);\n"
     "function parseResponses(buffer) {\n"
     "  const responses = [];\n"
     "  let offset = 0;\n"
