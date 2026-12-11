@@ -58,7 +58,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
 | `querystring` | ✅ | parse/stringify (custom separators, maxKeys, decode options), escape/unescape, **unescapeBuffer** and decode/encode aliases |
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
-| `timers` | ✅ | Timeout objects (ref/unref/hasRef/refresh/close), setTimeout/setInterval/setImmediate + globals, delay clamping, args, ordering; promises API pending |
+| `timers` | ✅ | setTimeout/setInterval/setImmediate, ref/unref/hasRef/refresh, args, ordering; **timers/promises (setTimeout/setImmediate/setInterval/scheduler, AbortSignal)** |
 | `url` | ✅ | WHATWG URL/URLSearchParams (ADA), URL.canParse/parse statics, urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode and legacy **url.parse/format/resolve/resolveObject** |
 | `util` | 🚧 | format/formatWithOptions/inspect, inherits, promisify/callbackify, isDeepStrictEqual, **extended types (typed arrays/DataView/boxed primitives/KeyObject/CryptoKey)**, deprecate/debuglog, TextDecoder/TextEncoder, parseArgs/parseEnv, styleText, getCallSites, abort helpers and system-error helpers. Exotic util helpers remain |
 | `vm` | 🚧 | realm-backed contexts: runInThisContext, createContext/runInContext, runInNewContext, Script, compileFunction, isContext, real timeout enforcement; cross-realm values copy by JSON (functions not transferable, deleted sandbox globals not reflected) — documented V8 differences |

@@ -47,6 +47,20 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     configurable: true,
   });
 
+  const builtinAliases = {
+    "assert/strict": { module: "assert", property: "strict" },
+    "dns/promises": { module: "dns", property: "promises" },
+    "path/posix": { module: "path", property: "posix" },
+    "timers/promises": { module: "timers", property: "promises" },
+    "util/types": { module: "util", property: "types" },
+  };
+
+  function builtinAlias(name) {
+    const text = String(name);
+    const key = text.indexOf("node:") === 0 ? text.slice(5) : text;
+    return builtinAliases[key];
+  }
+
   const builtinTransformRegistry = Object.create(null);
   const resolveTransformRegistry = [];
   const transformedBuiltinCache = Object.create(null);
@@ -269,10 +283,15 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
    * module's bytecode the first time it is required (or a lazy global such as
    * setTimeout/process/Buffer is read). */
   function isBuiltin(request) {
-    return native.isBuiltin(request);
+    return native.isBuiltin(request) || builtinAlias(request) !== undefined;
   }
 
   function getBuiltin(request) {
+    const alias = builtinAlias(request);
+    if (alias !== undefined) {
+      const base = getTransformedBuiltin(alias.module);
+      return alias.property === undefined ? base : base[alias.property];
+    }
     return getTransformedBuiltin(request);
   }
 
@@ -616,6 +635,14 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     configurable: true,
   });
 
+  Object.defineProperty(global, "__jsrt_is_builtin", {
+    value: function (name) {
+      return isBuiltin(String(name));
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
   Object.defineProperty(global, "__jsrt_loader_load", {
     value: function (request, parentFilename) {
       const transformed = applyResolveTransforms(String(request),
@@ -732,8 +759,8 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     while ((match = pattern.exec(source)) !== null) {
       const specifier = match[1];
       try {
-        if (native.isBuiltin(specifier)) {
-          native.loadBuiltin(specifier);
+        if (isBuiltin(specifier)) {
+          getBuiltin(specifier);
           continue;
         }
         const resolved = globalThis.__jsrt_esm_resolve(specifier, filename);

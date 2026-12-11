@@ -5,6 +5,7 @@ const native = globalThis.__jsrt_native;
 
 const BUILTIN_NAMES = [
   "assert",
+  "assert/strict",
   "async_context",
   "async_hooks",
   "buffer",
@@ -13,6 +14,7 @@ const BUILTIN_NAMES = [
   "dgram",
   "diagnostic_channel",
   "dns",
+  "dns/promises",
   "domain",
   "events",
   "fs",
@@ -27,6 +29,7 @@ const BUILTIN_NAMES = [
   "net",
   "os",
   "path",
+  "path/posix",
   "perf_hooks",
   "process",
   "punycode",
@@ -41,10 +44,12 @@ const BUILTIN_NAMES = [
   "string_decoder",
   "temporal",
   "timers",
+  "timers/promises",
   "tls",
   "tty",
   "url",
   "util",
+  "util/types",
   "v8",
   "vm",
   "wasm",
@@ -56,6 +61,10 @@ const BUILTIN_NAMES = [
 const builtinModules = BUILTIN_NAMES.slice();
 
 function isBuiltin(name) {
+  const checker = globalThis.__jsrt_is_builtin;
+  if (typeof checker === "function") {
+    return checker(String(name));
+  }
   return native.isBuiltin(String(name));
 }
 

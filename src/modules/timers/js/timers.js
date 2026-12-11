@@ -199,7 +199,95 @@ exposeGlobal("clearInterval", clearInterval);
 exposeGlobal("setImmediate", setImmediate);
 exposeGlobal("clearImmediate", clearImmediate);
 
+function timerAbortError() {
+  const error = new Error("The operation was aborted");
+  error.name = "AbortError";
+  error.code = "ABORT_ERR";
+  return error;
+}
+
+function setTimeoutPromise(delay, value, options) {
+  options = options || {};
+  const signal = options.signal;
+  return new Promise(function (resolve, reject) {
+    if (signal !== undefined && signal.aborted) {
+      reject(timerAbortError());
+      return;
+    }
+    let timer = setTimeout(function () {
+      cleanup();
+      resolve(value);
+    }, Number(delay) || 0);
+    function cleanup() {
+      if (signal !== undefined) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
+    function onAbort() {
+      clearTimeout(timer);
+      cleanup();
+      reject(timerAbortError());
+    }
+    if (signal !== undefined) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
+function setImmediatePromise(value, options) {
+  options = options || {};
+  const signal = options.signal;
+  return new Promise(function (resolve, reject) {
+    if (signal !== undefined && signal.aborted) {
+      reject(timerAbortError());
+      return;
+    }
+    const immediate = setImmediate(function () {
+      cleanup();
+      resolve(value);
+    });
+    function cleanup() {
+      if (signal !== undefined) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
+    function onAbort() {
+      clearImmediate(immediate);
+      cleanup();
+      reject(timerAbortError());
+    }
+    if (signal !== undefined) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
+async function* setIntervalPromise(delay, value, options) {
+  options = options || {};
+  const signal = options.signal;
+  for (;;) {
+    if (signal !== undefined && signal.aborted) {
+      throw timerAbortError();
+    }
+    await setTimeoutPromise(delay, undefined, options);
+    yield value;
+  }
+}
+
+const promises = {
+  setTimeout: setTimeoutPromise,
+  setImmediate: setImmediatePromise,
+  setInterval: setIntervalPromise,
+  scheduler: {
+    wait: setTimeoutPromise,
+    yield: function yieldToLoop() {
+      return setImmediatePromise();
+    },
+  },
+};
+
 module.exports = {
+  promises: promises,
   setTimeout: setTimeout,
   clearTimeout: clearTimeout,
   setInterval: setInterval,

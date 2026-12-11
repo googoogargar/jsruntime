@@ -104,6 +104,8 @@ static const char *const main_module_source =
     "const lookupPaths = moduleBuiltin._nodeModulePaths('/a/b/c');\n"
     "check('Module._nodeModulePaths', lookupPaths[0] === '/a/b/c/node_modules' && lookupPaths.indexOf('/a/node_modules') !== -1 && lookupPaths[lookupPaths.length - 1] === '/node_modules');\n"
     "check('require.resolve.paths', Array.isArray(require.resolve.paths('some-package')) && require.resolve.paths('node:fs') === null);\n"
+    "check('builtin subpaths', require('node:timers/promises') === require('timers/promises') && typeof require('util/types').isDate === 'function' && require('path/posix') === require('path') && typeof require('assert/strict').strict === 'function' && require('dns/promises') === require('dns').promises);\n"
+    "check('module.isBuiltin subpaths', moduleBuiltin.isBuiltin('timers/promises') === true && moduleBuiltin.builtinModules.indexOf('timers/promises') !== -1);\n"
     "check('module.id equals filename', module.id === __filename);\n"
     "check('module.loaded is false while executing', module.loaded === false);\n"
     "check('module.children recorded', module.children.length > 0);\n"
