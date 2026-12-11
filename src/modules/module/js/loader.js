@@ -709,6 +709,17 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     require.cache = cache;
     require.main = mainModule;
     require.extensions = requireExtensions;
+    require.resolve.paths = function paths(request) {
+      if (isBuiltin(request)) {
+        return null;
+      }
+      const ModuleClass = globalThis.__jsrt_module_class;
+      if (ModuleClass !== undefined &&
+          typeof ModuleClass._nodeModulePaths === "function") {
+        return ModuleClass._nodeModulePaths(dirname(module.filename));
+      }
+      return [join(dirname(module.filename), "node_modules")];
+    };
     return require;
   }
 

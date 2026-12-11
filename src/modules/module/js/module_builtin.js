@@ -233,6 +233,23 @@ Module.prototype.load = function load(id) {
   return this.exports;
 };
 
+Module._nodeModulePaths = function _nodeModulePaths(from) {
+  const path = require("node:path");
+  const paths = [];
+  let directory = path.resolve(String(from));
+  for (;;) {
+    if (path.basename(directory) !== "node_modules") {
+      paths.push(path.join(directory, "node_modules"));
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) {
+      break;
+    }
+    directory = parent;
+  }
+  return paths;
+};
+
 Module._cache = Object.create(null);
 Module._pathCache = Object.create(null);
 Module._extensions = globalThis.__jsrt_module_extensions || {
