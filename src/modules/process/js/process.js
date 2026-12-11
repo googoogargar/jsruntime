@@ -82,6 +82,16 @@ process.versions = {
   node: NODE_VERSION,
 };
 process.release = { name: "jsruntime", version: process.version };
+process.features = {
+  inspector: false,
+  debug: false,
+  uv: false,
+  ipv6: true,
+  tls: true,
+  cached_builtins: false,
+  require_module: true,
+  typescript: true,
+};
 process.exitCode = 0;
 
 process.chdir = function chdir(directory) {
@@ -312,8 +322,34 @@ process.umask = function umask(mask) {
   return native.umask(Number(mask));
 };
 
-process.emitWarning = function emitWarning(warning) {
-  native.writeSync(2, "Warning: " + String(warning) + "\n");
+process.emitWarning = function emitWarning(warning, options) {
+  let name = "Warning";
+  let code;
+  let detail;
+  if (typeof options === "string") {
+    name = options;
+  } else if (options !== null && typeof options === "object") {
+    if (options.type !== undefined) name = String(options.type);
+    if (options.code !== undefined) code = String(options.code);
+    if (options.detail !== undefined) detail = String(options.detail);
+  }
+  const error = warning instanceof Error ? warning : new Error(String(warning));
+  error.name = name || error.name || "Warning";
+  if (code !== undefined) {
+    error.code = code;
+  }
+  if (detail !== undefined) {
+    error.detail = detail;
+  }
+  if (process.listenerCount("warning") > 0) {
+    process.emit("warning", error);
+    return;
+  }
+  let text = "(" + error.name + ") " + error.message;
+  if (code !== undefined) {
+    text += " [" + code + "]";
+  }
+  native.writeSync(2, text + "\n");
 };
 
 Object.defineProperty(globalThis, "process", {
