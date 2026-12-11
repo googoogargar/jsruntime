@@ -45,6 +45,8 @@ static const char *const main_source =
     "check('exports', typeof http.createServer === 'function' && http.STATUS_CODES[200] === 'OK' && http.METHODS.indexOf('GET') !== -1);\n"
     "check('http helper methods', typeof http.ClientRequest.prototype.flushHeaders === 'function' && typeof http.ServerResponse.prototype.setHeaders === 'function');\n"
     "check('http globalAgent', http.globalAgent instanceof http.Agent && http.globalAgent.maxSockets === Infinity);\n"
+    "const timeoutProbe = http.createServer();\n"
+    "check('http server timeouts', timeoutProbe.requestTimeout === 300000 && timeoutProbe.headersTimeout === 60000 && timeoutProbe.keepAliveTimeout === 5000 && timeoutProbe.setTimeout(1234) === timeoutProbe && timeoutProbe.timeout === 1234);\n"
     "function parseResponses(buffer) {\n"
     "  const responses = [];\n"
     "  let offset = 0;\n"

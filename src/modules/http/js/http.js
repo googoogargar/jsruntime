@@ -374,6 +374,12 @@ class ServerResponse extends Writable {
 class Server extends EventEmitter {
   constructor(options, requestListener) {
     super();
+    this.timeout = 0;
+    this.requestTimeout = 300000;
+    this.headersTimeout = 60000;
+    this.keepAliveTimeout = 5000;
+    this.maxHeadersCount = 2000;
+    this.maxRequestsPerSocket = 0;
     if (typeof options === "function") {
       requestListener = options;
       options = {};
@@ -455,6 +461,7 @@ class Server extends EventEmitter {
   }
 
   setTimeout(milliseconds, callback) {
+    this.timeout = Number(milliseconds);
     if (typeof callback === "function") {
       this.once("timeout", callback);
     }
