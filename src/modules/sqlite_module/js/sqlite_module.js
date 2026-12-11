@@ -176,6 +176,12 @@ class DatabaseSync {
   }
 
   /* Runtime extension: asynchronous helpers use the general thread pool. */
+  backup(destination) {
+    this._ensureOpen();
+    const escaped = String(destination).replace(/'/g, "''");
+    return this.execAsync("VACUUM INTO '" + escaped + "'");
+  }
+
   async execAsync(sql) {
     this._ensureOpen();
     await native.execAsync(this._id, String(sql));
