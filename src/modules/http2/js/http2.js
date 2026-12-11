@@ -59,6 +59,10 @@ class Http2Stream extends Duplex {
     this.headers = options.headers;
     this.rawHeaders = options.rawHeaders;
     this._responseHeaders = null;
+    this.sentHeaders = null;
+    this.sentTrailers = null;
+    this.rstCode = 0;
+    this.aborted = false;
     this._chunks = [];
     this._sent = false;
     this._incomingEnded = false;
@@ -80,6 +84,7 @@ class Http2Stream extends Duplex {
       return;
     }
     this._responseHeaders = Object.assign({}, headers || {});
+    this.sentHeaders = Object.assign({}, this._responseHeaders);
     if (options !== undefined && options.endStream === true) {
       this._send();
     }
@@ -375,6 +380,10 @@ class ClientHttp2Stream extends Duplex {
     this.session = session;
     this._headers = Object.assign({}, headers || {});
     this._options = options || {};
+    this.sentHeaders = null;
+    this.sentTrailers = null;
+    this.rstCode = 0;
+    this.aborted = false;
     this._chunks = [];
     this._dispatched = false;
   }
@@ -406,6 +415,7 @@ class ClientHttp2Stream extends Duplex {
     }
     this._dispatched = true;
     const headers = this._headers;
+    this.sentHeaders = Object.assign({}, headers);
     const method = headers[":method"] || "GET";
     const path = headers[":path"] || "/";
     const authority = headers[":authority"] || this.session.authority;
