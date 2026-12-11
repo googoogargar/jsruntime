@@ -499,8 +499,21 @@ class ClientHttp2Session extends EventEmitter {
   }
 
   ping(payload, callback) {
+    if (typeof payload === "function") {
+      callback = payload;
+      payload = undefined;
+    }
+    let bytes = null;
+    if (payload !== undefined && payload !== null) {
+      bytes = Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
+      if (bytes.length !== 8) {
+        throw new RangeError('The "payload" argument must be an 8-byte buffer');
+      }
+    }
     if (typeof callback === "function") {
-      process.nextTick(callback);
+      process.nextTick(function () {
+        callback(null, 0, bytes === null ? Buffer.alloc(8) : bytes);
+      });
     }
     return true;
   }
