@@ -126,6 +126,7 @@ static const char *const main_source =
     "check('process.umask', typeof processMask === 'number' && process.umask(processMask) === processMask);\n"
     "check('process active resources', Array.isArray(process.getActiveResourcesInfo()) && Array.isArray(process._getActiveHandles()) && Array.isArray(process._getActiveRequests()));\n"
     "check('process.getBuiltinModule', typeof process.getBuiltinModule('node:fs').readFileSync === 'function' && process.getBuiltinModule('not-a-builtin') === undefined);\n"
+    "check('process metadata', Array.isArray(process.execArgv) && typeof process.title === 'string' && process.release.name === 'node' && process.features.inspector === false && process.features.require_module === true && process.allowedNodeEnvironmentFlags instanceof Set);\n"
     "check('process.availableMemory', process.availableMemory() >= 0);\n"
     "check('process.constrainedMemory', process.constrainedMemory() === 0);\n"
     "const cpuUsage = process.cpuUsage();\n"

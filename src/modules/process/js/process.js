@@ -81,7 +81,7 @@ process.versions = {
   jsruntime: "0.1.0",
   node: NODE_VERSION,
 };
-process.release = { name: "jsruntime", version: process.version };
+process.release = { name: "node", version: process.version };
 process.features = {
   inspector: false,
   debug: false,
@@ -302,6 +302,10 @@ process.loadEnvFile = function loadEnvFile(path) {
     process.env[key] = parsed[key];
   }
 };
+
+process.execArgv = [];
+process.title = "jsruntime";
+process.allowedNodeEnvironmentFlags = new Set();
 
 process.getBuiltinModule = function getBuiltinModule(id) {
   const moduleBuiltin = require("node:module");
