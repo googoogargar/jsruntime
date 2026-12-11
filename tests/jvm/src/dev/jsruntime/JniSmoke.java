@@ -535,6 +535,11 @@ public final class JniSmoke {
                         "assert.strictEqual(await response.text(), 'fetch:GET:/get:');",
                         "const post = await fetch('http://127.0.0.1:' + port + '/post', { method: 'POST', body: 'payload' });",
                         "assert.strictEqual(await post.text(), 'fetch:POST:/post:payload');",
+                        "const { ReadableStream } = require('node:stream/web');",
+                        "const streamResponse = new Response(new ReadableStream({ start(controller) { controller.enqueue(Buffer.from('stream-body')); controller.close(); } }));",
+                        "assert.strictEqual(await streamResponse.text(), 'stream-body');",
+                        "const streamRequest = new Request('http://example.com/stream', { method: 'POST', body: new ReadableStream({ start(controller) { controller.enqueue(Buffer.from('request-stream')); controller.close(); } }) });",
+                        "assert.strictEqual(await streamRequest.text(), 'request-stream');",
                         "server.close();",
                         "globalThis.__fetchDone = true;",
                         "})().catch((error) => { globalThis.__fetchError = String(error && error.message); });");

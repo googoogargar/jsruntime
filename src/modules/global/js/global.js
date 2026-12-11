@@ -625,9 +625,45 @@ class FormData {
   }
 }
 
+function isBodyStream(body) {
+  return body !== null && body !== undefined &&
+    (typeof body.getReader === "function" ||
+     (typeof body.pipe === "function" && typeof body.on === "function"));
+}
+
+function streamToWeb(stream) {
+  if (typeof stream.getReader === "function") {
+    return stream;
+  }
+  const { Readable } = require("node:stream");
+  return Readable.toWeb(stream);
+}
+
+async function readBodyStream(stream) {
+  const chunks = [];
+  if (typeof stream.getReader === "function") {
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } else {
+    for await (const chunk of stream) {
+      chunks.push(Buffer.from(chunk));
+    }
+  }
+  return Buffer.concat(chunks);
+}
+
 function bodyToBytes(body) {
   if (body === undefined || body === null) {
     return null;
+  }
+  if (isBodyStream(body)) {
+    return body;
   }
   if (Buffer.isBuffer(body)) {
     return body;
@@ -703,7 +739,8 @@ class Request {
       this._bytes = null;
     }
     if ((this._method === "GET" || this._method === "HEAD") &&
-        this._bytes !== null && this._bytes.length > 0) {
+        this._bytes !== null &&
+        (isBodyStream(this._bytes) || this._bytes.length > 0)) {
       throw new TypeError("Request with GET/HEAD method cannot have body");
     }
     this._bodyUsed = false;
@@ -733,6 +770,9 @@ class Request {
     if (this._bytes === null) {
       return null;
     }
+    if (isBodyStream(this._bytes)) {
+      return streamToWeb(this._bytes);
+    }
     if (this._bodyStream === null) {
       this._bodyStream = bytesToStream(this._bytes);
     }
@@ -740,15 +780,37 @@ class Request {
   }
 
   clone() {
-    return new Request(this);
+    if (this._bodyUsed) {
+      throw new TypeError("Cannot clone a Request whose body has been used");
+    }
+    let body = this._bytes;
+    if (isBodyStream(body)) {
+      const web = streamToWeb(body);
+      const branches = web.tee();
+      this._bytes = branches[0];
+      this._bodyStream = null;
+      body = branches[1];
+    }
+    return new Request(this._url, {
+      method: this._method,
+      headers: this._headers,
+      signal: this._signal,
+      body: body,
+    });
   }
 
-  _consume() {
+  async _consume() {
     if (this._bodyUsed) {
-      return Promise.reject(new TypeError("Body is unusable"));
+      throw new TypeError("Body is unusable");
     }
     this._bodyUsed = true;
-    return Promise.resolve(this._bytes === null ? Buffer.alloc(0) : this._bytes);
+    if (this._bytes === null) {
+      return Buffer.alloc(0);
+    }
+    if (isBodyStream(this._bytes)) {
+      return readBodyStream(this._bytes);
+    }
+    return this._bytes;
   }
 
   arrayBuffer() {
@@ -794,6 +856,9 @@ class Response {
     if (this._bytes === null) {
       return null;
     }
+    if (isBodyStream(this._bytes)) {
+      return streamToWeb(this._bytes);
+    }
     if (this._bodyStream === null) {
       this._bodyStream = bytesToStream(this._bytes);
     }
@@ -804,7 +869,15 @@ class Response {
     if (this.bodyUsed) {
       throw new TypeError("Cannot clone a Response whose body has been used");
     }
-    return new Response(this._bytes, {
+    let body = this._bytes;
+    if (isBodyStream(body)) {
+      const web = streamToWeb(body);
+      const branches = web.tee();
+      this._bytes = branches[0];
+      this._bodyStream = null;
+      body = branches[1];
+    }
+    return new Response(body, {
       status: this.status,
       statusText: this.statusText,
       headers: this.headers,
@@ -812,12 +885,18 @@ class Response {
     });
   }
 
-  _consume() {
+  async _consume() {
     if (this.bodyUsed) {
-      return Promise.reject(new TypeError("Body is unusable"));
+      throw new TypeError("Body is unusable");
     }
     this.bodyUsed = true;
-    return Promise.resolve(this._bytes === null ? Buffer.alloc(0) : this._bytes);
+    if (this._bytes === null) {
+      return Buffer.alloc(0);
+    }
+    if (isBodyStream(this._bytes)) {
+      return readBodyStream(this._bytes);
+    }
+    return this._bytes;
   }
 
   arrayBuffer() {
@@ -867,16 +946,14 @@ class Response {
   }
 }
 
-function fetch(input, init) {
+async function fetch(input, init) {
+  const request = input instanceof Request ? new Request(input, init)
+                                           : new Request(input, init);
+  let requestBody = request._bytes;
+  if (requestBody !== null && isBodyStream(requestBody)) {
+    requestBody = await readBodyStream(requestBody);
+  }
   return new Promise(function (resolve, reject) {
-    let request;
-    try {
-      request = input instanceof Request ? new Request(input, init)
-                                         : new Request(input, init);
-    } catch (error) {
-      reject(error);
-      return;
-    }
     const url = new URL(request.url);
     const transport = url.protocol === "https:"
       ? require("node:https")
@@ -909,9 +986,9 @@ function fetch(input, init) {
       response.on("error", reject);
     });
     clientRequest.on("error", reject);
-    if (request._bytes !== null && request._bytes.length > 0 &&
+    if (requestBody !== null && requestBody.length > 0 &&
         request.method !== "GET" && request.method !== "HEAD") {
-      clientRequest.write(request._bytes);
+      clientRequest.write(requestBody);
     }
     clientRequest.end();
   });

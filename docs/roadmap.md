@@ -86,7 +86,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | N-API + uv shim | ⬜ | |
 | `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
 | worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ✅ | EventTarget/Event, AbortController/Signal, Blob/File, structuredClone, atob/btoa, DOMException, Error.prepareStackTrace/CallSite and captureStackTrace, **Fetch API globals (Headers/Request/Response/FormData/fetch)**, Node globals wired lazily |
+| `global` | ✅ | EventTarget/Event, AbortController/Signal, Blob/File, structuredClone, atob/btoa, DOMException, Error.prepareStackTrace/CallSite and captureStackTrace, Fetch API (Headers/Request/Response/FormData/fetch, **streaming bodies**), Node globals lazily wired |
 | `intl` (JNI) | ⬜ | |
 | `temporal` (polyfill) | ⬜ | |
 | Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
