@@ -421,6 +421,83 @@ const types = {
   isArgumentsObject: function isArgumentsObject(value) {
     return Object.prototype.toString.call(value) === "[object Arguments]";
   },
+  isBigInt64Array: function isBigInt64Array(value) {
+    return typeof BigInt64Array !== "undefined" && value instanceof BigInt64Array;
+  },
+  isBigUint64Array: function isBigUint64Array(value) {
+    return typeof BigUint64Array !== "undefined" && value instanceof BigUint64Array;
+  },
+  isBooleanObject: function isBooleanObject(value) {
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Boolean]";
+  },
+  isBoxedPrimitive: function isBoxedPrimitive(value) {
+    if (value === null || typeof value !== "object") {
+      return false;
+    }
+    const tag = Object.prototype.toString.call(value);
+    return tag === "[object Boolean]" || tag === "[object Number]" ||
+      tag === "[object String]" || tag === "[object Symbol]" ||
+      tag === "[object BigInt]";
+  },
+  isDataView: function isDataView(value) {
+    return value instanceof DataView;
+  },
+  isFloat32Array: function isFloat32Array(value) {
+    return value instanceof Float32Array;
+  },
+  isFloat64Array: function isFloat64Array(value) {
+    return value instanceof Float64Array;
+  },
+  isGeneratorObject: function isGeneratorObject(value) {
+    return Object.prototype.toString.call(value) === "[object Generator]";
+  },
+  isInt8Array: function isInt8Array(value) {
+    return value instanceof Int8Array;
+  },
+  isInt16Array: function isInt16Array(value) {
+    return value instanceof Int16Array;
+  },
+  isInt32Array: function isInt32Array(value) {
+    return value instanceof Int32Array;
+  },
+  isKeyObject: function isKeyObject(value) {
+    return value !== null && typeof value === "object" &&
+      value.constructor !== undefined && value.constructor.name === "KeyObject" &&
+      typeof value.type === "string";
+  },
+  isCryptoKey: function isCryptoKey(value) {
+    return value !== null && typeof value === "object" &&
+      value._material !== undefined && value.algorithm !== undefined &&
+      typeof value.type === "string";
+  },
+  isExternal: function isExternal() {
+    return false;
+  },
+  isProxy: function isProxy() {
+    return false;
+  },
+  isNumberObject: function isNumberObject(value) {
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Number]";
+  },
+  isStringObject: function isStringObject(value) {
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object String]";
+  },
+  isSymbolObject: function isSymbolObject(value) {
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Symbol]";
+  },
+  isWeakMap: function isWeakMap(value) {
+    return value instanceof WeakMap;
+  },
+  isWeakSet: function isWeakSet(value) {
+    return value instanceof WeakSet;
+  },
+  isArgumentsObject: function isArgumentsObject(value) {
+    return Object.prototype.toString.call(value) === "[object Arguments]";
+  },
   isDataView: function isDataView(value) {
     return typeof DataView !== "undefined" && value instanceof DataView;
   },
@@ -461,19 +538,24 @@ const types = {
     return typeof WeakSet !== "undefined" && value instanceof WeakSet;
   },
   isNumberObject: function isNumberObject(value) {
-    return Object.prototype.toString.call(value) === "[object Number]";
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Number]";
   },
   isStringObject: function isStringObject(value) {
-    return Object.prototype.toString.call(value) === "[object String]";
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object String]";
   },
   isBooleanObject: function isBooleanObject(value) {
-    return Object.prototype.toString.call(value) === "[object Boolean]";
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Boolean]";
   },
   isSymbolObject: function isSymbolObject(value) {
-    return Object.prototype.toString.call(value) === "[object Symbol]";
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Symbol]";
   },
   isBigIntObject: function isBigIntObject(value) {
-    return Object.prototype.toString.call(value) === "[object BigInt]";
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object BigInt]";
   },
   isBoxedPrimitive: function isBoxedPrimitive(value) {
     return types.isNumberObject(value) || types.isStringObject(value) ||
