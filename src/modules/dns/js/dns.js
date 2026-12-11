@@ -177,6 +177,15 @@ function resolveFamily(hostname, family) {
   );
 }
 
+function addressRecords(addresses, options) {
+  if (options !== null && options !== undefined && options.ttl === true) {
+    return addresses.map(function (address) {
+      return { address: address, ttl: 0 };
+    });
+  }
+  return addresses;
+}
+
 function resolve4(hostname, options, callback) {
   if (typeof options === "function") {
     callback = options;
@@ -185,7 +194,8 @@ function resolve4(hostname, options, callback) {
   if (typeof callback !== "function") {
     throw new TypeError('The "callback" argument must be of type function');
   }
-  resolveFamily(hostname, 4).then((addresses) => callback(null, addresses), callback);
+  resolveFamily(hostname, 4).then(
+    (addresses) => callback(null, addressRecords(addresses, options)), callback);
 }
 
 function resolve6(hostname, options, callback) {
@@ -196,7 +206,8 @@ function resolve6(hostname, options, callback) {
   if (typeof callback !== "function") {
     throw new TypeError('The "callback" argument must be of type function');
   }
-  resolveFamily(hostname, 6).then((addresses) => callback(null, addresses), callback);
+  resolveFamily(hostname, 6).then(
+    (addresses) => callback(null, addressRecords(addresses, options)), callback);
 }
 
 function makeUnsupported(name) {
@@ -217,12 +228,12 @@ function promiseUnsupported(name) {
   };
 }
 
-promises.resolve4 = async function resolve4Promise(hostname) {
-  return resolveFamily(hostname, 4);
+promises.resolve4 = async function resolve4Promise(hostname, options) {
+  return addressRecords(await resolveFamily(hostname, 4), options);
 };
 
-promises.resolve6 = async function resolve6Promise(hostname) {
-  return resolveFamily(hostname, 6);
+promises.resolve6 = async function resolve6Promise(hostname, options) {
+  return addressRecords(await resolveFamily(hostname, 6), options);
 };
 
 
@@ -323,7 +334,10 @@ class Resolver {
       callback = options;
       options = {};
     }
-    this._callback("resolve4", resolveFamily(String(hostname), 4), callback);
+    this._callback("resolve4",
+                   resolveFamily(String(hostname), 4).then(
+                     (addresses) => addressRecords(addresses, options)),
+                   callback);
   }
 
   resolve6(hostname, options, callback) {
@@ -331,7 +345,10 @@ class Resolver {
       callback = options;
       options = {};
     }
-    this._callback("resolve6", resolveFamily(String(hostname), 6), callback);
+    this._callback("resolve6",
+                   resolveFamily(String(hostname), 6).then(
+                     (addresses) => addressRecords(addresses, options)),
+                   callback);
   }
 
   reverse(ip, callback) {
@@ -371,12 +388,14 @@ class PromisesResolver {
     this._resolver = new Resolver(options);
   }
 
-  resolve4(hostname) {
-    return resolveFamily(String(hostname), 4);
+  resolve4(hostname, options) {
+    return resolveFamily(String(hostname), 4).then(
+      (addresses) => addressRecords(addresses, options));
   }
 
-  resolve6(hostname) {
-    return resolveFamily(String(hostname), 6);
+  resolve6(hostname, options) {
+    return resolveFamily(String(hostname), 6).then(
+      (addresses) => addressRecords(addresses, options));
   }
 
   reverse(ip) {
