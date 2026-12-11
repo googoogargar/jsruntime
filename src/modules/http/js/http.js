@@ -273,6 +273,13 @@ class ServerResponse extends Writable {
     this._sendHeader();
   }
 
+  writeProcessing() {
+    if (this._headerSent) {
+      return;
+    }
+    this.socket.write("HTTP/1.1 102 Processing\r\n\r\n");
+  }
+
   writeContinue() {
     if (this._headerSent) {
       return;
