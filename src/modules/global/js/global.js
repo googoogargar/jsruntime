@@ -1191,6 +1191,14 @@ async function performFetch(request, redirectCount) {
     requestBody = await readBodyStream(requestBody);
   }
   const url = new URL(request.url);
+  if (url.protocol === "blob:") {
+    const blob = require("node:url").getObjectUrlBlob(request.url);
+    if (blob === undefined) {
+      throw new TypeError("Blob URL not found: " + request.url);
+    }
+    const bytes = await blob.arrayBuffer();
+    return new Response(bytes, { status: 200, url: request.url });
+  }
   const transport = url.protocol === "https:"
     ? require("node:https")
     : require("node:http");

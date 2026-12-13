@@ -5,6 +5,8 @@
 "use strict";
 
 const native = globalThis.__jsrt_url;
+const objectUrls = new Map();
+let objectUrlCounter = 0;
 const punycode = require("node:punycode");
 const { Buffer } = require("node:buffer");
 
@@ -300,6 +302,23 @@ class URL {
     } catch (ignored) {
       return null;
     }
+  }
+
+  static createObjectURL(blob) {
+    if (blob === null || typeof blob !== "object" ||
+        typeof blob.arrayBuffer !== "function") {
+      const error = new TypeError('The "obj" argument must be a Blob');
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
+    const id = ++objectUrlCounter;
+    const url = "blob:jsruntime/" + id.toString(36);
+    objectUrls.set(url, blob);
+    return url;
+  }
+
+  static revokeObjectURL(url) {
+    objectUrls.delete(String(url));
   }
 
   _resetSearchParams() {
@@ -683,4 +702,7 @@ module.exports = {
   format: format,
   resolve: resolve,
   resolveObject: resolveObject,
+  getObjectUrlBlob: function (url) {
+    return objectUrls.get(String(url));
+  },
 };

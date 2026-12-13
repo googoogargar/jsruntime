@@ -56,7 +56,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `querystring` | ✅ | parse/stringify (custom separators, maxKeys, decode options), escape/unescape, **unescapeBuffer** and decode/encode aliases |
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
 | `timers` | ✅ | setTimeout/setInterval/setImmediate, ref/unref/hasRef/refresh, args, ordering; **timers/promises (setTimeout/setImmediate/setInterval/scheduler, AbortSignal)** |
-| `url` | ✅ | WHATWG URL/URLSearchParams (ADA), URL.canParse/parse statics, urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode and legacy **url.parse/format/resolve/resolveObject** |
+| `url` | ✅ | WHATWG URL/URLSearchParams (ADA), canParse/parse statics, **createObjectURL/revokeObjectURL with blob: fetch**, urlToHttpOptions, pathToFileURL/fileURLToPath, domainToASCII/Unicode, legacy parse/format/resolve |
 | `util` | ✅ | inspect/format with custom symbols, promisify/callbackify, parseArgs, parseEnv, styleText, getCallSites, **stripVTControlCharacters**, transferable abort helpers, types (typed arrays, boxed primitives, KeyObject/CryptoKey, weak collections) |
 | `vm` | 🚧 | realm-backed contexts: runInThisContext/createContext/runInContext/runInNewContext/Script/compileFunction/isContext, timeout option, Script.createCachedData (empty Buffer); cross-realm values copy by JSON (documented V8 differences) |
 | web streams | 🚧 | node:stream/web: ReadableStream/BYOB/tee, WritableStream, TransformStream, TextEncoder/DecoderStream, **CompressionStream/DecompressionStream**, queuing strategies, lazy globals; advanced byte-stream semantics pending |
