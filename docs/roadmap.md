@@ -46,15 +46,12 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `path` | ✅ | posix/win32 variants, join/resolve/normalize, dirname/basename/extname, parse/format, relative/isAbsolute/sep/delimiter, toNamespacedPath, **matchesGlob** |
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
-| async context / async hooks | ⬜ | |
 | `buffer` | ✅ | Buffer from/alloc/allocUnsafe, byteLength/compare/concat/isBuffer, isEncoding/fromHex/toHex, read/write numeric + string accessors, subarray/slice/copy/equals/includes/indexOf/**lastIndexOf**/fill/swap, iterators, atob/btoa, Blob interop |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
-| `events` | ⬜ | |
 | `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, Readable.from/wrap, Node↔Web conversions, duplexPair, compose, **addAbortSignal/get+setDefaultHighWaterMark**, aborted getters; exotic helpers remain |
 | `stream/iter` | ✅ | iterate/values/collect/map plus **filter/reduce/toArray/forEach/flatMap/take/drop/some/every/find** helpers over async-iterable streams |
 | `stream/promises` | ✅ | promise pipeline() and finished() |
 | `stream/consumers` | ✅ | buffer/text/json/arrayBuffer/**blob** consumption over readable streams |
-| `path` | ⬜ | |
 | `punycode` | ✅ | RFC 3492 encode/decode, ucs2, toASCII/toUnicode; verified against Node |
 | `querystring` | ✅ | parse/stringify (custom separators, maxKeys, decode options), escape/unescape, **unescapeBuffer** and decode/encode aliases |
 | `string_decoder` | ✅ | utf8/utf16le/base64 streaming with held partial sequences (including lone surrogates), text(); verified against Node |
@@ -66,8 +63,6 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `console` | ✅ | Console class and global: log/info/debug/warn/error/dir/table/assert/count/time/group, indentation, **timeStamp/profile/profileEnd/dirxml** |
 | `readline`, `tty` | ✅ | Interface/promises with question signal, ANSI cursor controls; tty.ReadStream/WriteStream (isTTY, raw mode, isPaused, color/window helpers) |
 | `os`, `process` | 🚧 | os EOL/constants/uname/cpus/memory/priority/uid-gid; process env/cwd/argv/execArgv/title/release/features/report, version/hrtime/memory/cpuUsage/resourceUsage/nextTick/exit/warnings/umask/getBuiltinModule/active-resource shims, sync stdout/stderr, stdin epoll, signals self-pipe, kill, loadEnvFile |
-| `child_process` (spawn via Runtime.exec) | ⬜ | |
-| `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX getaddrinfo/getnameinfo on the general pool: lookup/lookupService/reverse, resolve4/resolve6 (ttl), promises variants + config helpers, Resolver/promises.Resolver, result ordering and error mapping. MX/TXT/SRV/etc report ENOSYS |
 | `fs` + 8-thread I/O pool | ✅ | dedicated 8-worker pool: read/write/append/stat/lstat/mkdir/readdir/**recursive readdir**/opendir+Dir, Dirent parentPath/path, unlink/rename/rm/rmdir, access/realpath, fd APIs, symlink/readlink/link, utimes/chown, cp, chmod/truncate/mkdtemp, statfs, glob/globSync/promises.glob, openAsBlob, FileHandle, fs/promises (AbortSignal), streams, watch |
 | `net` | 🚧 | TCP sockets/servers on epoll (connect/bind/listen/accept/read/write/close, keep-alive/no-delay, timeouts, readyState/resetAndDestroy/destroySoon, counters/pending, connect AbortSignal, **server.maxConnections**), connection APIs and BlockList. IPC-over-socket helpers remain |
@@ -79,19 +74,21 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | OkHttp bridge | ✅ | Java HttpBridge on OkHttp's dispatcher with daemon threads; results posted to the loop thread through jsrt_loop_post_threadsafe; runtime exit is not blocked |
 | sqlite amalgamation build | ✅ | local, out-of-tree; static lib + headers |
 | ada amalgamation build | ✅ | local singleheader generation; static lib + headers |
-| `sqlite` JS module | ⬜ | general pool |
 | `zlib` | ✅ | zlib/gzip/raw deflate, brotli and zstd compression/decompression (sync + callback + promises); asynchronous work and streams use the general 2-thread pool; levels/options; Node-style ERR_ZLIB_ERROR; buffered stream factories (createGzip/createBrotliCompress/createZstdCompress/...) |
 | `zlib/iter` | ✅ | runtime iterable helpers (gzip/gunzip/deflate/inflate/brotli/zstd) consuming async iterables through node:zlib |
 | `zstd`, `brotli` dependencies | ✅ | vendored sources built as lib/zstd and lib/brotli (portable C, no asm) and linked into node:zlib |
-| N-API + uv shim | ⬜ | |
-| `wasm` (wasm3, WebAssembly API) | ⬜ | no JIT |
-| worker threads (pseudo, ShadowRealm) | ⬜ | |
-| `global` | ✅ | EventTarget/Event, AbortController/Signal, Blob/File, structuredClone, atob/btoa, DOMException, Error.prepareStackTrace/CallSite and captureStackTrace, Fetch API (Headers/Request/Response/FormData/fetch, **streaming bodies**), Node globals lazily wired |
-| `intl` (JNI) | ⬜ | |
-| `temporal` (polyfill) | ⬜ | |
-| Degraded stubs: diagnostics, inspector, perf hooks, `v8` | ⬜ | pure JS no-ops |
-| OkHttp single jar | ⬜ | |
-| npm bundles (minimatch, acorn, temporal) | ⬜ | |
+| `global` | ✅ | EventTarget/Event, AbortController/Signal, Blob/File, structuredClone, atob/btoa, DOMException, Error.prepareStackTrace/CallSite and captureStackTrace, Fetch API (Headers/Request/Response/FormData/fetch, **streaming bodies**), WebSocket/EventSource, MessageEvent/CloseEvent, CompressionStream/DecompressionStream, Crypto, navigator, Node globals lazily wired |
+| `crypto`, `webcrypto`, `tls` | 🚧 | JNI/JCE + JSSE (no bundled libssl): hashes/HMAC/random/PBKDF2/HKDF, AES-CBC/GCM/CTR/KW, RSA sign/OAEP/PSS, ECDSA P1363, ECDH, KeyObject/X509/JWK, WebCrypto, TLS client+server with ALPN; custom CA chains remain |
+| `child_process` | 🚧 | spawn/exec/execFile/fork approximation via JNI Runtime.exec, streams, signal/abort, exit polling; IPC reports ERR_IPC_NOT_SUPPORTED |
+| `sqlite` JS module | 🚧 | DatabaseSync/StatementSync, sourceSQL/location, custom scalar+aggregate functions, backup, async run/all on the general pool; load-extension remains |
+| N-API + uv shim | 🚧 | N-API/uv API surface over the runtime and 2-thread pool; legacy V8 APIs intentionally omitted |
+| `wasm` (wasm3) | 🚧 | WebAssembly.Module/Instance/Memory/Table/Global APIs on wasm3 without JIT; imported memory/table and WASI remain |
+| worker threads | 🚧 | ShadowRealm-backed pseudo workers with MessageChannel/MessagePort/BroadcastChannel, fake SAB/Atomics; no real OS threads |
+| `intl` (JNI) | 🚧 | Intl via Java stdlib, node:buffer.transcode, util.TextDecoder/TextEncoder, Temporal polyfill forwarding |
+| `temporal` (polyfill) | ✅ | forwards the bundled @js-temporal/polyfill through node:temporal |
+| Degraded stubs: diagnostics, inspector, perf hooks, `v8` | 🧪 | intentional pure-JS no-ops (mobile size/utility) |
+| OkHttp single jar | ✅ | built from okhttp5 and staged in build/okhttp/lib |
+| npm bundles (minimatch, acorn, temporal) | ✅ | bundled at build time into the runtime/JS modules |
 
 ## Round log
 
