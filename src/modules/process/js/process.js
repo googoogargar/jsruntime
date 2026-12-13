@@ -307,6 +307,49 @@ process.execArgv = [];
 process.title = "jsruntime";
 process.allowedNodeEnvironmentFlags = new Set();
 
+process.report = {
+  getReport: function getReport() {
+    return {
+      reportVersion: 3,
+      header: {
+        reportType: "Diagnostic report",
+        trigger: "getReport",
+        processId: process.pid,
+        cwd: process.cwd(),
+        executablePath: process.execPath,
+        version: process.version,
+        nodeVersion: process.versions.node,
+        platform: process.platform,
+        arch: process.arch,
+      },
+      javascriptStack: [],
+      resourceUsage: process.resourceUsage(),
+      memoryUsage: process.memoryUsage(),
+      environmentVariables: Object.assign({}, process.env),
+      uv: [],
+      workers: [],
+      networkInterfaces: {},
+    };
+  },
+  writeReport: function writeReport(filename) {
+    const report = this.getReport();
+    if (filename !== undefined && filename !== null) {
+      require("node:fs").writeFileSync(String(filename), JSON.stringify(report, null, 2));
+    }
+    return String(filename === undefined || filename === null
+      ? "report.json" : filename);
+  },
+  compact: false,
+  destination: "",
+  filename: "",
+  reportOnFatalError: false,
+  reportOnSignal: false,
+  reportOnUncaughtException: false,
+  signal: "SIGUSR2",
+  exclEnv: "",
+  exclNetwork: "",
+};
+
 process.getBuiltinModule = function getBuiltinModule(id) {
   const moduleBuiltin = require("node:module");
   const name = String(id);

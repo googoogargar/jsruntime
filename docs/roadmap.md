@@ -65,7 +65,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | web streams | 🚧 | `node:stream/web`: ReadableStream (+default reader, async iteration, pipeTo/pipeThrough), WritableStream (+default writer, ready/desiredSize backpressure), TransformStream, TextEncoderStream/TextDecoderStream, Count/ByteLengthQueuingStrategy; lazy globals; byte/BYOB streams and tee() pending |
 | `console` | ✅ | Console class and global: log/info/debug/warn/error/dir/table/assert/count/time/group, indentation, **timeStamp/profile/profileEnd/dirxml** |
 | `readline`, `tty` | ✅ | Interface/promises with question signal, ANSI cursor controls; tty.ReadStream/WriteStream (isTTY, raw mode, isPaused, color/window helpers) |
-| `os`, `process` | 🚧 | os EOL/constants/uname/cpus/memory/priority/uid-gid etc; process env/cwd/argv/**execArgv/title/release/features/allowedNodeEnvironmentFlags**, version/hrtime/memory/cpuUsage/resourceUsage/nextTick/exit/warnings/umask/getBuiltinModule/active-resource shims, sync stdout/stderr, stdin epoll, signals self-pipe, kill, loadEnvFile |
+| `os`, `process` | 🚧 | os EOL/constants/uname/cpus/memory/priority/uid-gid; process env/cwd/argv/execArgv/title/release/features/report, version/hrtime/memory/cpuUsage/resourceUsage/nextTick/exit/warnings/umask/getBuiltinModule/active-resource shims, sync stdout/stderr, stdin epoll, signals self-pipe, kill, loadEnvFile |
 | `child_process` (spawn via Runtime.exec) | ⬜ | |
 | `crypto`, `webcrypto`, `tls` (JNI) | ⬜ | |
 | `dns` | 🚧 | POSIX getaddrinfo/getnameinfo on the general pool: lookup/lookupService/reverse, resolve4/resolve6 (ttl), promises variants + config helpers, Resolver/promises.Resolver, result ordering and error mapping. MX/TXT/SRV/etc report ENOSYS |
