@@ -970,6 +970,50 @@ function bytesToStream(bytes) {
   });
 }
 
+
+function formDataFromBytes(bytes, contentType) {
+  const form = new FormData();
+  const text = bytes.toString("utf8");
+  const header = typeof contentType === "string" ? contentType : "";
+  const match = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(header);
+  if (match === null) {
+    for (const [name, value] of new URLSearchParams(text)) {
+      form.append(name, value);
+    }
+    return form;
+  }
+  const boundary = "--" + (match[1] || match[2]);
+  for (const part of text.split(boundary)) {
+    let body = part.trim();
+    if (body === "" || body === "--") {
+      continue;
+    }
+    if (body.startsWith("\r\n")) {
+      body = body.slice(2);
+    }
+    const end = body.indexOf("\r\n\r\n");
+    if (end === -1) {
+      continue;
+    }
+    const partHeaders = body.slice(0, end);
+    const value = body.slice(end + 4).replace(/\r\n$/, "");
+    const nameMatch = /name="([^"]*)"/i.exec(partHeaders);
+    if (nameMatch === null) {
+      continue;
+    }
+    const filenameMatch = /filename="([^"]*)"/i.exec(partHeaders);
+    if (filenameMatch !== null) {
+      const typeMatch = /content-type:\s*([^\r\n;]+)/i.exec(partHeaders);
+      form.append(nameMatch[1], new File([value], filenameMatch[1], {
+        type: typeMatch !== null ? typeMatch[1] : "application/octet-stream",
+      }));
+    } else {
+      form.append(nameMatch[1], value);
+    }
+  }
+  return form;
+}
+
 class Request {
   constructor(input, init) {
     init = init || {};
@@ -995,6 +1039,10 @@ class Request {
       ? init.signal : base !== null ? base.signal : null;
     if (init.body !== undefined) {
       this._bytes = bodyToBytes(init.body);
+      if (this._bytes !== null && this._bytes.contentType !== undefined &&
+          !this._headers.has("content-type")) {
+        this._headers.set("content-type", this._bytes.contentType);
+      }
     } else if (base !== null) {
       if (base.bodyUsed) {
         throw new TypeError("Cannot clone a Request whose body has been used");
@@ -1092,13 +1140,9 @@ class Request {
   }
 
   formData() {
-    return this.text().then((text) => {
-      const form = new FormData();
-      for (const [name, value] of new URLSearchParams(text)) {
-        form.append(name, value);
-      }
-      return form;
-    });
+    return this._consume().then(function (bytes) {
+      return formDataFromBytes(bytes, this.headers.get("content-type"));
+    }.bind(this));
   }
 }
 
@@ -1178,13 +1222,9 @@ class Response {
   }
 
   formData() {
-    return this.text().then((text) => {
-      const form = new FormData();
-      for (const [name, value] of new URLSearchParams(text)) {
-        form.append(name, value);
-      }
-      return form;
-    });
+    return this._consume().then(function (bytes) {
+      return formDataFromBytes(bytes, this.headers.get("content-type"));
+    }.bind(this));
   }
 
   static json(data, init) {
