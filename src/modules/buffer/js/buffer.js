@@ -678,6 +678,41 @@ Buffer.prototype.indexOf = function indexOf(value, byteOffset, encoding) {
   return -1;
 };
 
+Buffer.prototype.lastIndexOf = function lastIndexOf(value, byteOffset, encoding) {
+  let needle;
+  const suppliedOffset = byteOffset !== undefined && byteOffset !== null;
+  let offset = toInteger(byteOffset, this.length - 1);
+  if (offset < 0) {
+    offset += this.length;
+  }
+  if (typeof value === "number") {
+    needle = [value & 0xff];
+  } else if (typeof value === "string") {
+    needle = bytesFromString(value, encoding);
+  } else if (value instanceof Uint8Array) {
+    needle = value;
+  } else {
+    throw invalidArg("value", "string, number, or Buffer", value);
+  }
+  if (needle.length === 0) {
+    return Math.min(Math.max(offset, 0), this.length);
+  }
+  const from = Math.min(Math.max(offset, 0), this.length - needle.length);
+  for (let i = from; i >= 0; i--) {
+    let matched = true;
+    for (let j = 0; j < needle.length; j++) {
+      if (this[i + j] !== (needle[j] & 0xff)) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      return i;
+    }
+  }
+  return -1;
+};
+
 Buffer.prototype.includes = function includes(value, byteOffset, encoding) {
   return this.indexOf(value, byteOffset, encoding) !== -1;
 };

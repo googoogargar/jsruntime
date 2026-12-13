@@ -54,6 +54,8 @@ int main(void) {
       "check('utf16le bytes', utf16.length === 4 && utf16[0] === 104 && utf16[1] === 0 && utf16.toString('utf16le') === 'hi');\n"
       "check('byteLength', Buffer.byteLength('héllo') === 6);\n"
       "check('buffer constants', Buffer.constants.MAX_LENGTH > 0 && typeof Buffer.copyBytesFrom === 'function');\n"
+      "const haystack = Buffer.from('ababab');\n"
+      "check('lastIndexOf', haystack.lastIndexOf('ab') === 4 && haystack.lastIndexOf('ab', 3) === 2 && haystack.lastIndexOf('z') === -1);\n"
       "check('isEncoding', Buffer.isEncoding('utf8') === true && Buffer.isEncoding('BASE64URL') === true && Buffer.isEncoding('nope') === false && Buffer.isEncoding(1) === false);\n"
       "check('hex helpers', Buffer.fromHex('414243').toString() === 'ABC' && Buffer.from('ABC').toHex() === '414243');\n"
       "check('from array', Buffer.from([1, 2, 300]).equals(Buffer.from([1, 2, 44])));\n"
