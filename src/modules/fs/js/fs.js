@@ -1478,6 +1478,21 @@ function watch(filename, options, listener) {
     watcher.on("change", listener);
     watcher.on("rename", listener);
   }
+  const signal = options.signal;
+  if (signal !== undefined && signal !== null) {
+    const onAbort = function () {
+      const error = new Error("The operation was aborted");
+      error.name = "AbortError";
+      error.code = "ABORT_ERR";
+      watcher.emit("error", error);
+      watcher.close();
+    };
+    if (signal.aborted) {
+      process.nextTick(onAbort);
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  }
   return watcher;
 }
 
