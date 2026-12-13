@@ -487,6 +487,320 @@ static JSValue native_request(JSContext *ctx, JSValueConst this_val, int argc,
   return promise;
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* WebSocket client (OkHttp via JNI, events posted onto the loop)             */
+/* ------------------------------------------------------------------------- */
+
+typedef struct {
+  uint64_t id;
+  jsrt_context_t *context;
+  JSValue callback;
+} ws_token_t;
+
+typedef struct {
+  ws_token_t *token;
+  int type;
+  char *text;
+  unsigned char *data;
+  size_t data_len;
+  int code;
+} ws_event_t;
+
+static ws_token_t **ws_tokens;
+static size_t ws_token_count;
+static size_t ws_token_cap;
+static uint64_t next_ws_token_id;
+static pthread_mutex_t ws_token_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void free_ws_event(ws_event_t *event) {
+  free(event->text);
+  free(event->data);
+  free(event);
+}
+
+static void free_ws_token(ws_token_t *token) {
+  JS_FreeValue(jsrt_context_js(token->context), token->callback);
+  jsrt_loop_unref(jsrt_context_loop(token->context));
+  free(token);
+}
+
+static ws_token_t *find_ws_token(uint64_t id, bool remove) {
+  ws_token_t *found = NULL;
+  pthread_mutex_lock(&ws_token_lock);
+  for (size_t i = 0; i < ws_token_count; i++) {
+    if (ws_tokens[i]->id != id) {
+      continue;
+    }
+    found = ws_tokens[i];
+    if (remove) {
+      ws_tokens[i] = ws_tokens[--ws_token_count];
+    }
+    break;
+  }
+  pthread_mutex_unlock(&ws_token_lock);
+  return found;
+}
+
+static void deliver_ws_event(void *opaque) {
+  ws_event_t *event = (ws_event_t *)opaque;
+  ws_token_t *token = event->token;
+  JSContext *ctx = jsrt_context_js(token->context);
+  JSValue value = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, value, "type", JS_NewInt32(ctx, event->type));
+  JS_SetPropertyStr(ctx, value, "reason",
+                    JS_NewString(ctx, event->text != NULL ? event->text : ""));
+  JS_SetPropertyStr(ctx, value, "code", JS_NewInt32(ctx, event->code));
+  if (event->type == 2) {
+    JS_SetPropertyStr(ctx, value, "data",
+                      JS_NewArrayBufferCopy(ctx, event->data, event->data_len));
+  } else if (event->data_len > 0) {
+    JS_SetPropertyStr(ctx, value, "body",
+                      JS_NewArrayBufferCopy(ctx, event->data, event->data_len));
+  }
+  JSValue result = JS_Call(ctx, token->callback, JS_UNDEFINED, 1, &value);
+  if (JS_IsException(result)) {
+    jsrt_context_dump_exception(token->context);
+    jsrt_context_clear_error(token->context);
+  }
+  JS_FreeValue(ctx, result);
+  JS_FreeValue(ctx, value);
+  if (event->type == 4 || event->type == 5) {
+    free_ws_token(token);
+  }
+  free_ws_event(event);
+}
+
+static void post_ws_event(ws_event_t *event) {
+  if (jsrt_loop_post_threadsafe(jsrt_context_loop(event->token->context),
+                                deliver_ws_event, event) != JSRT_OK) {
+    free_ws_token(event->token);
+    free_ws_event(event);
+  }
+}
+
+JNIEXPORT void JNICALL Java_dev_jsruntime_HttpBridge_nativeWsEvent(
+    JNIEnv *env, jclass clazz, jlong token_id, jint type, jstring text,
+    jbyteArray data, jint code) {
+  (void)clazz;
+  bool terminal = type == 4 || type == 5;
+  ws_token_t *token = find_ws_token((uint64_t)token_id, terminal);
+  if (token == NULL) {
+    return;
+  }
+  ws_event_t *event = calloc(1, sizeof(*event));
+  if (event == NULL) {
+    free_ws_token(token);
+    return;
+  }
+  event->token = token;
+  event->type = (int)type;
+  event->code = (int)code;
+  event->text = jstring_copy(env, text);
+  if (data != NULL) {
+    jsize length = (*env)->GetArrayLength(env, data);
+    event->data = malloc((size_t)(length > 0 ? length : 1));
+    if (event->data != NULL) {
+      (*env)->GetByteArrayRegion(env, data, 0, length, (jbyte *)event->data);
+      event->data_len = (size_t)length;
+    }
+  }
+  post_ws_event(event);
+}
+
+static JSValue native_web_socket_open(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2 || !JS_IsFunction(ctx, argv[1])) {
+    return JS_ThrowTypeError(ctx, "webSocketOpen requires (url, callback)");
+  }
+  const char *url = JS_ToCString(ctx, argv[0]);
+  if (url == NULL) {
+    return JS_EXCEPTION;
+  }
+  JNIEnv *env = jsrt_jni_env_get();
+  if (env == NULL) {
+    JS_FreeCString(ctx, url);
+    return JS_ThrowInternalError(ctx, "WebSocket requires the Java runtime");
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/HttpBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowInternalError(ctx, "HttpBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "webSocketOpen", "(Ljava/lang/String;J)V");
+  if (method == NULL) {
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, bridge);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowInternalError(ctx, "HttpBridge.webSocketOpen is unavailable");
+  }
+  ws_token_t *token = calloc(1, sizeof(*token));
+  if (token == NULL) {
+    (*env)->DeleteLocalRef(env, bridge);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  token->context = jsrt_context_owner(ctx);
+  token->callback = JS_DupValue(ctx, argv[1]);
+  pthread_mutex_lock(&ws_token_lock);
+  if (ws_token_count == ws_token_cap) {
+    size_t cap = ws_token_cap != 0 ? ws_token_cap * 2 : 8;
+    ws_token_t **grown = realloc(ws_tokens, cap * sizeof(*grown));
+    if (grown != NULL) {
+      ws_tokens = grown;
+      ws_token_cap = cap;
+    }
+  }
+  if (ws_token_count >= ws_token_cap) {
+    pthread_mutex_unlock(&ws_token_lock);
+    JS_FreeValue(ctx, token->callback);
+    free(token);
+    (*env)->DeleteLocalRef(env, bridge);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  token->id = ++next_ws_token_id;
+  ws_tokens[ws_token_count++] = token;
+  pthread_mutex_unlock(&ws_token_lock);
+  jsrt_loop_ref(jsrt_context_loop(token->context));
+  jstring jurl = (*env)->NewStringUTF(env, url);
+  (*env)->CallStaticVoidMethod(env, bridge, method, jurl, (jlong)token->id);
+  (*env)->DeleteLocalRef(env, jurl);
+  (*env)->DeleteLocalRef(env, bridge);
+  JS_FreeCString(ctx, url);
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    find_ws_token(token->id, true);
+    free_ws_token(token);
+    return JS_ThrowInternalError(ctx, "WebSocket open failed");
+  }
+  return JS_NewFloat64(ctx, (double)token->id);
+}
+
+static uint64_t ws_handle(JSContext *ctx, JSValueConst value) {
+  double number = 0;
+  JS_ToFloat64(ctx, &number, value);
+  if (number <= 0) {
+    return 0;
+  }
+  return (uint64_t)number;
+}
+
+static JSValue ws_call(JSContext *ctx, JSValueConst handle, const char *method,
+                       const char *signature, int argc, JSValueConst *args) {
+  (void)handle;
+  JNIEnv *env = jsrt_jni_env_get();
+  if (env == NULL) {
+    return JS_ThrowInternalError(ctx, "WebSocket requires the Java runtime");
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/HttpBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return JS_ThrowInternalError(ctx, "HttpBridge is not on the classpath");
+  }
+  jmethodID fn = (*env)->GetStaticMethodID(env, bridge, method, signature);
+  if (fn == NULL) {
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, bridge);
+    return JS_ThrowInternalError(ctx, "HttpBridge WebSocket method is unavailable");
+  }
+  JSValue result = JS_UNDEFINED;
+  if (strcmp(signature, "(JLjava/lang/String;)Z") == 0) {
+    const char *text = JS_ToCString(ctx, args[1]);
+    jstring jtext = (*env)->NewStringUTF(env, text != NULL ? text : "");
+    jboolean ok = (*env)->CallStaticBooleanMethod(
+        env, bridge, fn, (jlong)ws_handle(ctx, args[0]), jtext);
+    result = JS_NewBool(ctx, ok != JNI_FALSE);
+    (*env)->DeleteLocalRef(env, jtext);
+    if (text != NULL) JS_FreeCString(ctx, text);
+  } else if (strcmp(signature, "(J[B)Z") == 0) {
+    size_t byte_offset = 0;
+    size_t byte_length = 0;
+    size_t bytes_per_element = 0;
+    JSValue view = JS_GetTypedArrayBuffer(ctx, args[1], &byte_offset,
+                                         &byte_length, &bytes_per_element);
+    if (JS_IsException(view)) {
+      JS_FreeValue(ctx, view);
+      (*env)->DeleteLocalRef(env, bridge);
+      return JS_ThrowTypeError(ctx, "WebSocket send requires a Buffer");
+    }
+    size_t total = 0;
+    uint8_t *base = JS_GetArrayBuffer(ctx, &total, view);
+    JS_FreeValue(ctx, view);
+    if (base == NULL || byte_offset + byte_length > total) {
+      (*env)->DeleteLocalRef(env, bridge);
+      return JS_ThrowTypeError(ctx, "WebSocket send requires a Buffer");
+    }
+    jbyteArray jbytes = (*env)->NewByteArray(env, (jsize)byte_length);
+    (*env)->SetByteArrayRegion(env, jbytes, 0, (jsize)byte_length,
+                               (const jbyte *)(base + byte_offset));
+    jboolean ok = (*env)->CallStaticBooleanMethod(
+        env, bridge, fn, (jlong)ws_handle(ctx, args[0]), jbytes);
+    result = JS_NewBool(ctx, ok != JNI_FALSE);
+    (*env)->DeleteLocalRef(env, jbytes);
+  } else if (strcmp(signature, "(JILjava/lang/String;)V") == 0) {
+    int32_t code = 1000;
+    JS_ToInt32(ctx, &code, args[1]);
+    const char *reason = JS_ToCString(ctx, args[2]);
+    jstring jreason = (*env)->NewStringUTF(env, reason != NULL ? reason : "");
+    (*env)->CallStaticVoidMethod(env, bridge, fn, (jlong)ws_handle(ctx, args[0]),
+                                 (jint)code, jreason);
+    (*env)->DeleteLocalRef(env, jreason);
+    if (reason != NULL) JS_FreeCString(ctx, reason);
+    result = JS_UNDEFINED;
+  }
+  (*env)->DeleteLocalRef(env, bridge);
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    JS_FreeValue(ctx, result);
+    return JS_ThrowInternalError(ctx, "WebSocket operation failed");
+  }
+  (void)argc;
+  return result;
+}
+
+static JSValue native_web_socket_send(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2 || (!JS_IsString(argv[1]) && !JS_IsObject(argv[1]))) {
+    return JS_ThrowTypeError(ctx, "webSocketSend requires a string or Buffer");
+  }
+  if (JS_IsString(argv[1])) {
+    return ws_call(ctx, argv[0], "webSocketSend",
+                   "(JLjava/lang/String;)Z", 2, argv);
+  }
+  return ws_call(ctx, argv[0], "webSocketSendBytes", "(J[B)Z", 2, argv);
+}
+
+static JSValue native_web_socket_close(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  int32_t code = 1000;
+  JSValue reason = JS_NewString(ctx, "");
+  JSValueConst args[3] = {argv[0], JS_NewInt32(ctx, code), reason};
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &code, argv[1]);
+    args[1] = JS_NewInt32(ctx, code);
+  }
+  if (argc >= 3 && JS_IsString(argv[2])) {
+    JS_FreeValue(ctx, reason);
+    reason = JS_DupValue(ctx, argv[2]);
+    args[2] = reason;
+  }
+  JSValue result = ws_call(ctx, argv[0], "webSocketClose",
+                           "(JILjava/lang/String;)V", 3, args);
+  JS_FreeValue(ctx, args[1]);
+  JS_FreeValue(ctx, reason);
+  return result;
+}
+
+static void websocket_cleanup(void *opaque) {
+  (void)opaque;
+}
+
 void jsrt_http_client_install(jsrt_context_t *context, JSContext *ctx,
                               JSValueConst native) {
   jsrt_context_add_cleanup(context, http_client_cleanup, context);
@@ -494,4 +808,19 @@ void jsrt_http_client_install(jsrt_context_t *context, JSContext *ctx,
       ctx, native, "request",
       JS_NewCFunction(ctx, native_request, "request", 5),
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue ws = JS_NewObject(ctx);
+  JS_DefinePropertyValueStr(ctx, ws, "open",
+      JS_NewCFunction(ctx, native_web_socket_open, "open", 2),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, ws, "send",
+      JS_NewCFunction(ctx, native_web_socket_send, "send", 2),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, ws, "close",
+      JS_NewCFunction(ctx, native_web_socket_close, "close", 3),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, global, "__jsrt_ws", ws,
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_FreeValue(ctx, global);
+  jsrt_context_add_cleanup(context, websocket_cleanup, context);
 }

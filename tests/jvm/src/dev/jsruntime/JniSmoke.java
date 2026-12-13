@@ -2,6 +2,9 @@ package dev.jsruntime;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,6 +62,65 @@ public final class JniSmoke {
 
     private static String JavaString(String value) {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+
+    /** Minimal RFC6455 server: one handshake, one text frame, echo of the client frame. */
+    private static int startWebSocketServer() throws IOException {
+        final ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        Thread thread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try (Socket socket = server.accept()) {
+                    InputStream in = socket.getInputStream();
+                    StringBuilder request = new StringBuilder();
+                    int value;
+                    while (!request.toString().contains("\r\n\r\n") &&
+                           (value = in.read()) != -1) {
+                        request.append((char) value);
+                    }
+                    String key = "";
+                    for (String line : request.toString().split("\r\n")) {
+                        if (line.toLowerCase().startsWith("sec-websocket-key:")) {
+                            key = line.substring(line.indexOf(':') + 1).trim();
+                        }
+                    }
+                    String accept = Base64.getEncoder().encodeToString(
+                            java.security.MessageDigest.getInstance("SHA-1").digest(
+                                    (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+                                            .getBytes(StandardCharsets.UTF_8)));
+                    OutputStream out = socket.getOutputStream();
+                    out.write(("HTTP/1.1 101 Switching Protocols\r\n"
+                            + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                            + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n")
+                            .getBytes(StandardCharsets.US_ASCII));
+                    byte[] payload = "hello".getBytes(StandardCharsets.UTF_8);
+                    out.write(new byte[] { (byte) 0x81, (byte) payload.length });
+                    out.write(payload);
+                    out.flush();
+                    byte[] header = new byte[2];
+                    in.read(header, 0, 2);
+                    int length = header[1] & 0x7f;
+                    byte[] mask = new byte[4];
+                    in.read(mask, 0, 4);
+                    byte[] body = new byte[length];
+                    in.read(body, 0, length);
+                    for (int i = 0; i < body.length; i++) {
+                        body[i] ^= mask[i % 4];
+                    }
+                    if (!new String(body, StandardCharsets.UTF_8).equals("ping")) {
+                        System.err.println("unexpected WebSocket frame from script");
+                    }
+                    out.write(new byte[] { (byte) 0x88, 0x02, 0x03, (byte) 0xE8 });
+                    out.flush();
+                } catch (Exception error) {
+                    /* The runtime closes the socket after the test. */
+                }
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
+        return server.getLocalPort();
     }
 
     private static void check(boolean condition, String what) {
@@ -200,6 +262,38 @@ public final class JniSmoke {
                 Files.deleteIfExists(bufferMain);
             } catch (IOException error) {
                 check(false, "buffer module test file: " + error.getMessage());
+            }
+        }
+
+
+        // Global WebSocket over OkHttp.
+        try (JsRuntime wsRuntime = new JsRuntime()) {
+            try {
+                int wsPort = startWebSocketServer();
+                Path wsMain = Files.createTempFile("jsrt-websocket-", ".js");
+                Files.write(wsMain, String.join("\n",
+                        "const assert = require('node:assert');",
+                        "assert.strictEqual(typeof WebSocket, 'function');",
+                        "const socket = new WebSocket('ws://127.0.0.1:" + wsPort + "/socket');",
+                        "assert.strictEqual(socket.readyState, WebSocket.CONNECTING);",
+                        "socket.onopen = () => { assert.strictEqual(socket.readyState, WebSocket.OPEN); };",
+                        "socket.onmessage = (event) => {",
+                        "  assert.strictEqual(event.data, 'hello');",
+                        "  socket.send('ping');",
+                        "  socket.close();",
+                        "  globalThis.__wsDone = true;",
+                        "};",
+                        "socket.onerror = (event) => { globalThis.__wsError = event.message; };"
+                ).getBytes(StandardCharsets.UTF_8));
+                check(wsRuntime.runMain(wsMain.toString()) == 0,
+                        "WebSocket entry point ran");
+                check("true".equals(wsRuntime.eval("globalThis.__wsDone === true")),
+                        "WebSocket open/message/send round trip");
+                check("undefined".equals(wsRuntime.eval("String(globalThis.__wsError)")),
+                        "WebSocket reported no error");
+                Files.deleteIfExists(wsMain);
+            } catch (IOException error) {
+                check(false, "WebSocket test file: " + error.getMessage());
             }
         }
 

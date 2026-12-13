@@ -3,6 +3,8 @@ package dev.jsruntime;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +19,8 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
 
 /**
  * OkHttp bridge used by the runtime's http/https client modules.
@@ -35,6 +39,8 @@ public final class HttpBridge {
                 thread.setDaemon(true);
                 return thread;
             }));
+    private static final Map<Long, WebSocket> SOCKETS = new ConcurrentHashMap<>();
+
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .dispatcher(DISPATCHER)
             .followRedirects(false)
@@ -78,6 +84,72 @@ public final class HttpBridge {
             return CLIENT;
         }
     }
+
+
+    /**
+     * Open a WebSocket. Events are delivered through nativeWsEvent on the
+     * token, marshalled onto the runtime's event loop by the native layer.
+     */
+    public static void webSocketOpen(String url, final long token) {
+        Request request = new Request.Builder().url(url).build();
+        WebSocket socket = CLIENT.newWebSocket(request, new WebSocketListener() {
+            @Override
+            public void onOpen(WebSocket webSocket, Response response) {
+                nativeWsEvent(token, 0, response.message(), new byte[0], response.code());
+            }
+
+            @Override
+            public void onMessage(WebSocket webSocket, String text) {
+                nativeWsEvent(token, 1, text, new byte[0], 0);
+            }
+
+            @Override
+            public void onMessage(WebSocket webSocket, okio.ByteString bytes) {
+                nativeWsEvent(token, 2, "", bytes.toByteArray(), 0);
+            }
+
+            @Override
+            public void onClosing(WebSocket webSocket, int code, String reason) {
+                nativeWsEvent(token, 3, reason == null ? "" : reason, new byte[0], code);
+            }
+
+            @Override
+            public void onClosed(WebSocket webSocket, int code, String reason) {
+                SOCKETS.remove(token);
+                nativeWsEvent(token, 4, reason == null ? "" : reason, new byte[0], code);
+            }
+
+            @Override
+            public void onFailure(WebSocket webSocket, Throwable error, Response response) {
+                SOCKETS.remove(token);
+                String message = error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage();
+                nativeWsEvent(token, 5, message, new byte[0],
+                        response == null ? 0 : response.code());
+            }
+        });
+        SOCKETS.put(token, socket);
+    }
+
+    public static boolean webSocketSend(long token, String text) {
+        WebSocket socket = SOCKETS.get(token);
+        return socket != null && socket.send(text);
+    }
+
+    public static boolean webSocketSendBytes(long token, byte[] data) {
+        WebSocket socket = SOCKETS.get(token);
+        return socket != null && socket.send(okio.ByteString.of(data, 0, data.length));
+    }
+
+    public static void webSocketClose(long token, int code, String reason) {
+        WebSocket socket = SOCKETS.get(token);
+        if (socket != null) {
+            socket.close(code, reason == null ? "" : reason);
+        }
+    }
+
+    private static native void nativeWsEvent(long token, int type, String text,
+            byte[] data, int code);
 
     public static void request(String method, String url, String[] names,
             String[] values, byte[] body, long token) {

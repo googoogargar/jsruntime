@@ -571,6 +571,102 @@ class Headers {
   }
 }
 
+
+class WebSocket extends EventTarget {
+  static get CONNECTING() { return 0; }
+  static get OPEN() { return 1; }
+  static get CLOSING() { return 2; }
+  static get CLOSED() { return 3; }
+
+  constructor(url, protocols) {
+    super();
+    const target = new URL(String(url));
+    if (target.protocol !== "ws:" && target.protocol !== "wss:") {
+      throw new TypeError("WebSocket URL must use ws: or wss:");
+    }
+    this.url = target.href;
+    this.protocol = Array.isArray(protocols) && protocols.length > 0
+      ? String(protocols[0])
+      : typeof protocols === "string" ? protocols : "";
+    this.extensions = "";
+    this.bufferedAmount = 0;
+    this.readyState = WebSocket.CONNECTING;
+    /* The native bridge is installed when node:http is first imported. */
+    require("node:http");
+    const bridge = globalThis.__jsrt_ws;
+    if (bridge === undefined || typeof bridge.open !== "function") {
+      throw new Error("WebSocket is unavailable in this runtime");
+    }
+    const self = this;
+    this._handle = bridge.open(this.url, function (event) {
+      self._dispatchNative(event);
+    });
+  }
+
+  send(data) {
+    if (this.readyState !== WebSocket.OPEN) {
+      throw new Error("WebSocket is not open");
+    }
+    const bridge = globalThis.__jsrt_ws;
+    let payload = data;
+    if (payload instanceof ArrayBuffer && !(payload instanceof Uint8Array)) {
+      payload = Buffer.from(payload);
+    } else if (typeof payload === "number") {
+      throw new TypeError("WebSocket data must be a string or Buffer");
+    }
+    const sent = typeof payload === "string"
+      ? bridge.send(this._handle, payload)
+      : bridge.send(this._handle, payload);
+    if (sent !== true) {
+      throw new Error("WebSocket send failed");
+    }
+  }
+
+  close(code, reason) {
+    if (this.readyState === WebSocket.CLOSED ||
+        this.readyState === WebSocket.CLOSING) {
+      return;
+    }
+    this.readyState = WebSocket.CLOSING;
+    globalThis.__jsrt_ws.close(this._handle,
+      code === undefined ? 1000 : Number(code),
+      reason === undefined ? "" : String(reason));
+  }
+
+  _dispatchNative(event) {
+    let name;
+    if (event.type === 0) {
+      this.readyState = WebSocket.OPEN;
+      name = "open";
+    } else if (event.type === 1 || event.type === 2) {
+      name = "message";
+    } else if (event.type === 3 || event.type === 4) {
+      this.readyState = WebSocket.CLOSED;
+      name = "close";
+    } else {
+      this.readyState = WebSocket.CLOSED;
+      name = "error";
+    }
+    const wrapped = new Event(name);
+    if (name === "message") {
+      wrapped.data = event.type === 2 && event.data !== undefined
+        ? Buffer.from(event.data).toString("utf8")
+        : event.reason;
+    } else if (name === "close") {
+      wrapped.code = event.code;
+      wrapped.reason = event.reason;
+      wrapped.wasClean = event.type === 4;
+    } else if (name === "error") {
+      wrapped.message = event.reason;
+    }
+    const handler = this["on" + name];
+    if (typeof handler === "function") {
+      handler.call(this, wrapped);
+    }
+    this.dispatchEvent(wrapped);
+  }
+}
+
 class FormData {
   constructor() {
     this._entries = [];
@@ -1108,6 +1204,7 @@ const exported = {
   Response: Response,
   FormData: FormData,
   fetch: fetch,
+  WebSocket: WebSocket,
   navigator: navigatorObject,
 };
 
