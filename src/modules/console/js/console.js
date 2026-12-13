@@ -136,6 +136,10 @@ class Console {
     }
   }
 
+  clear() {
+    this._stdout.write("\u001b[2J\u001b[H");
+  }
+
   timeStamp() {
     /* no-op: performance marks are not emitted by this runtime */
   }
