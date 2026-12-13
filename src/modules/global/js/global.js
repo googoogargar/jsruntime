@@ -1257,6 +1257,14 @@ Object.defineProperty(exported, "navigator", {
   },
 });
 
+Object.defineProperty(exported, "Crypto", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return require("node:webcrypto").Crypto;
+  },
+});
+
 for (const name of Object.keys(exported)) {
   Object.defineProperty(globalThis, name, {
     value: exported[name],

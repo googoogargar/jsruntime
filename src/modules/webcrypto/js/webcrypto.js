@@ -666,7 +666,24 @@ function randomUUID() {
   );
 }
 
+class Crypto {
+  constructor() {
+    this.subtle = subtle;
+  }
+
+  getRandomValues(array) {
+    return getRandomValues(array);
+  }
+
+  randomUUID() {
+    return randomUUID();
+  }
+}
+
+const cryptoSingleton = new Crypto();
+
 const webcrypto = {
+  Crypto: Crypto,
   subtle: subtle,
   getRandomValues: getRandomValues,
   randomUUID: randomUUID,
@@ -681,4 +698,5 @@ module.exports = {
   getRandomValues: getRandomValues,
   randomUUID: randomUUID,
   webcrypto: webcrypto,
+  Crypto: Crypto,
 };

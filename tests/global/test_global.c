@@ -121,6 +121,7 @@ static const char *const main_source =
     "check('global queueMicrotask', typeof queueMicrotask === 'function');\n"
     "check('global performance', typeof performance.now === 'function');\n"
     "check('global crypto', typeof crypto.getRandomValues === 'function' && crypto.subtle !== undefined);\n"
+    "check('Crypto class', typeof Crypto === 'function' && new Crypto().subtle === crypto.subtle && typeof crypto.randomUUID === 'function');\n"
     "check('global navigator', navigator.userAgent === 'jsruntime');\n"
     "queueMicrotask(() => results.push('ok - queueMicrotask executes'));\n"
     "const watchdog = setTimeout(() => { globalThis.__globalTimedOut = true; }, 5000);\n"
