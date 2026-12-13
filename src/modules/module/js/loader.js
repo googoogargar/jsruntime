@@ -991,6 +991,9 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     "WebSocket",
     "MessageEvent",
     "CloseEvent",
+    "MessageChannel",
+    "MessagePort",
+    "BroadcastChannel",
     "navigator",
   ];
   for (let i = 0; i < globalModuleNames.length; i++) {
@@ -1011,6 +1014,12 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
   });
   defineLazyGlobal("TextEncoder", "node:intl", function (exports) {
     return exports.TextEncoder;
+  });
+  defineLazyGlobal("CompressionStream", "node:stream/web", function (exports) {
+    return exports.CompressionStream;
+  });
+  defineLazyGlobal("DecompressionStream", "node:stream/web", function (exports) {
+    return exports.DecompressionStream;
   });
   defineLazyGlobal("Temporal", "node:temporal", function (exports) {
     return exports.Temporal;

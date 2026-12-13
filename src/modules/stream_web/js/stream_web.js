@@ -898,6 +898,45 @@ function exposeGlobal(name, value) {
   });
 }
 
+
+class CompressionStream {
+  constructor(format, options) {
+    const factories = {
+      gzip: "createGzip",
+      deflate: "createDeflate",
+      "deflate-raw": "createDeflateRaw",
+    };
+    const name = factories[String(format)];
+    if (name === undefined) {
+      throw new TypeError("Unsupported compression format: " + format);
+    }
+    const zlib = require("node:zlib");
+    const stream = require("node:stream");
+    const transform = zlib[name](options || {});
+    this.readable = stream.Readable.toWeb(transform);
+    this.writable = stream.Writable.toWeb(transform);
+  }
+}
+
+class DecompressionStream {
+  constructor(format, options) {
+    const factories = {
+      gzip: "createGunzip",
+      deflate: "createInflate",
+      "deflate-raw": "createInflateRaw",
+    };
+    const name = factories[String(format)];
+    if (name === undefined) {
+      throw new TypeError("Unsupported decompression format: " + format);
+    }
+    const zlib = require("node:zlib");
+    const stream = require("node:stream");
+    const transform = zlib[name](options || {});
+    this.readable = stream.Readable.toWeb(transform);
+    this.writable = stream.Writable.toWeb(transform);
+  }
+}
+
 const exported = {
   ReadableStream: ReadableStream,
   ReadableStreamDefaultController: ReadableStreamDefaultController,
@@ -908,6 +947,8 @@ const exported = {
   TextEncoderStream: TextEncoderStream,
   TextDecoderStream: TextDecoderStream,
   CountQueuingStrategy: CountQueuingStrategy,
+  CompressionStream: CompressionStream,
+  DecompressionStream: DecompressionStream,
   ByteLengthQueuingStrategy: ByteLengthQueuingStrategy,
 };
 
