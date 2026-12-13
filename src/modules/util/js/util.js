@@ -466,6 +466,10 @@ const types = {
   isNativeError: function isNativeError(value) {
     return value instanceof Error;
   },
+  isModuleNamespaceObject: function isModuleNamespaceObject(value) {
+    return value !== null && typeof value === "object" &&
+      Object.prototype.toString.call(value) === "[object Module]";
+  },
   isPromise: function isPromise(value) {
     return value !== null && typeof value === "object" && typeof value.then === "function";
   },

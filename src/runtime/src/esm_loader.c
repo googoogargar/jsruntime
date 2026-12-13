@@ -605,6 +605,14 @@ static char *decode_data_url(const char *url, size_t *out_len) {
 static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
                                   void *opaque) {
   (void)opaque;
+  if (strncmp(module_name, "node:", 5) == 0) {
+    if (preload_builtin(ctx, module_name) == 0) {
+      return create_builtin_module(ctx, module_name);
+    }
+    JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved",
+                           module_name);
+    return NULL;
+  }
   if (strncmp(module_name, "data:", 5) == 0) {
     size_t source_len = 0;
     char *source = decode_data_url(module_name, &source_len);
