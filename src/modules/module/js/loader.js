@@ -995,6 +995,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     "MessagePort",
     "BroadcastChannel",
     "Crypto",
+    "EventSource",
     "navigator",
   ];
   for (let i = 0; i < globalModuleNames.length; i++) {

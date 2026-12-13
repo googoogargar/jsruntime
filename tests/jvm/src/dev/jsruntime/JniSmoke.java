@@ -123,6 +123,38 @@ public final class JniSmoke {
         return server.getLocalPort();
     }
 
+
+    private static int startSseServer() throws IOException {
+        final ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        Thread thread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try (Socket socket = server.accept()) {
+                    InputStream in = socket.getInputStream();
+                    StringBuilder request = new StringBuilder();
+                    int value;
+                    while (!request.toString().contains("\r\n\r\n") &&
+                           (value = in.read()) != -1) {
+                        request.append((char) value);
+                    }
+                    OutputStream out = socket.getOutputStream();
+                    out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                            + "Cache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n"
+                            + "data: first\n\n"
+                            + "event: custom\ndata: {\"a\":1}\n\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    Thread.sleep(300);
+                } catch (Exception error) {
+                    /* The runtime closes the stream after the test. */
+                }
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
+        return server.getLocalPort();
+    }
+
     private static void check(boolean condition, String what) {
         if (condition) {
             System.out.println("ok - " + what);
@@ -265,6 +297,38 @@ public final class JniSmoke {
             }
         }
 
+
+
+        // Global EventSource over OkHttp.
+        try (JsRuntime sseRuntime = new JsRuntime()) {
+            try {
+                int ssePort = startSseServer();
+                Path sseMain = Files.createTempFile("jsrt-eventsource-", ".js");
+                Files.write(sseMain, String.join("\n",
+                        "const assert = require('node:assert');",
+                        "assert.strictEqual(typeof EventSource, 'function');",
+                        "const source = new EventSource('http://127.0.0.1:" + ssePort + "/events');",
+                        "assert.strictEqual(source.readyState, EventSource.CONNECTING);",
+                        "source.onopen = () => { assert.strictEqual(source.readyState, EventSource.OPEN); };",
+                        "source.onmessage = (event) => { assert.strictEqual(event.data, 'first'); };",
+                        "source.addEventListener('custom', (event) => {",
+                        "  assert.strictEqual(event.data.a, 1);",
+                        "  globalThis.__sseDone = true;",
+                        "  source.close();",
+                        "});",
+                        "source.onerror = () => { globalThis.__sseError = true; };"
+                ).getBytes(StandardCharsets.UTF_8));
+                check(sseRuntime.runMain(sseMain.toString()) == 0,
+                        "EventSource entry point ran");
+                check("true".equals(sseRuntime.eval("globalThis.__sseDone === true")),
+                        "EventSource open/message/custom event");
+                check("undefined".equals(sseRuntime.eval("String(globalThis.__sseError)")),
+                        "EventSource reported no error");
+                Files.deleteIfExists(sseMain);
+            } catch (IOException error) {
+                check(false, "EventSource test file: " + error.getMessage());
+            }
+        }
 
         // Global WebSocket over OkHttp.
         try (JsRuntime wsRuntime = new JsRuntime()) {

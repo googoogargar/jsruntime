@@ -30,6 +30,29 @@ typedef struct {
 } http_token_t;
 
 typedef struct {
+  uint64_t id;
+  jsrt_context_t *context;
+  JSValue callback;
+} ws_token_t;
+
+typedef struct {
+  uint64_t id;
+  jsrt_context_t *context;
+  JSValue callback;
+} sse_token_t;
+
+static ws_token_t **ws_tokens;
+static size_t ws_token_count;
+static size_t ws_token_cap;
+static uint64_t next_ws_token_id;
+static pthread_mutex_t ws_token_lock = PTHREAD_MUTEX_INITIALIZER;
+static sse_token_t **sse_tokens;
+static size_t sse_token_count;
+static size_t sse_token_cap;
+static uint64_t next_sse_token_id;
+static pthread_mutex_t sse_token_lock = PTHREAD_MUTEX_INITIALIZER;
+
+typedef struct {
   http_token_t *token;
   int status;
   char *status_message;
@@ -291,6 +314,28 @@ static void http_client_cleanup(void *arg) {
     free(token);
   }
   pthread_mutex_unlock(&token_lock);
+  pthread_mutex_lock(&ws_token_lock);
+  for (size_t i = ws_token_count; i > 0; i--) {
+    ws_token_t *token = ws_tokens[i - 1];
+    if (token->context != context) {
+      continue;
+    }
+    ws_tokens[i - 1] = ws_tokens[--ws_token_count];
+    JS_FreeValue(jsrt_context_js(context), token->callback);
+    free(token);
+  }
+  pthread_mutex_unlock(&ws_token_lock);
+  pthread_mutex_lock(&sse_token_lock);
+  for (size_t i = sse_token_count; i > 0; i--) {
+    sse_token_t *token = sse_tokens[i - 1];
+    if (token->context != context) {
+      continue;
+    }
+    sse_tokens[i - 1] = sse_tokens[--sse_token_count];
+    JS_FreeValue(jsrt_context_js(context), token->callback);
+    free(token);
+  }
+  pthread_mutex_unlock(&sse_token_lock);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -493,12 +538,6 @@ static JSValue native_request(JSContext *ctx, JSValueConst this_val, int argc,
 /* ------------------------------------------------------------------------- */
 
 typedef struct {
-  uint64_t id;
-  jsrt_context_t *context;
-  JSValue callback;
-} ws_token_t;
-
-typedef struct {
   ws_token_t *token;
   int type;
   char *text;
@@ -507,11 +546,6 @@ typedef struct {
   int code;
 } ws_event_t;
 
-static ws_token_t **ws_tokens;
-static size_t ws_token_count;
-static size_t ws_token_cap;
-static uint64_t next_ws_token_id;
-static pthread_mutex_t ws_token_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void free_ws_event(ws_event_t *event) {
   free(event->text);
@@ -801,6 +835,204 @@ static void websocket_cleanup(void *opaque) {
   (void)opaque;
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* Server-sent events (OkHttp streaming via JNI)                              */
+/* ------------------------------------------------------------------------- */
+
+typedef struct {
+  sse_token_t *token;
+  int type;
+  char *data;
+  char *event;
+  char *id;
+  int retry;
+} sse_event_t;
+
+
+static void free_sse_token(sse_token_t *token) {
+  JS_FreeValue(jsrt_context_js(token->context), token->callback);
+  jsrt_loop_unref(jsrt_context_loop(token->context));
+  free(token);
+}
+
+static sse_token_t *take_sse_token(uint64_t id, bool remove) {
+  sse_token_t *found = NULL;
+  pthread_mutex_lock(&sse_token_lock);
+  for (size_t i = 0; i < sse_token_count; i++) {
+    if (sse_tokens[i]->id != id) {
+      continue;
+    }
+    found = sse_tokens[i];
+    if (remove) {
+      sse_tokens[i] = sse_tokens[--sse_token_count];
+    }
+    break;
+  }
+  pthread_mutex_unlock(&sse_token_lock);
+  return found;
+}
+
+static void deliver_sse_event(void *opaque) {
+  sse_event_t *event = (sse_event_t *)opaque;
+  sse_token_t *token = event->token;
+  JSContext *ctx = jsrt_context_js(token->context);
+  JSValue value = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, value, "type", JS_NewInt32(ctx, event->type));
+  JS_SetPropertyStr(ctx, value, "data",
+                    JS_NewString(ctx, event->data != NULL ? event->data : ""));
+  JS_SetPropertyStr(ctx, value, "event",
+                    JS_NewString(ctx, event->event != NULL ? event->event : "message"));
+  JS_SetPropertyStr(ctx, value, "lastEventId",
+                    JS_NewString(ctx, event->id != NULL ? event->id : ""));
+  JS_SetPropertyStr(ctx, value, "retry", JS_NewInt32(ctx, event->retry));
+  JSValue result = JS_Call(ctx, token->callback, JS_UNDEFINED, 1, &value);
+  if (JS_IsException(result)) {
+    jsrt_context_dump_exception(token->context);
+    jsrt_context_clear_error(token->context);
+  }
+  JS_FreeValue(ctx, result);
+  JS_FreeValue(ctx, value);
+  if (event->type == 2) {
+    free_sse_token(token);
+  }
+  free(event->data);
+  free(event->event);
+  free(event->id);
+  free(event);
+}
+
+static void post_sse_event(sse_event_t *event) {
+  if (jsrt_loop_post_threadsafe(jsrt_context_loop(event->token->context),
+                                deliver_sse_event, event) != JSRT_OK) {
+    free_sse_token(event->token);
+    free(event->data);
+    free(event->event);
+    free(event->id);
+    free(event);
+  }
+}
+
+JNIEXPORT void JNICALL Java_dev_jsruntime_HttpBridge_nativeEventSourceEvent(
+    JNIEnv *env, jclass clazz, jlong token_id, jint type, jstring data,
+    jstring event_name, jstring id, jint retry) {
+  (void)clazz;
+  bool terminal = type == 2;
+  sse_token_t *token = take_sse_token((uint64_t)token_id, terminal);
+  if (token == NULL) {
+    return;
+  }
+  sse_event_t *event = calloc(1, sizeof(*event));
+  if (event == NULL) {
+    free_sse_token(token);
+    return;
+  }
+  event->token = token;
+  event->type = (int)type;
+  event->retry = (int)retry;
+  event->data = jstring_copy(env, data);
+  event->event = jstring_copy(env, event_name);
+  event->id = jstring_copy(env, id);
+  post_sse_event(event);
+}
+
+static JSValue native_event_source_open(JSContext *ctx, JSValueConst this_val,
+                                        int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2 || !JS_IsFunction(ctx, argv[1])) {
+    return JS_ThrowTypeError(ctx, "eventSourceOpen requires (url, callback)");
+  }
+  const char *url = JS_ToCString(ctx, argv[0]);
+  if (url == NULL) {
+    return JS_EXCEPTION;
+  }
+  JNIEnv *env = jsrt_jni_env_get();
+  if (env == NULL) {
+    JS_FreeCString(ctx, url);
+    return JS_ThrowInternalError(ctx, "EventSource requires the Java runtime");
+  }
+  jclass bridge = (*env)->FindClass(env, "dev/jsruntime/HttpBridge");
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowInternalError(ctx, "HttpBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "eventSourceOpen", "(Ljava/lang/String;J)V");
+  if (method == NULL) {
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, bridge);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowInternalError(ctx, "HttpBridge.eventSourceOpen unavailable");
+  }
+  sse_token_t *token = calloc(1, sizeof(*token));
+  if (token == NULL) {
+    (*env)->DeleteLocalRef(env, bridge);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  token->context = jsrt_context_owner(ctx);
+  token->callback = JS_DupValue(ctx, argv[1]);
+  pthread_mutex_lock(&sse_token_lock);
+  if (sse_token_count == sse_token_cap) {
+    size_t cap = sse_token_cap != 0 ? sse_token_cap * 2 : 8;
+    sse_token_t **grown = realloc(sse_tokens, cap * sizeof(*grown));
+    if (grown != NULL) {
+      sse_tokens = grown;
+      sse_token_cap = cap;
+    }
+  }
+  if (sse_token_count >= sse_token_cap) {
+    pthread_mutex_unlock(&sse_token_lock);
+    JS_FreeValue(ctx, token->callback);
+    free(token);
+    (*env)->DeleteLocalRef(env, bridge);
+    JS_FreeCString(ctx, url);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  token->id = ++next_sse_token_id;
+  sse_tokens[sse_token_count++] = token;
+  pthread_mutex_unlock(&sse_token_lock);
+  jsrt_loop_ref(jsrt_context_loop(token->context));
+  jstring jurl = (*env)->NewStringUTF(env, url);
+  (*env)->CallStaticVoidMethod(env, bridge, method, jurl, (jlong)token->id);
+  (*env)->DeleteLocalRef(env, jurl);
+  (*env)->DeleteLocalRef(env, bridge);
+  JS_FreeCString(ctx, url);
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    take_sse_token(token->id, true);
+    free_sse_token(token);
+    return JS_ThrowInternalError(ctx, "EventSource open failed");
+  }
+  return JS_NewFloat64(ctx, (double)token->id);
+}
+
+static JSValue native_event_source_close(JSContext *ctx, JSValueConst this_val,
+                                         int argc, JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  uint64_t id = ws_handle(ctx, argv[0]);
+  sse_token_t *token = take_sse_token(id, true);
+  if (token != NULL) {
+    free_sse_token(token);
+  }
+  JNIEnv *env = jsrt_jni_env_get();
+  if (env != NULL) {
+    jclass bridge = (*env)->FindClass(env, "dev/jsruntime/HttpBridge");
+    if (bridge != NULL) {
+      jmethodID method = (*env)->GetStaticMethodID(
+          env, bridge, "eventSourceClose", "(J)V");
+      if (method != NULL) {
+        (*env)->CallStaticVoidMethod(env, bridge, method, (jlong)id);
+      }
+      (*env)->DeleteLocalRef(env, bridge);
+    }
+    (*env)->ExceptionClear(env);
+  }
+  return JS_UNDEFINED;
+}
+
 void jsrt_http_client_install(jsrt_context_t *context, JSContext *ctx,
                               JSValueConst native) {
   jsrt_context_add_cleanup(context, http_client_cleanup, context);
@@ -820,6 +1052,15 @@ void jsrt_http_client_install(jsrt_context_t *context, JSContext *ctx,
       JS_NewCFunction(ctx, native_web_socket_close, "close", 3),
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_ws", ws,
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JSValue sse = JS_NewObject(ctx);
+  JS_DefinePropertyValueStr(ctx, sse, "open",
+      JS_NewCFunction(ctx, native_event_source_open, "open", 2),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, sse, "close",
+      JS_NewCFunction(ctx, native_event_source_close, "close", 1),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, global, "__jsrt_sse", sse,
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_FreeValue(ctx, global);
   jsrt_context_add_cleanup(context, websocket_cleanup, context);

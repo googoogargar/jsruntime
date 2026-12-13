@@ -1,6 +1,8 @@
 package dev.jsruntime;
 
 import java.io.IOException;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -150,6 +152,88 @@ public final class HttpBridge {
 
     private static native void nativeWsEvent(long token, int type, String text,
             byte[] data, int code);
+
+
+    /** Server-sent events client: streams SSE lines to the native layer. */
+    public static void eventSourceOpen(String url, final long token) {
+        Request request = new Request.Builder()
+                .url(url)
+                .header("Accept", "text/event-stream")
+                .build();
+        CLIENT.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException error) {
+                String message = error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage();
+                nativeEventSourceEvent(token, 2, message, "", "", 0);
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                if (!response.isSuccessful() || response.body() == null) {
+                    nativeEventSourceEvent(token, 2, "HTTP " + response.code(),
+                            "", "", response.code());
+                    response.close();
+                    return;
+                }
+                nativeEventSourceEvent(token, 0, "", "", "", response.code());
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(response.body().byteStream(),
+                                java.nio.charset.StandardCharsets.UTF_8));
+                String data = "";
+                String event = "";
+                String id = "";
+                int retry = 0;
+                String line;
+                try {
+                    while ((line = reader.readLine()) != null) {
+                        if (line.isEmpty()) {
+                            if (!data.isEmpty()) {
+                                nativeEventSourceEvent(token, 1, data, event, id, retry);
+                            }
+                            data = "";
+                            event = "";
+                            retry = 0;
+                            continue;
+                        }
+                        if (line.startsWith(":")) {
+                            continue;
+                        }
+                        int colon = line.indexOf(':');
+                        String field = colon < 0 ? line : line.substring(0, colon);
+                        String value = colon < 0 ? "" : line.substring(colon + 1);
+                        if (value.startsWith(" ")) {
+                            value = value.substring(1);
+                        }
+                        if (field.equals("data")) {
+                            data += value + "\n";
+                        } else if (field.equals("event")) {
+                            event = value;
+                        } else if (field.equals("id")) {
+                            id = value;
+                        } else if (field.equals("retry")) {
+                            try {
+                                retry = Integer.parseInt(value.trim());
+                            } catch (NumberFormatException ignored) {
+                                /* invalid retry is ignored */
+                            }
+                        }
+                    }
+                } finally {
+                    reader.close();
+                    response.close();
+                }
+            }
+        });
+    }
+
+    public static void eventSourceClose(long token) {
+        /* SSE streams are cancelled by dropping the registry entry in native code;
+         * the HTTP call is closed when its stream reaches EOF. */
+    }
+
+    private static native void nativeEventSourceEvent(long token, int type,
+            String data, String event, String id, int retry);
 
     public static void request(String method, String url, String[] names,
             String[] values, byte[] body, long token) {

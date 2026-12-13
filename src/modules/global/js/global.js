@@ -595,6 +595,73 @@ class CloseEvent extends Event {
   }
 }
 
+
+class EventSource extends EventTarget {
+  static get CONNECTING() { return 0; }
+  static get OPEN() { return 1; }
+  static get CLOSED() { return 2; }
+
+  constructor(url, options) {
+    super();
+    this.url = new URL(String(url)).href;
+    this.withCredentials = options !== null && typeof options === "object" &&
+      options.withCredentials === true;
+    this.readyState = EventSource.CONNECTING;
+    require("node:http");
+    const bridge = globalThis.__jsrt_sse;
+    if (bridge === undefined || typeof bridge.open !== "function") {
+      throw new Error("EventSource is unavailable in this runtime");
+    }
+    const self = this;
+    this._handle = bridge.open(this.url, function (event) {
+      self._dispatchSse(event);
+    });
+  }
+
+  close() {
+    if (this.readyState === EventSource.CLOSED) {
+      return;
+    }
+    this.readyState = EventSource.CLOSED;
+    globalThis.__jsrt_sse.close(this._handle);
+  }
+
+  _dispatchSse(event) {
+    if (event.type === 0) {
+      this.readyState = EventSource.OPEN;
+      this._emit("open", new Event("open"));
+    } else if (event.type === 1) {
+      let data = event.data;
+      if (typeof data === "string" && data.endsWith("\n")) {
+        data = data.slice(0, -1);
+      }
+      if (typeof data === "string" && data.length > 0) {
+        try {
+          data = JSON.parse(data);
+        } catch (ignored) {
+          /* SSE data is passed as text when it is not JSON. */
+        }
+      }
+      this._emit(event.event || "message",
+        new MessageEvent(event.event || "message", {
+        data: data,
+          lastEventId: event.lastEventId,
+        }));
+    } else {
+      this.readyState = EventSource.CLOSED;
+      this._emit("error", new Event("error"));
+    }
+  }
+
+  _emit(name, event) {
+    const handler = this["on" + name];
+    if (typeof handler === "function") {
+      handler.call(this, event);
+    }
+    this.dispatchEvent(event);
+  }
+}
+
 class WebSocket extends EventTarget {
   static get CONNECTING() { return 0; }
   static get OPEN() { return 1; }
@@ -1234,6 +1301,7 @@ const exported = {
   WebSocket: WebSocket,
   MessageEvent: MessageEvent,
   CloseEvent: CloseEvent,
+  EventSource: EventSource,
   navigator: navigatorObject,
 };
 
