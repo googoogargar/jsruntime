@@ -50,6 +50,8 @@ static const char *const main_source =
     "check('structuredClone values', clone.a.join(',') === '1,2' && clone.b.c === 4 && original.b.c === 3 && clone.d.getTime() === 0 && clone.e.get('x') === 1 && clone.f[0] === 9 && original.f[0] === 1);\n"
     "const errorClone = structuredClone(new TypeError('bad'));\n"
     "check('structuredClone Error', errorClone instanceof TypeError && errorClone.message === 'bad' && errorClone.name === 'TypeError');\n"
+    "const blobClone = structuredClone(new Blob(['abc'], { type: 'text/plain' }));\n"
+    "check('structuredClone Blob', blobClone instanceof Blob && blobClone.type === 'text/plain' && blobClone.size === 3);\n"
     "const transferBuffer = new ArrayBuffer(8);\n"
     "new Uint8Array(transferBuffer)[0] = 5;\n"
     "const transferredClone = structuredClone({ buffer: transferBuffer }, { transfer: [transferBuffer] });\n"

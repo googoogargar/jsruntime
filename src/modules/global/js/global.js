@@ -321,6 +321,12 @@ function cloneValue(value, seen, transferred) {
   if (value instanceof RegExp) {
     return new RegExp(value.source, value.flags);
   }
+  if (typeof Blob !== "undefined" && value instanceof Blob &&
+      typeof value._buffer === "function") {
+    const clone = new Blob([value._buffer()], { type: value.type });
+    seen.set(value, clone);
+    return clone;
+  }
   if (value instanceof Error) {
     let error;
     if (value instanceof TypeError) error = new TypeError(value.message);
