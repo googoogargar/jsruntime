@@ -86,6 +86,7 @@ static const char *const main_source =
     "check('default stack preserved', String(new Error('plain').stack).indexOf('Error: plain') === 0);\n"
     "Error.prepareStackTrace = (error, frames) => frames;\n"
     "check('fetch globals', typeof fetch === 'function' && typeof Headers === 'function' && typeof Request === 'function' && typeof Response === 'function' && typeof FormData === 'function');\n"
+    "check('navigator global', typeof navigator === 'object' && navigator !== null && typeof navigator.userAgent === 'string');\n"
     "const headerBag = new Headers({ A: 'one' });\n"
     "headerBag.append('a', 'two');\n"
     "headerBag.set('B', 'three');\n"

@@ -1108,7 +1108,28 @@ const exported = {
   Response: Response,
   FormData: FormData,
   fetch: fetch,
+  navigator: navigatorObject,
 };
+
+Object.defineProperty(exported, "navigator", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    if (navigatorObject === null) {
+      const os = require("node:os");
+      navigatorObject = {
+        userAgent: "jsruntime",
+        platform: process.platform,
+        hardwareConcurrency: typeof os.availableParallelism === "function"
+          ? os.availableParallelism()
+          : 1,
+        language: "en-US",
+        languages: ["en-US"],
+      };
+    }
+    return navigatorObject;
+  },
+});
 
 for (const name of Object.keys(exported)) {
   Object.defineProperty(globalThis, name, {

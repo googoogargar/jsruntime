@@ -988,6 +988,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     "Response",
     "FormData",
     "fetch",
+    "navigator",
   ];
   for (let i = 0; i < globalModuleNames.length; i++) {
     (function (name) {
