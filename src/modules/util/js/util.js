@@ -145,12 +145,19 @@ function inspectValue(value, depth, seen, options) {
     }
   } else {
     const keys = Object.keys(value);
-    if (keys.length === 0) {
+    const showHidden = options !== null && typeof options === "object" &&
+      options.showHidden === true;
+    const symbols = showHidden ? Object.getOwnPropertySymbols(value) : [];
+    if (keys.length === 0 && symbols.length === 0) {
       output = "{}";
     } else {
-      const parts = new Array(keys.length);
+      const parts = new Array(keys.length + symbols.length);
       for (let i = 0; i < keys.length; i++) {
         parts[i] = keys[i] + ": " + inspectValue(value[keys[i]], depth - 1, seen, options);
+      }
+      for (let i = 0; i < symbols.length; i++) {
+        parts[keys.length + i] = "[" + symbols[i].toString() + "]: " +
+          inspectValue(value[symbols[i]], depth - 1, seen, options);
       }
       output = "{ " + parts.join(", ") + " }";
     }
