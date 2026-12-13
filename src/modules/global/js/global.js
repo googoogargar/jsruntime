@@ -82,11 +82,25 @@ class EventTarget {
       return;
     }
     const key = String(type);
-    const once = options !== null && typeof options === "object" && options.once === true;
+    const opts = options !== null && typeof options === "object" ? options : {};
+    const once = opts.once === true;
+    const signal = opts.signal;
+    if (signal !== undefined && signal !== null && signal.aborted) {
+      return;
+    }
     if (this._listeners[key] === undefined) {
       this._listeners[key] = [];
     }
-    this._listeners[key].push({ callback: callback, once: once });
+    const entry = { callback: callback, once: once };
+    this._listeners[key].push(entry);
+    if (signal !== undefined && signal !== null &&
+        typeof signal.addEventListener === "function") {
+      const self = this;
+      const onAbort = function () {
+        self.removeEventListener(key, callback);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
   }
 
   removeEventListener(type, callback) {
