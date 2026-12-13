@@ -75,6 +75,7 @@ static const char *const main_source =
     "    const promisesResolver = new dns.promises.Resolver();\n"
     "    const promisesResolverRecords = await promisesResolver.resolve4('localhost');\n"
     "    check('dns.promises.Resolver resolve4', promisesResolverRecords.indexOf('127.0.0.1') !== -1);\n"
+    "    check('dns.promises config', typeof dns.promises.setServers === 'function' && typeof dns.promises.getServers === 'function' && dns.promises.getDefaultResultOrder() === 'verbatim');\n"
     "    const ttlRecords = await dns.promises.resolve4('localhost', { ttl: true });\n"
     "    check('resolve4 ttl option', Array.isArray(ttlRecords) && typeof ttlRecords[0].address === 'string' && ttlRecords[0].ttl === 0);\n"
     "    let mxError = null;\n"

@@ -432,6 +432,18 @@ for (const name of [
 
 module.exports.Resolver = Resolver;
 promises.Resolver = PromisesResolver;
+promises.setServers = function promisesSetServers(servers) {
+  return setServers(servers);
+};
+promises.getServers = function promisesGetServers() {
+  return getServers();
+};
+promises.setDefaultResultOrder = function promisesSetDefaultResultOrder(order) {
+  return setDefaultResultOrder(order);
+};
+promises.getDefaultResultOrder = function promisesGetDefaultResultOrder() {
+  return getDefaultResultOrder();
+};
 
 for (const name of [
   "resolveAny",
