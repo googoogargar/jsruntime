@@ -43,6 +43,27 @@ function quoteString(value) {
   return quote + escaped + quote;
 }
 
+function formatNumeric(value, options) {
+  const text = Object.is(value, -0) ? "-0" : String(value);
+  if (options === null || typeof options !== "object" ||
+      options.numericSeparator !== true) {
+    return text;
+  }
+  const negative = text[0] === "-";
+  const digits = negative ? text.slice(1) : text;
+  const parts = digits.split(".");
+  let whole = parts[0];
+  let separated = "";
+  for (let i = 0; i < whole.length; i++) {
+    if (i > 0 && (whole.length - i) % 3 === 0) {
+      separated += "_";
+    }
+    separated += whole[i];
+  }
+  return (negative ? "-" : "") + separated +
+    (parts.length > 1 ? "." + parts[1] : "");
+}
+
 function inspectCompact(parts, open, close, options) {
   if (options !== null && typeof options === "object" && options.compact === false) {
     return open + "\n  " + parts.join(",\n  ") + "\n" + close.trimEnd();
@@ -67,7 +88,8 @@ function inspectValue(value, depth, seen, options) {
     case "string":
       return inspectColor(quoteString(value), 32, options);
     case "number":
-      return inspectColor(Object.is(value, -0) ? "-0" : String(value), 33, options);
+      return inspectColor(formatNumeric(value, options) +
+        (typeof value === "number" && !Number.isInteger(value) ? "" : ""), 33, options);
     case "bigint":
       return inspectColor(String(value) + "n", 33, options);
     case "boolean":
