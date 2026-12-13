@@ -1045,6 +1045,18 @@ function transferableAbortController() {
 /* getCallSites                                                              */
 /* ------------------------------------------------------------------------- */
 
+const kVtControlCharacters =
+  /[\u001b\u009b]\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+
+function stripVTControlCharacters(value) {
+  if (typeof value !== "string") {
+    const error = new TypeError('The "str" argument must be of type string');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  return value.replace(kVtControlCharacters, "");
+}
+
 function getCallSites(frames, options) {
   void options;
   const limit = frames === undefined ? 10 : Number(frames);
@@ -1091,6 +1103,7 @@ module.exports = {
   getSystemErrorMessage: getSystemErrorMessage,
   getSystemErrorMap: getSystemErrorMap,
   styleText: styleText,
+  stripVTControlCharacters: stripVTControlCharacters,
   getCallSites: getCallSites,
   aborted: aborted,
   transferableAbortSignal: transferableAbortSignal,
