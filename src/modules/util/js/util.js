@@ -177,16 +177,25 @@ function inspectValue(value, depth, seen, options) {
     const showHidden = options !== null && typeof options === "object" &&
       options.showHidden === true;
     const symbols = showHidden ? Object.getOwnPropertySymbols(value) : [];
-    if (keys.length === 0 && symbols.length === 0) {
+    const hidden = showHidden
+      ? Object.getOwnPropertyNames(value).filter(function (name) {
+          return keys.indexOf(name) === -1;
+        })
+      : [];
+    if (keys.length === 0 && symbols.length === 0 && hidden.length === 0) {
       output = "{}";
     } else {
-      const parts = new Array(keys.length + symbols.length);
+      const parts = new Array(keys.length + symbols.length + hidden.length);
       for (let i = 0; i < keys.length; i++) {
         parts[i] = keys[i] + ": " + inspectValue(value[keys[i]], depth - 1, seen, options);
       }
       for (let i = 0; i < symbols.length; i++) {
         parts[keys.length + i] = "[" + symbols[i].toString() + "]: " +
           inspectValue(value[symbols[i]], depth - 1, seen, options);
+      }
+      for (let i = 0; i < hidden.length; i++) {
+        parts[keys.length + symbols.length + i] = "[" + hidden[i] + "]: " +
+          inspectValue(value[hidden[i]], depth - 1, seen, options);
       }
       output = inspectCompact(parts, "{ ", " }", options);
     }
