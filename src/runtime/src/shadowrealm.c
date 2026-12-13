@@ -107,11 +107,31 @@ static JSValue shadow_realm_evaluate(JSContext *ctx, JSValueConst this_val,
 static JSValue shadow_realm_import_value(JSContext *ctx, JSValueConst this_val,
                                          int argc, JSValueConst *argv) {
   (void)this_val;
-  (void)argc;
-  (void)argv;
-  return JS_ThrowTypeError(
-      ctx, "ShadowRealm.importValue() requires the module system, which is not "
-           "available yet");
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "ShadowRealm.importValue requires a specifier");
+  }
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue helper = JS_GetPropertyStr(ctx, global, "__jsrt_module_import_value");
+  JS_FreeValue(ctx, global);
+  if (!JS_IsFunction(ctx, helper)) {
+    JS_FreeValue(ctx, helper);
+    return JS_ThrowTypeError(
+        ctx, "ShadowRealm.importValue() requires the module system");
+  }
+  JSValue name = argc >= 2 ? argv[1] : JS_UNDEFINED;
+  JSValue result = JS_Call(ctx, helper, JS_UNDEFINED, 2,
+                           (JSValueConst[]){argv[0], name});
+  JS_FreeValue(ctx, helper);
+  if (JS_IsException(result)) {
+    return result;
+  }
+  /* ShadowRealm values crossing the boundary are primitives. */
+  if (JS_IsObject(result)) {
+    JS_FreeValue(ctx, result);
+    return JS_ThrowTypeError(
+        ctx, "ShadowRealm.importValue only supports primitive exports");
+  }
+  return result;
 }
 
 static JSValue shadow_realm_constructor(JSContext *ctx, JSValueConst new_target,

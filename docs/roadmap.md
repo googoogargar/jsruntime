@@ -39,7 +39,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | General thread pool (size 2) | ✅ | self-pipe in epoll, per-worker JNIEnv, shutdown drains queue |
 | JNI runtime bootstrap (`JNI_OnLoad`, Java API) | ✅ | `dev.jsruntime.JsRuntime`: create/eval/run/destroy, exceptions as Java exceptions |
 | JNI/Node-API SDK headers | ✅ | `jni.h` + `jni_md.h` and node-api headers staged in `build/runtime/include` |
-| ShadowRealm | 🚧 | own realm context + intrinsics, `evaluate()` primitives, error propagation, safe realm-context reclamation; `importValue()` + wrapped callables pending module system |
+| ShadowRealm | 🚧 | own realm context + intrinsics, evaluate() primitives, error propagation, **importValue() via the owner module loader (primitive exports)**; wrapped cross-realm callables and full module namespace semantics pending |
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
 | `assert` | ✅ | ok/equal/notEqual/strictEqual/deepStrictEqual/notDeepStrictEqual/**partialDeepStrictEqual**, throws/doesNotThrow/rejects/doesNotReject, match/doesNotMatch, ifError/fail, AssertionError (operator/actual/expected), strict namespace and CallTracker-free basics |
 | `events` | ✅ | EventEmitter (once/on/off/prepend/remove/emit/error), static helpers, `events.on`/`once` with signal and **EventEmitterAsyncResource** |

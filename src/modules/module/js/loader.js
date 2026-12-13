@@ -1051,6 +1051,48 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     })(webStreamGlobals[i]);
   }
 
+  Object.defineProperty(global, "__jsrt_module_import_value", {
+    value: function (specifier, exportName) {
+      const text = String(specifier);
+      const base = { filename: process.cwd() + "/index.js", parent: null,
+                     children: [] };
+      const transformed = applyResolveTransforms(text, base.filename);
+      let exports;
+      if (transformed !== null && typeof transformed === "object") {
+        const filename = transformed.filename;
+        if (cache[filename] !== undefined) {
+          exports = cache[filename].exports;
+        } else {
+          const virtualModule = createModule(filename, null);
+          virtualModule.source = transformed.source;
+          cache[filename] = virtualModule;
+          executeModule(virtualModule);
+          exports = virtualModule.exports;
+        }
+      } else if (isBuiltin(transformed)) {
+        exports = getBuiltin(transformed);
+      } else {
+        exports = loadModule(resolveWithModuleHook(transformed, base), null);
+      }
+      if (exportName === undefined || exportName === null) {
+        return exports;
+      }
+      const key = String(exportName);
+      const value = exports !== null && exports !== undefined
+        ? exports[key] : undefined;
+      if (value === undefined) {
+        const missing = new TypeError(
+          "The requested module '" + text + "' does not provide an export named '" +
+            key + "'");
+        missing.code = "ERR_MODULE_NOT_FOUND";
+        throw missing;
+      }
+      return value;
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
   Object.defineProperty(global, "__jsrt_module_cache", {
     value: cache,
     writable: false,
