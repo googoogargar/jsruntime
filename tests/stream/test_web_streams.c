@@ -164,6 +164,8 @@ static const char *const main_source =
     "    for (const chunk of encoded) { await decoderWriter.write(chunk); }\n"
     "    await decoderWriter.close();\n"
     "    check('TextDecoderStream roundtrip', (await decoderRead).join('') === 'hé😀');\n"
+    "    const latinDecoder = new TextDecoderStream('latin1');\n"
+    "    check('TextDecoderStream encoding', latinDecoder.encoding === 'latin1' && typeof latinDecoder.fatal === 'boolean');\n"
     "\n"
     "    const count = new CountQueuingStrategy({ highWaterMark: 3 });\n"
     "    const bytes = new ByteLengthQueuingStrategy({ highWaterMark: 64 });\n"

@@ -833,8 +833,17 @@ class TextEncoderStream {
 }
 
 class TextDecoderStream {
-  constructor(encoding) {
-    const decoder = new StringDecoder(encoding || "utf8");
+  constructor(encoding, options) {
+    const name = encoding !== null && typeof encoding === "object"
+      ? encoding.encoding
+      : encoding;
+    const label = name === undefined || name === null ? "utf8" : String(name);
+    this._encoding = label.toLowerCase().replace(/^utf-?8$/, "utf-8");
+    this.fatal = options !== null && typeof options === "object" &&
+      options.fatal === true;
+    this.ignoreBOM = options !== null && typeof options === "object" &&
+      options.ignoreBOM === true;
+    const decoder = new StringDecoder(label);
     this._transform = new TransformStream({
       transform: function (chunk, controller) {
         const text = decoder.write(Buffer.from(chunk));
@@ -854,7 +863,7 @@ class TextDecoderStream {
   }
 
   get encoding() {
-    return "utf-8";
+    return this._encoding;
   }
 }
 
