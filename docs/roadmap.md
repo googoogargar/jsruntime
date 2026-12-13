@@ -41,7 +41,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | JNI/Node-API SDK headers | ✅ | `jni.h` + `jni_md.h` and node-api headers staged in `build/runtime/include` |
 | ShadowRealm | 🚧 | own realm context + intrinsics, evaluate() primitives, error propagation, **importValue() via the owner module loader (primitive exports)**; wrapped cross-realm callables and full module namespace semantics pending |
 | Module system (CJS/ESM, TS strip, wasm imports) | 🚧 | CJS v1: resolver, cache, circular deps, package.json main, node_modules, JSON, builtin registry, shebang; ESM/TS/wasm/import maps pending |
-| `assert` | ✅ | ok/equal/notEqual/strictEqual/deepStrictEqual/notDeepStrictEqual/**partialDeepStrictEqual**, throws/doesNotThrow/rejects/doesNotReject, match/doesNotMatch, ifError/fail, AssertionError (operator/actual/expected), strict namespace and CallTracker-free basics |
+| `assert` | ✅ | ok/equal/notEqual/strictEqual/deepStrictEqual/notDeepStrictEqual/**partialDeepStrictEqual**, throws/doesNotThrow/rejects/doesNotReject, match/doesNotMatch, ifError/fail, AssertionError (operator/actual/expected), strict namespace and CallTracker |
 | `events` | ✅ | EventEmitter (once/on/off/prepend/remove/emit/error), static helpers, `events.on`/`once` with signal and **EventEmitterAsyncResource** |
 | `path` | ✅ | posix/win32 variants, join/resolve/normalize, dirname/basename/extname, parse/format, relative/isAbsolute/sep/delimiter, toNamespacedPath, **matchesGlob** |
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |

@@ -454,6 +454,65 @@ function doesNotMatch(value, regexp, userMessage) {
   }
 }
 
+
+class CallTracker {
+  constructor() {
+    this._calls = [];
+    this._disabled = false;
+  }
+
+  calls(fn, exact) {
+    if (typeof fn !== "function") {
+      throw new TypeError('The "fn" argument must be a function');
+    }
+    const record = { fn: fn, exact: exact, count: 0 };
+    this._calls.push(record);
+    const self = this;
+    return function tracked() {
+      if (!self._disabled) {
+        record.count++;
+      }
+      return fn.apply(this, arguments);
+    };
+  }
+
+  verify() {
+    if (this._disabled) {
+      return;
+    }
+    const failures = [];
+    for (const record of this._calls) {
+      if (record.exact === undefined) {
+        continue;
+      }
+      if (record.count !== record.exact) {
+        failures.push(record.count + " !== " + record.exact);
+      }
+    }
+    if (failures.length > 0) {
+      throw new AssertionError({
+        message: "CallTracker verification failed: " + failures.join(", "),
+        operator: "CallTracker.verify",
+      });
+    }
+  }
+
+  report() {
+    const out = [];
+    for (const record of this._calls) {
+      out.push({ fn: record.fn.name, timesCalled: record.count,
+                 expectedCalls: record.exact });
+    }
+    return out;
+  }
+
+  reset() {
+    for (const record of this._calls) {
+      record.count = 0;
+    }
+  }
+}
+
 function fail(actual, expected, userMessage, operator) {
   if (arguments.length === 1 && actual instanceof Error) {
     throw actual;
@@ -527,6 +586,7 @@ assert.doesNotMatch = doesNotMatch;
 assert.fail = fail;
 assert.ifError = ifError;
 assert.AssertionError = AssertionError;
+assert.CallTracker = CallTracker;
 
 const strict = function strict(value, userMessage) {
   ok(value, userMessage);
@@ -550,6 +610,7 @@ strict.doesNotMatch = doesNotMatch;
 strict.fail = fail;
 strict.ifError = ifError;
 strict.AssertionError = AssertionError;
+strict.CallTracker = CallTracker;
 strict.strict = strict;
 assert.strict = strict;
 
