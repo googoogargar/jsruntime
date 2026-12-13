@@ -654,7 +654,10 @@ Buffer.prototype.write = function write(string, offset, length, encoding) {
 
 Buffer.prototype.indexOf = function indexOf(value, byteOffset, encoding) {
   let needle;
-  const offset = toInteger(byteOffset, 0);
+  let offset = toInteger(byteOffset, 0);
+  if (offset < 0) {
+    offset = Math.max(0, this.length + offset);
+  }
   if (typeof value === "number") {
     needle = [value & 0xff];
   } else if (typeof value === "string") {
