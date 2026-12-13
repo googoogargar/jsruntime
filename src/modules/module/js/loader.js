@@ -989,6 +989,8 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     "FormData",
     "fetch",
     "WebSocket",
+    "MessageEvent",
+    "CloseEvent",
     "navigator",
   ];
   for (let i = 0; i < globalModuleNames.length; i++) {

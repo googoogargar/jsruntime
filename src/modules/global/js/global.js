@@ -572,6 +572,29 @@ class Headers {
 }
 
 
+
+class MessageEvent extends Event {
+  constructor(type, options) {
+    super(type, options);
+    options = options || {};
+    this.data = options.data !== undefined ? options.data : null;
+    this.lastEventId = options.lastEventId !== undefined
+      ? String(options.lastEventId) : "";
+    this.origin = options.origin !== undefined ? String(options.origin) : "";
+    this.ports = Array.isArray(options.ports) ? options.ports : [];
+  }
+}
+
+class CloseEvent extends Event {
+  constructor(type, options) {
+    super(type, options);
+    options = options || {};
+    this.wasClean = options.wasClean === true;
+    this.code = options.code !== undefined ? Number(options.code) : 0;
+    this.reason = options.reason !== undefined ? String(options.reason) : "";
+  }
+}
+
 class WebSocket extends EventTarget {
   static get CONNECTING() { return 0; }
   static get OPEN() { return 1; }
@@ -647,16 +670,20 @@ class WebSocket extends EventTarget {
       this.readyState = WebSocket.CLOSED;
       name = "error";
     }
-    const wrapped = new Event(name);
+    let wrapped;
     if (name === "message") {
-      wrapped.data = event.type === 2 && event.data !== undefined
+      const data = event.type === 2 && event.data !== undefined
         ? Buffer.from(event.data).toString("utf8")
         : event.reason;
+      wrapped = new MessageEvent("message", { data: data });
     } else if (name === "close") {
-      wrapped.code = event.code;
-      wrapped.reason = event.reason;
-      wrapped.wasClean = event.type === 4;
-    } else if (name === "error") {
+      wrapped = new CloseEvent("close", {
+        code: event.code,
+        reason: event.reason,
+        wasClean: event.type === 4,
+      });
+    } else {
+      wrapped = new Event(name);
       wrapped.message = event.reason;
     }
     const handler = this["on" + name];
@@ -1205,6 +1232,8 @@ const exported = {
   FormData: FormData,
   fetch: fetch,
   WebSocket: WebSocket,
+  MessageEvent: MessageEvent,
+  CloseEvent: CloseEvent,
   navigator: navigatorObject,
 };
 
