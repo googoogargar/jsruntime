@@ -10,7 +10,9 @@ class AssertionError extends Error {
     this.actual = options.actual;
     this.expected = options.expected;
     this.operator = options.operator;
-    this.generatedMessage = options.message === undefined;
+    this.generatedMessage = options.generatedMessage !== undefined
+      ? options.generatedMessage === true
+      : options.message === undefined;
     if (options.stackStartFn && typeof Error.captureStackTrace === "function") {
       Error.captureStackTrace(this, options.stackStartFn);
     }
@@ -56,6 +58,7 @@ function failWith(operator, actual, expected, userMessage, ErrorType) {
     actual: actual,
     expected: expected,
     operator: operator,
+    generatedMessage: userMessage === undefined,
   });
 }
 
