@@ -72,6 +72,7 @@ static const char *const main_source =
     "check('util.types typed arrays', utilTypes.isInt32Array(new Int32Array(1)) === true && utilTypes.isFloat64Array(new Float64Array(1)) === true && utilTypes.isDataView(new DataView(new ArrayBuffer(1))) === true && utilTypes.isInt32Array([]) === false);\n"
     "check('util.types unsigned arrays', utilTypes.isUint8ClampedArray(new Uint8ClampedArray(1)) === true && utilTypes.isUint8Array(new Uint8ClampedArray(1)) === false && utilTypes.isUint16Array(new Uint16Array(1)) === true && utilTypes.isUint32Array(new Uint32Array(1)) === true);\n"
     "check('inspect depth null', util.inspect({ a: { b: { c: 1 } } }, { depth: null }).indexOf('c: 1') !== -1);\n"
+    "check('inspect colors', util.inspect('x', { colors: true }).indexOf('\\u001b[32m') !== -1 && util.inspect('x').indexOf('\\u001b') === -1);\n"
     "check('util.types boxed/weak', utilTypes.isNumberObject(new Number(1)) === true && utilTypes.isBoxedPrimitive('x') === false && utilTypes.isWeakMap(new WeakMap()) === true && utilTypes.isWeakSet(new WeakSet()) === true);\n"
     "\n"
     "/* punycode */\n"

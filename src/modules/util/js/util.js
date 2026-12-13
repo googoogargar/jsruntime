@@ -43,6 +43,12 @@ function quoteString(value) {
   return quote + escaped + quote;
 }
 
+function inspectColor(text, code, options) {
+  return options !== null && typeof options === "object" && options.colors === true
+    ? "\u001b[" + code + "m" + text + "\u001b[39m"
+    : text;
+}
+
 function inspectValue(value, depth, seen, options) {
   if (value !== null && typeof value === "object") {
     const custom = value[customInspectSymbol];
@@ -52,16 +58,16 @@ function inspectValue(value, depth, seen, options) {
   }
   switch (typeof value) {
     case "string":
-      return quoteString(value);
+      return inspectColor(quoteString(value), 32, options);
     case "number":
-      return Object.is(value, -0) ? "-0" : String(value);
+      return inspectColor(Object.is(value, -0) ? "-0" : String(value), 33, options);
     case "bigint":
-      return String(value) + "n";
+      return inspectColor(String(value) + "n", 33, options);
     case "boolean":
     case "undefined":
-      return String(value);
+      return inspectColor(String(value), 33, options);
     case "symbol":
-      return value.toString();
+      return inspectColor(value.toString(), 32, options);
     case "function": {
       const name = value.name;
       return name ? "[Function: " + name + "]" : "[Function (anonymous)]";
@@ -70,7 +76,7 @@ function inspectValue(value, depth, seen, options) {
       break;
   }
   if (value === null) {
-    return "null";
+    return inspectColor("null", 1, options);
   }
   if (seen.indexOf(value) !== -1) {
     return "[Circular *1]";
