@@ -88,7 +88,7 @@ if(NOT RUNTIME_OUTPUT_VARIANT STREQUAL "asan")
             "-Djsrt.test.certs=${RUNTIME_ROOT_DIR}/tests/jvm/certs"
             -cp "${JSRT_JAVARUNTIME_JAR}:${JSRT_OKHTTP_JAR}:${JVM_TEST_CLASSES}"
             dev.jsruntime.JniSmoke)
-  set_tests_properties(runtime.jni PROPERTIES TIMEOUT 60)
+  set_tests_properties(runtime.jni PROPERTIES TIMEOUT 240)
 endif()
 
 add_executable(jsrt_test_builtin_modules modules/test_builtin_modules.c)

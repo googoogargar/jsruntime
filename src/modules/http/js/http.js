@@ -651,7 +651,13 @@ class ClientResponse extends Readable {
     });
   }
 
-  setTimeout() {
+  setTimeout(milliseconds, callback) {
+    if (typeof callback === "function") {
+      this.once("timeout", callback);
+    }
+    if (milliseconds > 0 && this._request !== null && this._request !== undefined) {
+      this._request.setTimeout(Number(milliseconds));
+    }
     return this;
   }
 }
