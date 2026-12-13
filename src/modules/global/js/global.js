@@ -568,27 +568,32 @@ class Headers {
     this._entries.set(key, { name: String(name), values: [String(value)] });
   }
 
+  _sortedKeys() {
+    return Array.from(this._entries.keys()).sort();
+  }
+
   forEach(callback, thisArg) {
-    this._entries.forEach((entry) => {
-      callback.call(thisArg, entry.values.join(", "), entry.name, this);
-    });
+    for (const key of this._sortedKeys()) {
+      const entry = this._entries.get(key);
+      callback.call(thisArg, entry.values.join(", "), key, this);
+    }
   }
 
   *entries() {
-    for (const entry of this._entries.values()) {
-      yield [entry.name, entry.values.join(", ")];
+    for (const key of this._sortedKeys()) {
+      yield [key, this._entries.get(key).values.join(", ")];
     }
   }
 
   *keys() {
-    for (const entry of this._entries.values()) {
-      yield entry.name;
+    for (const key of this._sortedKeys()) {
+      yield key;
     }
   }
 
   *values() {
-    for (const entry of this._entries.values()) {
-      yield entry.values.join(", ");
+    for (const key of this._sortedKeys()) {
+      yield this._entries.get(key).values.join(", ");
     }
   }
 

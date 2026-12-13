@@ -104,7 +104,7 @@ static const char *const main_source =
     "const headerBag = new Headers({ A: 'one' });\n"
     "headerBag.append('a', 'two');\n"
     "headerBag.set('B', 'three');\n"
-    "check('Headers', headerBag.get('a') === 'one, two' && headerBag.has('B') === true && Array.from(headerBag.keys()).join(',').toLowerCase() === 'a,b');\n"
+    "check('Headers', headerBag.get('a') === 'one, two' && headerBag.has('B') === true && Array.from(headerBag.keys()).join(',') === 'a,b');\n"
     "class SubRequest extends Request {}\n"
     "const subRequest = new SubRequest('http://example.com/path');\n"
     "check('Request subclass', subRequest.url === 'http://example.com/path' && subRequest.method === 'GET' && subRequest.headers instanceof Headers);\n"
