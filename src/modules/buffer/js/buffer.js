@@ -452,6 +452,36 @@ Buffer.isBuffer = function isBuffer(value) {
   return value instanceof Buffer;
 };
 
+Buffer.isEncoding = function isEncoding(encoding) {
+  if (typeof encoding !== "string") {
+    return false;
+  }
+  try {
+    normalizeEncoding(encoding);
+    return true;
+  } catch (ignored) {
+    return false;
+  }
+};
+
+Buffer.fromHex = function fromHex(text) {
+  if (typeof text !== "string") {
+    const error = new TypeError('The "text" argument must be of type string');
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  if (text.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(text)) {
+    const error = new TypeError("Invalid hex string");
+    error.code = "ERR_INVALID_ARG_VALUE";
+    throw error;
+  }
+  return Buffer.from(text, "hex");
+};
+
+Buffer.prototype.toHex = function toHex() {
+  return this.toString("hex");
+};
+
 Buffer.byteLength = function byteLength(value, encoding) {
   if (typeof value !== "string") {
     if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {

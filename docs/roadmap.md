@@ -47,7 +47,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | builtin module registry | ✅ | generated lazy providers from JSRT_BUILTIN_MODULES; CommonJS bytecode wrapper pipeline |
 | lazy builtin loading | ✅ | providers registered at startup, bytecode evaluated on first require; process/Buffer/timer globals are lazy accessors; no builtin loaded by context creation |
 | async context / async hooks | ⬜ | |
-| `buffer` | ✅ | Buffer construction/conversion (utf8/utf16le/latin1/base64/base64url/hex), slice/copy/fill/equals/compare/indexOf/includes, numeric accessors incl. UIntLE/BE and IntLE/BE, BigInt read/write, swaps, **constants/copyBytesFrom**, isAscii/isUtf8, atob/btoa, toJSON, transcode |
+| `buffer` | ✅ | Buffer from/alloc/allocUnsafe, byteLength/compare/concat/isBuffer, **isEncoding/fromHex/toHex**, read/write numeric + string accessors, subarray/slice/copy/equals/includes/indexOf/fill/swap, iterators, atob/btoa, Blob interop |
 | `domain` | ✅ | Domain extends EventEmitter: run/bind/intercept/add/remove/dispose/enter/exit, error routing and active stack |
 | `events` | ⬜ | |
 | `stream` | 🚧 | Readable/Writable/Transform/Duplex/PassThrough, pipeline/finished, iter helpers, Readable.from/wrap, Node↔Web conversions, duplexPair, compose, **addAbortSignal/get+setDefaultHighWaterMark**, aborted getters; exotic helpers remain |

@@ -53,6 +53,8 @@ int main(void) {
       "const utf16 = Buffer.from('hi', 'utf16le');\n"
       "check('utf16le bytes', utf16.length === 4 && utf16[0] === 104 && utf16[1] === 0 && utf16.toString('utf16le') === 'hi');\n"
       "check('byteLength', Buffer.byteLength('héllo') === 6);\n"
+      "check('isEncoding', Buffer.isEncoding('utf8') === true && Buffer.isEncoding('BASE64URL') === true && Buffer.isEncoding('nope') === false && Buffer.isEncoding(1) === false);\n"
+      "check('hex helpers', Buffer.fromHex('414243').toString() === 'ABC' && Buffer.from('ABC').toHex() === '414243');\n"
       "check('from array', Buffer.from([1, 2, 300]).equals(Buffer.from([1, 2, 44])));\n"
       "check('alloc default zero', Buffer.alloc(4).every((value) => value === 0));\n"
       "check('alloc fill string', Buffer.alloc(5, 'ab').toString() === 'ababa');\n"
