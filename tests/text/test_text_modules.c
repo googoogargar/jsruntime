@@ -77,6 +77,7 @@ static const char *const main_source =
     "const hiddenObject = { visible: 1 };\n"
     "hiddenObject[symbolKey] = 2;\n"
     "check('inspect showHidden', util.inspect(hiddenObject).indexOf('Symbol(hidden)') === -1 && util.inspect(hiddenObject, { showHidden: true }).indexOf('Symbol(hidden)') !== -1);\n"
+    "check('inspect compact false', util.inspect([1, 2], { compact: false }).indexOf('\\n') !== -1 && util.inspect([1, 2]).indexOf('\\n') === -1);\n"
     "check('util.types boxed/weak', utilTypes.isNumberObject(new Number(1)) === true && utilTypes.isBoxedPrimitive('x') === false && utilTypes.isWeakMap(new WeakMap()) === true && utilTypes.isWeakSet(new WeakSet()) === true);\n"
     "\n"
     "/* punycode */\n"

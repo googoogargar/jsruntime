@@ -43,6 +43,13 @@ function quoteString(value) {
   return quote + escaped + quote;
 }
 
+function inspectCompact(parts, open, close, options) {
+  if (options !== null && typeof options === "object" && options.compact === false) {
+    return open + "\n  " + parts.join(",\n  ") + "\n" + close.trimEnd();
+  }
+  return open + parts.join(", ") + close;
+}
+
 function inspectColor(text, code, options) {
   return options !== null && typeof options === "object" && options.colors === true
     ? "\u001b[" + code + "m" + text + "\u001b[39m"
@@ -98,7 +105,7 @@ function inspectValue(value, depth, seen, options) {
       for (let i = 0; i < value.length; i++) {
         parts[i] = inspectValue(value[i], depth - 1, seen, options);
       }
-      output = "[ " + parts.join(", ") + " ]";
+      output = inspectCompact(parts, "[ ", " ]", options);
     }
   } else if (tag === "[object Date]") {
     output = Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString();
@@ -159,7 +166,7 @@ function inspectValue(value, depth, seen, options) {
         parts[keys.length + i] = "[" + symbols[i].toString() + "]: " +
           inspectValue(value[symbols[i]], depth - 1, seen, options);
       }
-      output = "{ " + parts.join(", ") + " }";
+      output = inspectCompact(parts, "{ ", " }", options);
     }
   }
   seen.pop();
