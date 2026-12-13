@@ -145,15 +145,27 @@ class AbortSignal extends EventTarget {
   }
 
   static any(signals) {
+    if (!Array.isArray(signals)) {
+      const error = new TypeError('The "signals" argument must be an array');
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
     const controller = new AbortController();
     for (let i = 0; i < signals.length; i++) {
-      if (signals[i].aborted) {
-        controller.abort(signals[i].reason);
+      const signal = signals[i];
+      if (signal === null || signal === undefined ||
+          typeof signal.addEventListener !== "function") {
+        const error = new TypeError("AbortSignal.any requires AbortSignal instances");
+        error.code = "ERR_INVALID_ARG_TYPE";
+        throw error;
+      }
+      if (signal.aborted) {
+        controller.abort(signal.reason);
         return controller.signal;
       }
-      signals[i].addEventListener("abort", function () {
-        controller.abort(signals[i].reason);
-      });
+      signal.addEventListener("abort", function () {
+        controller.abort(signal.reason);
+      }, { once: true });
     }
     return controller.signal;
   }
