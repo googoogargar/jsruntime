@@ -547,6 +547,19 @@ const types = {
     return value !== null && typeof value === "object" &&
       Object.prototype.toString.call(value) === "[object Symbol]";
   },
+  isWeakRef: function isWeakRef(value) {
+    return typeof WeakRef !== "undefined" && value instanceof WeakRef;
+  },
+  isFinalizationRegistry: function isFinalizationRegistry(value) {
+    return typeof FinalizationRegistry !== "undefined" &&
+      value instanceof FinalizationRegistry;
+  },
+  isMapIterator: function isMapIterator(value) {
+    return Object.prototype.toString.call(value) === "[object Map Iterator]";
+  },
+  isSetIterator: function isSetIterator(value) {
+    return Object.prototype.toString.call(value) === "[object Set Iterator]";
+  },
   isWeakMap: function isWeakMap(value) {
     return value instanceof WeakMap;
   },
