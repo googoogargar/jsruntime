@@ -82,6 +82,12 @@ function bufferSize(chunk, state) {
 }
 
 class Stream extends EventEmitter {
+  [Symbol.dispose]() {
+    if (typeof this.destroy === "function") {
+      this.destroy();
+    }
+  }
+
   pipe(destination, options) {
     const source = this;
     const onData = function (chunk) {

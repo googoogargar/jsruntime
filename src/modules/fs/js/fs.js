@@ -447,6 +447,10 @@ class Dir {
     this.closeSync();
   }
 
+  [Symbol.asyncDispose]() {
+    return this.close();
+  }
+
   [Symbol.asyncIterator]() {
     const directory = this;
     return {
@@ -1193,6 +1197,10 @@ class FileHandle {
       this._closed = true;
       await native.close(this.fd);
     }
+  }
+
+  [Symbol.asyncDispose]() {
+    return this.close();
   }
 }
 
