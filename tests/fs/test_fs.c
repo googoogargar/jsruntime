@@ -206,6 +206,8 @@ static const char *const main_source =
     "    const parentDirEntries = [];\n"
     "    for await (const entry of await fs.promises.opendir(cpSource)) { parentDirEntries.push(entry); break; }\n"
     "    check('Dirent parentPath', typedEntries.every((entry) => entry.parentPath === cpSource) && parentDirEntries[0].path === cpSource);\n"
+    "    const recursiveNames = fs.readdirSync(cpSource, { recursive: true });\n"
+    "    check('readdirSync recursive', recursiveNames.indexOf('one.txt') !== -1);\n"
     "    const disposableHandle = await fs.promises.open(cpSource + '/one.txt', 'r');\n"
     "    check('FileHandle asyncDispose', typeof disposableHandle[Symbol.asyncDispose] === 'function');\n"
     "    await disposableHandle[Symbol.asyncDispose]();\n"

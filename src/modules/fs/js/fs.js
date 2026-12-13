@@ -404,8 +404,38 @@ function mkdir(path, options, callback) {
   settle(native.mkdir(toPath(path), opts.recursive === true), () => undefined, callback);
 }
 
+function readdirRecursiveSync(root, relative, opts) {
+  const path = require("node:path");
+  const directory = relative === "" ? root : path.join(root, relative);
+  const entries = native.readdirSync(directory) || [];
+  const result = [];
+  for (const entry of entries) {
+    const childRelative = relative === ""
+      ? entry.name
+      : path.join(relative, entry.name);
+    if (opts.withFileTypes === true) {
+      const dirent = new Dirent(Object.assign({}, entry, {
+        parentPath: relative === "" ? root : path.join(root, relative),
+      }));
+      dirent.name = childRelative;
+      result.push(dirent);
+    } else {
+      result.push(childRelative);
+    }
+    if (entry.type === 1) {
+      for (const nested of readdirRecursiveSync(root, childRelative, opts)) {
+        result.push(nested);
+      }
+    }
+  }
+  return result;
+}
+
 function readdirSync(path, options) {
   const opts = normalizeOptions(options);
+  if (opts.recursive === true) {
+    return readdirRecursiveSync(toPath(path), "", opts);
+  }
   return readdirResult(native.readdirSync(toPath(path)), opts, toPath(path));
 }
 
@@ -416,6 +446,11 @@ function readdir(path, options, callback) {
   }
   requireCallback(callback);
   const opts = normalizeOptions(options);
+  if (opts.recursive === true) {
+    settle(Promise.resolve().then(() => readdirRecursiveSync(toPath(path), "", opts)),
+           (value) => value, callback);
+    return;
+  }
   settle(native.readdir(toPath(path)),
          (value) => readdirResult(value, opts, toPath(path)), callback);
 }
@@ -586,6 +621,9 @@ const promises = {
   },
   readdir: async function readdir(path, options) {
     const opts = normalizeOptions(options);
+    if (opts.recursive === true) {
+      return readdirRecursiveSync(toPath(path), "", opts);
+    }
     return readdirResult(await native.readdir(toPath(path)), opts, toPath(path));
   },
   unlink: async function unlink(path) {
