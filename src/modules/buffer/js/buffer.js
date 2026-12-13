@@ -713,6 +713,14 @@ Buffer.prototype.lastIndexOf = function lastIndexOf(value, byteOffset, encoding)
   return -1;
 };
 
+/* Node 22+ lowercase aliases for the 8-bit accessors. */
+Buffer.prototype.readUint8 = function readUint8(offset) {
+  return this.readUInt8(offset);
+};
+Buffer.prototype.writeUint8 = function writeUint8(value, offset) {
+  return this.writeUInt8(value, offset);
+};
+
 Buffer.prototype.includes = function includes(value, byteOffset, encoding) {
   return this.indexOf(value, byteOffset, encoding) !== -1;
 };
