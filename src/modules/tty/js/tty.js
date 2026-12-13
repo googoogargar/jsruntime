@@ -106,4 +106,6 @@ module.exports = {
   isatty: isatty,
   ReadStream: ReadStream,
   WriteStream: WriteStream,
+  /* Node's deprecated alias, retained for compatibility. */
+  Stream: WriteStream,
 };
