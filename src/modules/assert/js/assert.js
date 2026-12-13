@@ -452,6 +452,9 @@ function doesNotMatch(value, regexp, userMessage) {
 }
 
 function fail(actual, expected, userMessage, operator) {
+  if (arguments.length === 1 && actual instanceof Error) {
+    throw actual;
+  }
   let message;
   let op = "fail";
   if (arguments.length <= 1) {
