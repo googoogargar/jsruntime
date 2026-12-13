@@ -128,7 +128,7 @@ static const char *const main_source =
     "    check('Blob bytes', (await blob.bytes()).length === 5 && (await blob.bytes())[0] === 104);\n"
     "    const timeoutSignal = AbortSignal.timeout(5);\n"
     "    await new Promise((resolve) => timeoutSignal.addEventListener('abort', resolve));\n"
-    "    check('AbortSignal.timeout', timeoutSignal.aborted === true);\n"
+    "    check('AbortSignal.timeout', timeoutSignal.aborted === true && timeoutSignal.reason.name === 'TimeoutError');\n"
     "    check('no watchdog timeout', globalThis.__globalTimedOut !== true);\n"
     "  } catch (error) {\n"
     "    results.push('not ok - global crashed: ' + error.message);\n"

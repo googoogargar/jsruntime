@@ -135,9 +135,12 @@ class AbortSignal extends EventTarget {
 
   static timeout(milliseconds) {
     const controller = new AbortController();
-    setTimeout(function () {
-      controller.abort(new Error("The operation timed out"));
+    const timer = setTimeout(function () {
+      controller.abort(new DOMException("The operation timed out", "TimeoutError"));
     }, Number(milliseconds) || 0);
+    if (timer !== undefined && timer !== null && typeof timer.unref === "function") {
+      timer.unref();
+    }
     return controller.signal;
   }
 
