@@ -448,12 +448,26 @@ function doesNotMatch(value, regexp, userMessage) {
   }
 }
 
-function fail(userMessage) {
-  throw new AssertionError({
-    message:
-      userMessage === undefined ? "Failed" : String(userMessage),
-    operator: "fail",
+function fail(actual, expected, userMessage, operator) {
+  let message;
+  let op = "fail";
+  if (arguments.length <= 1) {
+    message = actual === undefined ? "Failed" : String(actual);
+  } else {
+    op = operator === undefined ? "fail" : String(operator);
+    message = userMessage === undefined
+      ? op + " failed: expected " + inspectValue(expected) +
+        " but received " + inspectValue(actual)
+      : String(userMessage);
+  }
+  const error = new AssertionError({
+    message: message,
+    actual: arguments.length > 1 ? actual : undefined,
+    expected: arguments.length > 1 ? expected : undefined,
+    operator: op,
   });
+  error.generatedMessage = userMessage === undefined;
+  throw error;
 }
 
 function ifError(error) {
