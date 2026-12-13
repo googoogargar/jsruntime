@@ -733,6 +733,18 @@ for (const suffix of ["16LE", "16BE", "32LE", "32BE"]) {
     return this[writeName](value, offset);
   };
 }
+Buffer.prototype.readBigUint64LE = function readBigUint64LE(offset) {
+  return this.readBigUInt64LE(offset);
+};
+Buffer.prototype.readBigUint64BE = function readBigUint64BE(offset) {
+  return this.readBigUInt64BE(offset);
+};
+Buffer.prototype.writeBigUint64LE = function writeBigUint64LE(value, offset) {
+  return this.writeBigUInt64LE(value, offset);
+};
+Buffer.prototype.writeBigUint64BE = function writeBigUint64BE(value, offset) {
+  return this.writeBigUInt64BE(value, offset);
+};
 Buffer.prototype.readUintLE = function readUintLE(offset, byteLength) {
   return this.readUIntLE(offset, byteLength);
 };

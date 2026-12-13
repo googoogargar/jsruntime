@@ -61,6 +61,8 @@ int main(void) {
       "check('indexOf negative offset', haystack.indexOf('ab', -2) === 4);\n"
       "const u16 = Buffer.alloc(2);\n"
       "check('uint16 aliases', u16.writeUint16BE(513, 0) === 2 && u16.readUint16BE(0) === 513 && u16.readUint16LE(0) === 258);\n"
+      "const bigU = Buffer.alloc(8);\n"
+      "check('biguint aliases', bigU.writeBigUint64BE(42n, 0) === 8 && bigU.readBigUint64BE(0) === 42n);\n"
       "check('isEncoding', Buffer.isEncoding('utf8') === true && Buffer.isEncoding('BASE64URL') === true && Buffer.isEncoding('nope') === false && Buffer.isEncoding(1) === false);\n"
       "check('hex helpers', Buffer.fromHex('414243').toString() === 'ABC' && Buffer.from('ABC').toHex() === '414243');\n"
       "check('from array', Buffer.from([1, 2, 300]).equals(Buffer.from([1, 2, 44])));\n"
