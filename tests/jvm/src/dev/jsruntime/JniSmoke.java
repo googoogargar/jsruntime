@@ -97,6 +97,7 @@ public final class JniSmoke {
                     byte[] payload = "hello".getBytes(StandardCharsets.UTF_8);
                     out.write(new byte[] { (byte) 0x81, (byte) payload.length });
                     out.write(payload);
+                    out.write(new byte[] { (byte) 0x82, 0x02, 0x01, 0x02 });
                     out.flush();
                     byte[] header = new byte[2];
                     in.read(header, 0, 2);
@@ -340,6 +341,8 @@ public final class JniSmoke {
                         "assert.strictEqual(typeof WebSocket, 'function');",
                         "const socket = new WebSocket('ws://127.0.0.1:" + wsPort + "/socket');",
                         "assert.strictEqual(socket.readyState, WebSocket.CONNECTING);",
+                        "socket.binaryType = 'arraybuffer';",
+                        "assert.strictEqual(socket.binaryType, 'arraybuffer');",
                         "socket.onopen = () => { assert.strictEqual(socket.readyState, WebSocket.OPEN); };",
                         "socket.onmessage = (event) => {",
                         "  assert.strictEqual(event.data, 'hello');",

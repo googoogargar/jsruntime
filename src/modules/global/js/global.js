@@ -705,6 +705,7 @@ class WebSocket extends EventTarget {
       ? String(protocols[0])
       : typeof protocols === "string" ? protocols : "";
     this.extensions = "";
+    this._binaryType = "blob";
     this.bufferedAmount = 0;
     this.readyState = WebSocket.CONNECTING;
     /* The native bridge is installed when node:http is first imported. */
@@ -765,9 +766,14 @@ class WebSocket extends EventTarget {
     }
     let wrapped;
     if (name === "message") {
-      const data = event.type === 2 && event.data !== undefined
-        ? Buffer.from(event.data).toString("utf8")
-        : event.reason;
+      let data = event.reason;
+      if (event.type === 2 && event.data !== undefined) {
+        const bytes = Buffer.from(event.data);
+        data = this._binaryType === "arraybuffer"
+          ? bytes.buffer.slice(bytes.byteOffset,
+                               bytes.byteOffset + bytes.byteLength)
+          : new Blob([bytes]);
+      }
       wrapped = new MessageEvent("message", { data: data });
     } else if (name === "close") {
       wrapped = new CloseEvent("close", {
@@ -1078,6 +1084,18 @@ class Request {
   get headers() { return this._headers; }
   get signal() { return this._signal; }
   get bodyUsed() { return this._bodyUsed; }
+
+  get binaryType() {
+    return this._binaryType;
+  }
+
+  set binaryType(value) {
+    const type = String(value);
+    if (type !== "blob" && type !== "arraybuffer") {
+      throw new TypeError('binaryType must be "blob" or "arraybuffer"');
+    }
+    this._binaryType = type;
+  }
 
   get body() {
     if (this._bytes === null) {
