@@ -181,8 +181,9 @@ class AbortController {
       return;
     }
     this.signal.aborted = true;
-    this.signal.reason =
-      reason !== undefined ? reason : new Error("This operation was aborted");
+    this.signal.reason = reason !== undefined
+      ? reason
+      : new DOMException("This operation was aborted", "AbortError");
     const event = new Event("abort");
     this.signal.dispatchEvent(event);
     if (typeof this.signal.onabort === "function") {
