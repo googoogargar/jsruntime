@@ -157,8 +157,68 @@ class Console {
   }
 
   table(data) {
-    this._write(this._stdout, this._indent + util.inspect(data));
+    this._write(this._stdout, this._indent + formatTable(data));
   }
+}
+
+function formatTable(data) {
+  if (!Array.isArray(data) || data.length === 0) {
+    return util.inspect(data);
+  }
+  const util = require("node:util");
+  const keys = [];
+  const values = [];
+  for (let i = 0; i < data.length; i++) {
+    const item = data[i];
+    const row = [];
+    if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+      for (const key of Object.keys(item)) {
+        if (keys.indexOf(key) === -1) {
+          keys.push(key);
+        }
+      }
+      for (const key of keys) {
+        row.push(item[key] === undefined ? "undefined" : util.inspect(item[key]));
+      }
+    } else {
+      row.push(util.inspect(item));
+    }
+    values.push(row);
+  }
+  const headers = keys.length > 0 ? ["(index)"].concat(keys) : ["(index)", "Values"];
+  const widths = headers.map(function (header) { return header.length; });
+  for (let i = 0; i < values.length; i++) {
+    const cells = keys.length > 0
+      ? [String(i)].concat(values[i])
+      : [String(i), values[i][0]];
+    for (let j = 0; j < cells.length && j < headers.length; j++) {
+      if (cells[j].length > widths[j]) {
+        widths[j] = cells[j].length;
+      }
+    }
+  }
+  const border = function (left, middle, right, fill) {
+    return left + widths.map(function (width) {
+      return fill.repeat(width + 2);
+    }).join(middle) + right;
+  };
+  const line = function (cells) {
+    return "│" + cells.map(function (cell, index) {
+      const padding = " ".repeat(widths[index] - cell.length);
+      const numeric = /^-?\d+(?:\.\d+)?n?$/.test(cell);
+      return numeric ? " " + padding + cell + " " : " " + cell + padding + " ";
+    }).join("│") + "│";
+  };
+  const lines = [border("┌", "┬", "┐", "─"), line(headers),
+                 border("├", "┼", "┤", "─")];
+  for (let i = 0; i < values.length; i++) {
+    const cells = keys.length > 0
+      ? [String(i)].concat(values[i])
+      : [String(i), values[i][0]];
+    lines.push(line(cells));
+  }
+  lines.push(border("└", "┴", "┘", "─"));
+  return lines.join("\n");
 }
 
 const consoleInstance = new Console(process.stdout, process.stderr, false);
