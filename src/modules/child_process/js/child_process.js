@@ -106,6 +106,10 @@ class ChildProcess extends EventEmitter {
       return;
     }
     process.nextTick(() => this.emit("spawn"));
+    if (options.ipc === true ||
+        (Array.isArray(options.stdio) && options.stdio.indexOf("ipc") !== -1)) {
+      this._startIpc();
+    }
     if (options.signal !== undefined && options.signal !== null) {
       const signal = options.signal;
       const self = this;
@@ -138,6 +142,7 @@ class ChildProcess extends EventEmitter {
       if (code !== -2147483648) {
         clearInterval(this._exitTimer);
         this._exitTimer = null;
+        this.disconnect();
         this.exitCode = code;
         this._exited = true;
         if (this._abortSignal !== undefined) {
@@ -183,14 +188,60 @@ class ChildProcess extends EventEmitter {
     return true;
   }
 
-  send() {
-    const error = new Error("child_process IPC is not supported on this runtime");
-    error.code = "ERR_IPC_NOT_SUPPORTED";
-    throw error;
+  send(message, callback) {
+    if (!this.connected || this._ipcHandle === undefined) {
+      const error = new Error("IPC channel is closed");
+      error.code = "ERR_IPC_DISCONNECTED";
+      if (typeof callback === "function") {
+        process.nextTick(callback, error);
+        return false;
+      }
+      throw error;
+    }
+    const self = this;
+    const ipc = this._ipcHandle;
+    try {
+      native.ipcSend(ipc, JSON.stringify(message));
+    } catch (error) {
+      if (typeof callback === "function") {
+        process.nextTick(callback, error);
+        return false;
+      }
+      throw error;
+    }
+    if (typeof callback === "function") {
+      process.nextTick(callback, null);
+    }
+    return true;
   }
 
   disconnect() {
+    if (this.connected && this._ipcHandle !== undefined) {
+      native.ipcClose(this._ipcHandle);
+      this._ipcHandle = undefined;
+      this.connected = false;
+      this.emit("disconnect");
+    }
     return this;
+  }
+
+  _startIpc() {
+    const self = this;
+    this._ipcHandle = native.ipcCreate(function (text) {
+      const line = String(text).trim();
+      if (line === "") {
+        return;
+      }
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch (error) {
+        self.emit("error", error);
+        return;
+      }
+      self.emit("message", message);
+    });
+    this.connected = true;
   }
 
   ref() {

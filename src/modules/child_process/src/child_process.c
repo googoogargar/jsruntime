@@ -8,6 +8,9 @@
 #define _GNU_SOURCE
 #include "child_process/module.h"
 
+#include <errno.h>
+#include <unistd.h>
+
 #include <jni.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -747,8 +750,185 @@ static void child_cleanup(void *arg) {
   }
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* Local IPC channel: a pipe watched by the event loop (no thread-pool wait).  */
+/* ------------------------------------------------------------------------- */
+
+typedef struct {
+  uint64_t id;
+  jsrt_context_t *context;
+  JSValue callback;
+  int read_fd;
+  int write_fd;
+  bool closed;
+} ipc_handle_t;
+
+static ipc_handle_t **ipc_handles;
+static size_t ipc_count;
+static size_t ipc_cap;
+static uint64_t next_ipc_id;
+
+static ipc_handle_t *find_ipc(uint64_t id) {
+  for (size_t i = 0; i < ipc_count; i++) {
+    if (ipc_handles[i]->id == id) {
+      return ipc_handles[i];
+    }
+  }
+  return NULL;
+}
+
+static void ipc_read_cb(jsrt_loop_t *loop, int fd, unsigned events, void *arg) {
+  (void)loop;
+  (void)fd;
+  ipc_handle_t *ipc = arg;
+  if (ipc == NULL || ipc->closed || (events & JSRT_IO_READ) == 0) {
+    return;
+  }
+  JSContext *ctx = jsrt_context_js(ipc->context);
+  char buffer[8192];
+  for (;;) {
+    ssize_t length = read(ipc->read_fd, buffer, sizeof(buffer));
+    if (length < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      break;
+    }
+    if (length == 0) {
+      break;
+    }
+    JSValue text = JS_NewStringLen(ctx, buffer, (size_t)length);
+    JSValue result = JS_Call(ctx, ipc->callback, JS_UNDEFINED, 1, &text);
+    JS_FreeValue(ctx, text);
+    if (JS_IsException(result)) {
+      jsrt_context_dump_exception(ipc->context);
+      jsrt_context_clear_error(ipc->context);
+    }
+    JS_FreeValue(ctx, result);
+  }
+}
+
+static void ipc_release(ipc_handle_t *ipc) {
+  jsrt_context_t *context = ipc->context;
+  jsrt_loop_remove_fd(jsrt_context_loop(context), ipc->read_fd);
+  if (ipc->write_fd >= 0) {
+    close(ipc->write_fd);
+  }
+  if (ipc->read_fd >= 0) {
+    close(ipc->read_fd);
+  }
+  JS_FreeValue(jsrt_context_js(context), ipc->callback);
+  for (size_t i = 0; i < ipc_count; i++) {
+    if (ipc_handles[i] == ipc) {
+      ipc_handles[i] = ipc_handles[--ipc_count];
+      break;
+    }
+  }
+  free(ipc);
+}
+
+static JSValue native_ipc_create(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1 || !JS_IsFunction(ctx, argv[0])) {
+    return JS_ThrowTypeError(ctx, "ipcCreate requires a callback");
+  }
+  int fds[2];
+  if (pipe(fds) != 0) {
+    return JS_ThrowInternalError(ctx, "cannot create IPC pipe");
+  }
+  ipc_handle_t *ipc = calloc(1, sizeof(*ipc));
+  if (ipc == NULL) {
+    close(fds[0]);
+    close(fds[1]);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  ipc->id = ++next_ipc_id;
+  ipc->context = jsrt_context_owner(ctx);
+  ipc->callback = JS_DupValue(ctx, argv[0]);
+  ipc->read_fd = fds[0];
+  ipc->write_fd = fds[1];
+  if (jsrt_loop_add_fd_ex(jsrt_context_loop(ipc->context), ipc->read_fd,
+                          JSRT_IO_READ, 0, ipc_read_cb, ipc) != JSRT_OK) {
+    JS_FreeValue(ctx, ipc->callback);
+    close(fds[0]);
+    close(fds[1]);
+    free(ipc);
+    return JS_ThrowInternalError(ctx, "cannot register IPC pipe with the loop");
+  }
+  if (ipc_count == ipc_cap) {
+    size_t cap = ipc_cap != 0 ? ipc_cap * 2 : 8;
+    ipc_handle_t **grown = realloc(ipc_handles, cap * sizeof(*grown));
+    if (grown != NULL) {
+      ipc_handles = grown;
+      ipc_cap = cap;
+    }
+  }
+  if (ipc_count >= ipc_cap) {
+    jsrt_loop_remove_fd(jsrt_context_loop(ipc->context), ipc->read_fd);
+    JS_FreeValue(ctx, ipc->callback);
+    close(fds[0]);
+    close(fds[1]);
+    free(ipc);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  ipc_handles[ipc_count++] = ipc;
+  return JS_NewFloat64(ctx, (double)ipc->id);
+}
+
+static JSValue native_ipc_send(JSContext *ctx, JSValueConst this_val,
+                               int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "ipcSend requires (handle, message)");
+  }
+  double id = 0;
+  JS_ToFloat64(ctx, &id, argv[0]);
+  ipc_handle_t *ipc = find_ipc((uint64_t)id);
+  if (ipc == NULL || ipc->closed) {
+    return JS_Throw(ctx, js_error(ctx, "ERR_IPC_DISCONNECTED", "IPC channel is closed"));
+  }
+  const char *text = JS_ToCString(ctx, argv[1]);
+  if (text == NULL) {
+    return JS_EXCEPTION;
+  }
+  size_t length = strlen(text);
+  if (write(ipc->write_fd, text, length) < 0 ||
+      write(ipc->write_fd, "\n", 1) < 0) {
+    JS_FreeCString(ctx, text);
+    return JS_Throw(ctx, js_error(ctx, "ERR_IPC_WRITE", "IPC write failed"));
+  }
+  JS_FreeCString(ctx, text);
+  return JS_UNDEFINED;
+}
+
+static JSValue native_ipc_close(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_UNDEFINED;
+  }
+  double id = 0;
+  JS_ToFloat64(ctx, &id, argv[0]);
+  ipc_handle_t *ipc = find_ipc((uint64_t)id);
+  if (ipc != NULL) {
+    ipc->closed = true;
+    ipc_release(ipc);
+  }
+  return JS_UNDEFINED;
+}
+
+static void ipc_cleanup(void *opaque) {
+  (void)opaque;
+  while (ipc_count > 0) {
+    ipc_release(ipc_handles[ipc_count - 1]);
+  }
+}
+
 int jsrt_child_process_install(jsrt_context_t *context) {
   jsrt_context_add_cleanup(context, child_cleanup, context);
+  jsrt_context_add_cleanup(context, ipc_cleanup, context);
   JSContext *ctx = jsrt_context_js(context);
   JSValue global = JS_GetGlobalObject(ctx);
   JSValue native = JS_NewObject(ctx);
@@ -769,6 +949,9 @@ int jsrt_child_process_install(jsrt_context_t *context) {
   DEFINE("exitValue", native_exit_value, 1);
   DEFINE("closeStdin", native_close_stdin, 1);
   DEFINE("kill", native_kill, 1);
+  DEFINE("ipcCreate", native_ipc_create, 1);
+  DEFINE("ipcSend", native_ipc_send, 2);
+  DEFINE("ipcClose", native_ipc_close, 1);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_child_process", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

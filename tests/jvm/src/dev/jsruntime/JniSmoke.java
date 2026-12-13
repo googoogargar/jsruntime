@@ -331,6 +331,36 @@ public final class JniSmoke {
             }
         }
 
+        // child_process local IPC channel (epoll-based, no thread-pool wait).
+        try (JsRuntime ipcRuntime = new JsRuntime()) {
+            try {
+                Path ipcMain = Files.createTempFile("jsrt-ipc-", ".js");
+                Files.write(ipcMain, String.join("\n",
+                        "const assert = require('node:assert');",
+                        "const cp = require('node:child_process');",
+                        "const child = cp.spawn('/bin/echo', ['x'], { ipc: true });",
+                        "assert.strictEqual(child.connected, true);",
+                        "let received = null;",
+                        "child.on('message', (message) => {",
+                        "  received = message;",
+                        "  child.disconnect();",
+                        "  globalThis.__ipcDone = true;",
+                        "});",
+                        "child.send({ hello: 'world' });",
+                        "setTimeout(() => { if (!globalThis.__ipcDone) { globalThis.__ipcError = 'timeout'; } child.kill(); }, 100);"
+                ).getBytes(StandardCharsets.UTF_8));
+                check(ipcRuntime.runMain(ipcMain.toString()) == 0,
+                        "child_process IPC entry point ran");
+                check("true".equals(ipcRuntime.eval("globalThis.__ipcDone === true")),
+                        "child_process IPC send/message/disconnect");
+                check("undefined".equals(ipcRuntime.eval("String(globalThis.__ipcError)")),
+                        "child_process IPC reported no error");
+                Files.deleteIfExists(ipcMain);
+            } catch (IOException error) {
+                check(false, "child_process IPC test file: " + error.getMessage());
+            }
+        }
+
         // Global WebSocket over OkHttp.
         try (JsRuntime wsRuntime = new JsRuntime()) {
             try {

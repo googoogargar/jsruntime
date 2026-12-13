@@ -79,7 +79,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `zstd`, `brotli` dependencies | ✅ | vendored sources built as lib/zstd and lib/brotli (portable C, no asm) and linked into node:zlib |
 | `global` | ✅ | EventTarget/Event, AbortController/Signal, Blob/File, structuredClone, atob/btoa, DOMException, Error.prepareStackTrace/CallSite and captureStackTrace, Fetch API (Headers/Request/Response/FormData/fetch, **streaming bodies**), WebSocket/EventSource, MessageEvent/CloseEvent, CompressionStream/DecompressionStream, Crypto, navigator, Node globals lazily wired |
 | `crypto`, `webcrypto`, `tls` | 🚧 | JNI/JCE + JSSE (no bundled libssl): hashes/HMAC/random/PBKDF2/HKDF, AES-CBC/GCM/CTR/KW, RSA sign/OAEP/PSS, ECDSA P1363, ECDH, KeyObject/X509/JWK, WebCrypto, TLS client+server with ALPN; custom CA chains remain |
-| `child_process` | 🚧 | spawn/exec/execFile/fork approximation via JNI Runtime.exec, streams, signal/abort, exit polling; IPC reports ERR_IPC_NOT_SUPPORTED |
+| `child_process` | 🚧 | spawn/exec/execFile/fork approximation via JNI Runtime.exec, streams, signal/abort, exit polling, **epoll-based local IPC (send/message/disconnect)**; cross-process fd passing remains |
 | `sqlite` JS module | 🚧 | DatabaseSync/StatementSync, sourceSQL/location, custom scalar+aggregate functions, backup, async run/all on the general pool; load-extension remains |
 | N-API + uv shim | 🚧 | N-API/uv API surface over the runtime and 2-thread pool; legacy V8 APIs intentionally omitted |
 | `wasm` (wasm3) | 🚧 | WebAssembly.Module/Instance/Memory/Table/Global APIs on wasm3 without JIT; imported memory/table and WASI remain |
