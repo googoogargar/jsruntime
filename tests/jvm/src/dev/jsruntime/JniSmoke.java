@@ -181,6 +181,28 @@ public final class JniSmoke {
             }
         }
 
+        // node:buffer module statics.
+        try (JsRuntime bufferModuleRuntime = new JsRuntime()) {
+            try {
+                Path bufferMain = Files.createTempFile("jsrt-buffer-module-", ".js");
+                Files.write(bufferMain, String.join("\n",
+                        "const assert = require('node:assert');",
+                        "const bufferModule = require('node:buffer');",
+                        "assert.strictEqual(bufferModule.constants, bufferModule.Buffer.constants);",
+                        "assert.ok(bufferModule.kMaxLength > 0);",
+                        "assert.strictEqual(typeof bufferModule.copyBytesFrom, 'function');",
+                        "globalThis.__bufferModuleDone = true;"
+                ).getBytes(StandardCharsets.UTF_8));
+                check(bufferModuleRuntime.runMain(bufferMain.toString()) == 0,
+                        "buffer module entry point ran");
+                check("true".equals(bufferModuleRuntime.eval("globalThis.__bufferModuleDone === true")),
+                        "node:buffer exports constants/kMaxLength/copyBytesFrom");
+                Files.deleteIfExists(bufferMain);
+            } catch (IOException error) {
+                check(false, "buffer module test file: " + error.getMessage());
+            }
+        }
+
         // data: URL dynamic ESM imports.
         try (JsRuntime dataRuntime = new JsRuntime()) {
             try {

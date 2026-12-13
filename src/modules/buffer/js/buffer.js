@@ -1104,6 +1104,9 @@ Buffer.btoa = function btoa(data) {
 };
 
 module.exports = { Buffer: Buffer };
+module.exports.constants = Buffer.constants;
+module.exports.kMaxLength = kMaxLength;
+module.exports.copyBytesFrom = Buffer.copyBytesFrom;
 module.exports.isAscii = Buffer.isAscii;
 module.exports.isUtf8 = Buffer.isUtf8;
 module.exports.atob = Buffer.atob;
