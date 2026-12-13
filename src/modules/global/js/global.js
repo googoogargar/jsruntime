@@ -35,9 +35,17 @@ class DOMException extends Error {
 }
 
 class Event {
+  static get NONE() { return 0; }
+  static get CAPTURING_PHASE() { return 1; }
+  static get AT_TARGET() { return 2; }
+  static get BUBBLING_PHASE() { return 3; }
+
   constructor(type, init) {
     init = init || {};
     this.type = String(type);
+    this.timeStamp = Date.now();
+    this.isTrusted = false;
+    this.eventPhase = Event.NONE;
     this.bubbles = init.bubbles === true;
     this.cancelable = init.cancelable === true;
     this.composed = init.composed === true;
@@ -57,6 +65,10 @@ class Event {
 
   stopImmediatePropagation() {
     this._stopImmediate = true;
+  }
+
+  composedPath() {
+    return this.target === null ? [] : [this.target];
   }
 }
 
