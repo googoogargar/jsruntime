@@ -90,7 +90,7 @@ process.features = {
   tls: true,
   cached_builtins: false,
   require_module: true,
-  typescript: true,
+  typescript: "strip",
 };
 process.exitCode = 0;
 

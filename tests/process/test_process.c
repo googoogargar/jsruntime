@@ -86,7 +86,7 @@ static const char *const main_source =
     "process.once('warning', (warning) => { capturedWarning = warning; });\n"
     "process.emitWarning('deprecated thing', { type: 'DeprecationWarning', code: 'DEP0001' });\n"
     "check('emitWarning', capturedWarning !== null && capturedWarning.name === 'DeprecationWarning' && capturedWarning.code === 'DEP0001');\n"
-    "check('process.features', process.features.ipv6 === true && process.features.typescript === true);\n"
+    "check('process.features', process.features.ipv6 === true && process.features.typescript === 'strip');\n"
     "check('argv', Array.isArray(process.argv) && process.argv.length >= 1);\n"
     "const t0 = process.hrtime();\n"
     "check('hrtime array', Array.isArray(t0) && t0.length === 2 && typeof t0[0] === 'number' && typeof t0[1] === 'number');\n"
