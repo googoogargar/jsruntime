@@ -10,6 +10,9 @@ class AssertionError extends Error {
     this.actual = options.actual;
     this.expected = options.expected;
     this.operator = options.operator;
+    if (options.cause !== undefined) {
+      this.cause = options.cause;
+    }
     this.generatedMessage = options.generatedMessage !== undefined
       ? options.generatedMessage === true
       : options.message === undefined;
@@ -455,6 +458,13 @@ function fail(actual, expected, userMessage, operator) {
   if (arguments.length === 1 && actual instanceof Error) {
     throw actual;
   }
+  let options = null;
+  let userValue = userMessage;
+  if (arguments.length === 2 && expected !== null &&
+      typeof expected === "object" && !(expected instanceof Error) &&
+      "cause" in expected) {
+    options = expected;
+  }
   let message;
   let op = "fail";
   if (arguments.length <= 1) {
@@ -464,7 +474,7 @@ function fail(actual, expected, userMessage, operator) {
     message = userMessage === undefined
       ? op + " failed: expected " + inspectValue(expected) +
         " but received " + inspectValue(actual)
-      : String(userMessage);
+      : String(userValue);
   }
   const error = new AssertionError({
     message: message,
@@ -473,6 +483,9 @@ function fail(actual, expected, userMessage, operator) {
     operator: op,
   });
   error.generatedMessage = userMessage === undefined;
+  if (options !== null && options.cause !== undefined) {
+    error.cause = options.cause;
+  }
   throw error;
 }
 
