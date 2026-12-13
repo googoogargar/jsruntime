@@ -115,6 +115,8 @@ static const char *const main_source =
     "form.append('a', '1');\n"
     "form.append('a', '2');\n"
     "check('FormData', form.get('a') === '1' && form.getAll('a').join(',') === '1,2' && form.has('a') === true);\n"
+    "form.delete('a', '1');\n"
+    "check('FormData.delete value', form.getAll('a').join(',') === '2');\n"
     "const captureObject = {};\n"
     "Error.captureStackTrace(captureObject);\n"
     "const captureStack = captureObject.stack;\n"

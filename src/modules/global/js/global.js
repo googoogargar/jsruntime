@@ -834,9 +834,15 @@ class FormData {
     return this._entries.some((entry) => entry[0] === key);
   }
 
-  delete(name) {
+  delete(name, value) {
     const key = String(name);
-    this._entries = this._entries.filter((entry) => entry[0] !== key);
+    if (arguments.length < 2) {
+      this._entries = this._entries.filter((entry) => entry[0] !== key);
+      return;
+    }
+    this._entries = this._entries.filter(function (entry) {
+      return entry[0] !== key || entry[1] !== value;
+    });
   }
 
   forEach(callback, thisArg) {
