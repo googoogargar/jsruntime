@@ -78,8 +78,13 @@ process.argv = ["jsruntime"];
 process.execPath = "jsruntime";
 process.version = "v" + NODE_VERSION;
 process.versions = {
-  jsruntime: "0.1.0",
   node: NODE_VERSION,
+  jsruntime: native.versionString,
+  modules: "127",
+  napi: "9",
+  v8: "",
+  uv: "",
+  openssl: "",
 };
 process.release = { name: "node", version: process.version };
 process.features = {
