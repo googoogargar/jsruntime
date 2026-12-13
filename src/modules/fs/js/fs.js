@@ -376,6 +376,10 @@ function realpathSync(path) {
   return native.realpathSync(toPath(path));
 }
 
+realpathSync.native = function realpathNative(path, options) {
+  return realpathSync(path);
+};
+
 function realpath(path, options, callback) {
   if (typeof options === "function") {
     callback = options;
@@ -384,6 +388,10 @@ function realpath(path, options, callback) {
   requireCallback(callback);
   settle(native.realpath(toPath(path)), (value) => value, callback);
 }
+
+realpath.native = function realpathNative(path, options, callback) {
+  return realpath(path, options, callback);
+};
 
 /* ------------------------------------------------------------------------- */
 /* mkdir / readdir / unlink / rename                                          */

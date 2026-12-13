@@ -208,6 +208,7 @@ static const char *const main_source =
     "    check('Dirent parentPath', typedEntries.every((entry) => entry.parentPath === cpSource) && parentDirEntries[0].path === cpSource);\n"
     "    const recursiveNames = fs.readdirSync(cpSource, { recursive: true });\n"
     "    check('readdirSync recursive', recursiveNames.indexOf('one.txt') !== -1);\n"
+    "    check('realpath.native', typeof fs.realpathSync.native === 'function' && typeof fs.realpath.native === 'function' && fs.realpathSync.native(cpSource) === fs.realpathSync(cpSource));\n"
     "    const disposableHandle = await fs.promises.open(cpSource + '/one.txt', 'r');\n"
     "    check('FileHandle asyncDispose', typeof disposableHandle[Symbol.asyncDispose] === 'function');\n"
     "    await disposableHandle[Symbol.asyncDispose]();\n"
