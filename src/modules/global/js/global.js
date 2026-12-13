@@ -1292,8 +1292,12 @@ class Response {
   }
 
   static redirect(url, status) {
+    const code = status === undefined ? 302 : Number(status);
+    if ([301, 302, 303, 307, 308].indexOf(code) === -1) {
+      throw new RangeError("Invalid redirect status code");
+    }
     const response = new Response(null, {
-      status: status === undefined ? 302 : status,
+      status: code,
       headers: { location: new URL(String(url)).href },
     });
     return response;
