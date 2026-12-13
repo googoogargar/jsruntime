@@ -196,7 +196,8 @@ class Script {
   }
 
   createCachedData() {
-    return undefined;
+    /* No bytecode cache is retained; return an empty buffer for API shape. */
+    return require("node:buffer").Buffer.alloc(0);
   }
 }
 

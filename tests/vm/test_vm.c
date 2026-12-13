@@ -50,6 +50,7 @@ static const char *const main_source =
     "check('runInThisContext object result', vm.runInThisContext('({ a: 1 })').a === 1);\n"
     "const script = new vm.Script('6 * 7', { filename: 'answer.js' });\n"
     "check('Script.runInThisContext', script.runInThisContext() === 42);\n"
+    "check('Script.createCachedData', Buffer.isBuffer(script.createCachedData()));\n"
     "\n"
     "const sandbox = { x: 1, data: { a: 5 } };\n"
     "check('isContext false before', vm.isContext(sandbox) === false);\n"
