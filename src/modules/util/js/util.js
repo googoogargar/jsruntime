@@ -407,7 +407,17 @@ const types = {
     return ArrayBuffer.isView(value) && !(value instanceof DataView);
   },
   isUint8Array: function isUint8Array(value) {
-    return value instanceof Uint8Array;
+    return value instanceof Uint8Array && !isUint8ClampedArray(value);
+  },
+  isUint8ClampedArray: function isUint8ClampedArray(value) {
+    return typeof Uint8ClampedArray !== "undefined" &&
+      value instanceof Uint8ClampedArray;
+  },
+  isUint16Array: function isUint16Array(value) {
+    return value instanceof Uint16Array;
+  },
+  isUint32Array: function isUint32Array(value) {
+    return value instanceof Uint32Array;
   },
   isNativeError: function isNativeError(value) {
     return value instanceof Error;
