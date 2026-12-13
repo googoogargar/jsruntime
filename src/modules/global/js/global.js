@@ -684,11 +684,44 @@ function bodyToBytes(body) {
     return Buffer.from(body.toString(), "utf8");
   }
   if (body instanceof FormData) {
-    const params = new URLSearchParams();
-    for (const [name, value] of body.entries()) {
-      params.append(name, typeof value === "string" ? value : String(value));
+    let hasBlobs = false;
+    for (const [, value] of body.entries()) {
+      if (typeof value !== "string") {
+        hasBlobs = true;
+        break;
+      }
     }
-    return Buffer.from(params.toString(), "utf8");
+    if (!hasBlobs) {
+      const params = new URLSearchParams();
+      for (const [name, value] of body.entries()) {
+        params.append(name, value);
+      }
+      return Buffer.from(params.toString(), "utf8");
+    }
+    const boundary = "jsruntime-" + Math.random().toString(16).slice(2);
+    const chunks = [];
+    for (const [name, value] of body.entries()) {
+      chunks.push(Buffer.from(
+        "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" +
+        String(name).replace(/"/g, "%22") + "\""));
+      if (typeof value === "string") {
+        chunks.push(Buffer.from("\r\n\r\n" + value + "\r\n"));
+      } else {
+        const filename = typeof value.name === "string" && value.name !== ""
+          ? value.name.replace(/"/g, "%22") : "blob";
+        const type = typeof value.type === "string" && value.type !== ""
+          ? value.type : "application/octet-stream";
+        chunks.push(Buffer.from(
+          "; filename=\"" + filename + "\"\r\nContent-Type: " + type +
+          "\r\n\r\n"));
+        chunks.push(value instanceof Blob ? value._buffer() : Buffer.from(String(value)));
+        chunks.push(Buffer.from("\r\n"));
+      }
+    }
+    chunks.push(Buffer.from("--" + boundary + "--\r\n"));
+    const combined = Buffer.concat(chunks);
+    combined.contentType = "multipart/form-data; boundary=" + boundary;
+    return combined;
   }
   return Buffer.from(String(body), "utf8");
 }
@@ -958,6 +991,10 @@ async function performFetch(request, redirectCount) {
   const headers = {};
   for (const [name, value] of request.headers.entries()) {
     headers[name] = value;
+  }
+  if (requestBody !== null && requestBody.contentType !== undefined &&
+      request.headers.get("content-type") === null) {
+    headers["content-type"] = requestBody.contentType;
   }
   const options = {
     method: request.method,

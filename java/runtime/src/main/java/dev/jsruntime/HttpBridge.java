@@ -99,7 +99,19 @@ public final class HttpBridge {
         }
         RequestBody requestBody = null;
         if (body != null) {
-            requestBody = RequestBody.create(body, OCTET_STREAM, 0, body.length);
+            MediaType type = OCTET_STREAM;
+            if (names != null && values != null) {
+                for (int i = 0; i < names.length && i < values.length; i++) {
+                    if ("content-type".equalsIgnoreCase(names[i])) {
+                        MediaType parsed = MediaType.parse(values[i]);
+                        if (parsed != null) {
+                            type = parsed;
+                        }
+                        break;
+                    }
+                }
+            }
+            requestBody = RequestBody.create(body, type, 0, body.length);
         }
         builder.method(method, requestBody);
         final long callToken = token;
