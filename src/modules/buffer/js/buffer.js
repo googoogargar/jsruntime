@@ -723,6 +723,28 @@ Buffer.prototype.readUint8 = function readUint8(offset) {
 Buffer.prototype.writeUint8 = function writeUint8(value, offset) {
   return this.writeUInt8(value, offset);
 };
+for (const suffix of ["16LE", "16BE", "32LE", "32BE"]) {
+  const readName = "readUInt" + suffix;
+  const writeName = "writeUInt" + suffix;
+  Buffer.prototype["readUint" + suffix] = function (offset) {
+    return this[readName](offset);
+  };
+  Buffer.prototype["writeUint" + suffix] = function (value, offset) {
+    return this[writeName](value, offset);
+  };
+}
+Buffer.prototype.readUintLE = function readUintLE(offset, byteLength) {
+  return this.readUIntLE(offset, byteLength);
+};
+Buffer.prototype.readUintBE = function readUintBE(offset, byteLength) {
+  return this.readUIntBE(offset, byteLength);
+};
+Buffer.prototype.writeUintLE = function writeUintLE(value, offset, byteLength) {
+  return this.writeUIntLE(value, offset, byteLength);
+};
+Buffer.prototype.writeUintBE = function writeUintBE(value, offset, byteLength) {
+  return this.writeUIntBE(value, offset, byteLength);
+};
 
 Buffer.prototype.includes = function includes(value, byteOffset, encoding) {
   return this.indexOf(value, byteOffset, encoding) !== -1;

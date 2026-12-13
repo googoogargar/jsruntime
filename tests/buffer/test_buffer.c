@@ -59,6 +59,8 @@ int main(void) {
       "const aliasBuf = Buffer.alloc(1);\n"
       "check('uint8 aliases', aliasBuf.writeUint8(42, 0) === 1 && aliasBuf.readUint8(0) === 42);\n"
       "check('indexOf negative offset', haystack.indexOf('ab', -2) === 4);\n"
+      "const u16 = Buffer.alloc(2);\n"
+      "check('uint16 aliases', u16.writeUint16BE(513, 0) === 2 && u16.readUint16BE(0) === 513 && u16.readUint16LE(0) === 258);\n"
       "check('isEncoding', Buffer.isEncoding('utf8') === true && Buffer.isEncoding('BASE64URL') === true && Buffer.isEncoding('nope') === false && Buffer.isEncoding(1) === false);\n"
       "check('hex helpers', Buffer.fromHex('414243').toString() === 'ABC' && Buffer.from('ABC').toHex() === '414243');\n"
       "check('from array', Buffer.from([1, 2, 300]).equals(Buffer.from([1, 2, 44])));\n"
