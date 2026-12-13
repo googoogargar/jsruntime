@@ -186,16 +186,33 @@ function inspectValue(value, depth, seen, options) {
       output = "{}";
     } else {
       const parts = new Array(keys.length + symbols.length + hidden.length);
+      const getters = options !== null && typeof options === "object" &&
+        options.getters === true;
+      const read = function (object, key) {
+        if (!getters) {
+          return object[key];
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(object, key) ||
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(object), key);
+        if (descriptor !== undefined && typeof descriptor.get === "function") {
+          try {
+            return descriptor.get.call(object);
+          } catch (error) {
+            return "[Getter]";
+          }
+        }
+        return object[key];
+      };
       for (let i = 0; i < keys.length; i++) {
-        parts[i] = keys[i] + ": " + inspectValue(value[keys[i]], depth - 1, seen, options);
+        parts[i] = keys[i] + ": " + inspectValue(read(value, keys[i]), depth - 1, seen, options);
       }
       for (let i = 0; i < symbols.length; i++) {
         parts[keys.length + i] = "[" + symbols[i].toString() + "]: " +
-          inspectValue(value[symbols[i]], depth - 1, seen, options);
+          inspectValue(read(value, symbols[i]), depth - 1, seen, options);
       }
       for (let i = 0; i < hidden.length; i++) {
         parts[keys.length + symbols.length + i] = "[" + hidden[i] + "]: " +
-          inspectValue(value[hidden[i]], depth - 1, seen, options);
+          inspectValue(read(value, hidden[i]), depth - 1, seen, options);
       }
       output = inspectCompact(parts, "{ ", " }", options);
     }
