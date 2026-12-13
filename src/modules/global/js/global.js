@@ -321,6 +321,20 @@ function cloneValue(value, seen, transferred) {
   if (value instanceof RegExp) {
     return new RegExp(value.source, value.flags);
   }
+  if (value instanceof Error) {
+    let error;
+    if (value instanceof TypeError) error = new TypeError(value.message);
+    else if (value instanceof RangeError) error = new RangeError(value.message);
+    else if (value instanceof SyntaxError) error = new SyntaxError(value.message);
+    else if (value instanceof EvalError) error = new EvalError(value.message);
+    else if (value instanceof URIError) error = new URIError(value.message);
+    else error = new Error(value.message);
+    error.name = value.name;
+    if (value.code !== undefined) error.code = value.code;
+    if (value.cause !== undefined) error.cause = cloneValue(value.cause, seen, transferred);
+    seen.set(value, error);
+    return error;
+  }
   if (value instanceof ArrayBuffer) {
     if (transferred !== undefined && transferred.has(value)) {
       return transferred.get(value);
