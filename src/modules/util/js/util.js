@@ -155,7 +155,9 @@ function inspectValue(value, depth, seen, options) {
 
 function inspect(value, options) {
   const opts = typeof options === "boolean" ? { showHidden: options } : options || {};
-  const depth = opts.depth === undefined ? 2 : opts.depth;
+  const depth = opts.depth === undefined ? 2
+    : opts.depth === null ? Infinity
+    : opts.depth;
   return inspectValue(value, depth, [], opts);
 }
 inspect.custom = customInspectSymbol;
