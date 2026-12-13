@@ -50,6 +50,7 @@ int main(void) {
              "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
              "const assert = require('node:assert');\n"
              "check('assert is callable', typeof assert === 'function');\n"
+             "check('strict.partialDeepStrictEqual', typeof assert.strict.partialDeepStrictEqual === 'function');\n"
              "let threw = null;\n"
              "try { assert(true); } catch (error) { threw = error; }\n"
              "check('assert(true) passes', threw === null);\n"

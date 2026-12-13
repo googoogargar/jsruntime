@@ -507,6 +507,7 @@ strict.deepEqual = deepStrictEqual;
 strict.notDeepEqual = notDeepStrictEqual;
 strict.deepStrictEqual = deepStrictEqual;
 strict.notDeepStrictEqual = notDeepStrictEqual;
+strict.partialDeepStrictEqual = partialDeepStrictEqual;
 strict.throws = throws;
 strict.doesNotThrow = doesNotThrow;
 strict.rejects = rejects;
