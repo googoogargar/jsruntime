@@ -77,6 +77,34 @@ class Http2Session extends EventEmitter {
     this.state.localWindowSize = Number(size);
   }
 
+  ping(callback) {
+    const self = this;
+    const payload = Buffer.alloc(8);
+    process.nextTick(function () {
+      if (typeof callback === "function") {
+        callback(null, 0, payload);
+      }
+    });
+    return true;
+  }
+
+  goaway(errorCode, lastStreamId, opaqueData) {
+    this._goaway = {
+      errorCode: errorCode === undefined ? 0 : Number(errorCode),
+      lastStreamId: lastStreamId === undefined ? 0 : Number(lastStreamId),
+      opaqueData: opaqueData,
+    };
+    return this;
+  }
+
+  sendSettings(settings, callback) {
+    this.settings = Object.assign({}, this.settings, settings || {});
+    if (typeof callback === "function") {
+      process.nextTick(callback, null);
+    }
+    return this;
+  }
+
   close(callback) {
     this.closed = true;
     if (this.socket !== undefined && this.socket !== null) {
@@ -565,6 +593,34 @@ class ClientHttp2Session extends EventEmitter {
 
   setLocalWindowSize(size) {
     this.state.localWindowSize = Number(size);
+  }
+
+  ping(callback) {
+    const self = this;
+    const payload = Buffer.alloc(8);
+    process.nextTick(function () {
+      if (typeof callback === "function") {
+        callback(null, 0, payload);
+      }
+    });
+    return true;
+  }
+
+  goaway(errorCode, lastStreamId, opaqueData) {
+    this._goaway = {
+      errorCode: errorCode === undefined ? 0 : Number(errorCode),
+      lastStreamId: lastStreamId === undefined ? 0 : Number(lastStreamId),
+      opaqueData: opaqueData,
+    };
+    return this;
+  }
+
+  sendSettings(settings, callback) {
+    this.settings = Object.assign({}, this.settings, settings || {});
+    if (typeof callback === "function") {
+      process.nextTick(callback, null);
+    }
+    return this;
   }
 
   request(headers, options) {

@@ -769,6 +769,18 @@ class WebSocket extends EventTarget {
     });
   }
 
+  get binaryType() {
+    return this._binaryType;
+  }
+
+  set binaryType(value) {
+    const type = String(value);
+    if (type !== "blob" && type !== "arraybuffer") {
+      throw new TypeError('binaryType must be "blob" or "arraybuffer"');
+    }
+    this._binaryType = type;
+  }
+
   send(data) {
     if (this.readyState !== WebSocket.OPEN) {
       throw new Error("WebSocket is not open");
@@ -1139,18 +1151,6 @@ class Request {
   get headers() { return this._headers; }
   get signal() { return this._signal; }
   get bodyUsed() { return this._bodyUsed; }
-
-  get binaryType() {
-    return this._binaryType;
-  }
-
-  set binaryType(value) {
-    const type = String(value);
-    if (type !== "blob" && type !== "arraybuffer") {
-      throw new TypeError('binaryType must be "blob" or "arraybuffer"');
-    }
-    this._binaryType = type;
-  }
 
   get body() {
     if (this._bytes === null) {
