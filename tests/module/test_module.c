@@ -111,6 +111,8 @@ static const char *const main_module_source =
     "check('Module.register', typeof moduleBuiltin.register === 'function');\n"
     "check('source map API', typeof moduleBuiltin.findSourceMap === 'function' && moduleBuiltin.findSourceMap(__filename) === undefined && typeof moduleBuiltin.setSourceMapsEnabled === 'function');\n"
     "check('Module.globalPaths', Array.isArray(moduleBuiltin.globalPaths));\n"
+    "process.env.NODE_PATH = __dirname + '/globalmods';\n"
+    "check('NODE_PATH lookup', require('gmod') === 'gmod');\n"
     "const canonicalRequire = moduleBuiltin.createRequire(__filename);\n"
     "check('createRequire path forms', typeof canonicalRequire === 'function' && typeof canonicalRequire.resolve === 'function' && typeof canonicalRequire('./a.js') === 'object' && typeof canonicalRequire(require('node:path').join(__dirname, 'a.js')) === 'object');\n"
     "const lookupPaths = moduleBuiltin._nodeModulePaths('/a/b/c');\n"
@@ -163,6 +165,7 @@ int main(void) {
       {"ext/probe.js", "module.exports = 'probe-js';\n"},
       {"ext/probe.json", "{\"probe\":\"json\"}\n"},
       {"bad.js", "function (\n"},
+      {"globalmods/gmod.js", "module.exports = 'gmod';\n"},
       {"main.js", main_module_source},
       {"shebang.js", "#!/usr/bin/env node\nmodule.exports = 'shebang';\n"},
   };

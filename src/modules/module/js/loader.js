@@ -606,6 +606,16 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       }
       directory = parent;
     }
+    const ModuleClass = globalThis.__jsrt_module_class;
+    if (ModuleClass !== undefined && Array.isArray(ModuleClass.globalPaths)) {
+      for (const base of ModuleClass.globalPaths) {
+        const candidate = join(String(base), request);
+        const found = loadAsFile(candidate) || loadAsDirectory(candidate, 0);
+        if (found !== null) {
+          return found;
+        }
+      }
+    }
     throw notFound(request, parentFilename);
   }
 
