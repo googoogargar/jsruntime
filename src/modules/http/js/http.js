@@ -485,6 +485,7 @@ class Server extends EventEmitter {
       processing: false,
       closed: false,
       closeAfterResponse: false,
+      requests: 0,
       idleTimer: null,
     };
     this._connections.add(state);
@@ -554,6 +555,12 @@ class Server extends EventEmitter {
       return;
     }
     const response = new ServerResponse(request, state.socket);
+    state.requests++;
+    if (this.maxRequestsPerSocket > 0 &&
+        state.requests >= this.maxRequestsPerSocket) {
+      state.closeAfterResponse = true;
+      response.setHeader("Connection", "close");
+    }
     request.res = response;
     this.emit("request", request, response);
 
