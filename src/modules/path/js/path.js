@@ -459,7 +459,134 @@ const pathModule = {
   toNamespacedPath: toNamespacedPath,
   matchesGlob: matchesGlob,
 };
+
+/* A minimal win32 surface for cross-platform path code running on POSIX hosts.
+ * Only separator/absolute handling is emulated; the POSIX implementation above
+ * remains the native behaviour on Android. */
+const win32Sep = "\\";
+const win32Delimiter = ";";
+
+function win32Normalize(path) {
+  assertPath(path);
+  if (path.length === 0) {
+    return ".";
+  }
+  const unc = path.slice(0, 2) === "\\\\";
+  let text = unc ? path.slice(2) : path;
+  const drive = /^[A-Za-z]:/.exec(text);
+  let prefix = "";
+  if (drive !== null) {
+    prefix = drive[0].toUpperCase();
+    text = text.slice(2);
+  } else if (unc) {
+    const parts = text.split(/[\\/]/).filter(Boolean);
+    if (parts.length >= 2) {
+      prefix = "\\\\" + parts.shift() + "\\" + parts.shift();
+      text = parts.join("\\");
+    }
+  }
+  const absolute = text.length > 0 && (text[0] === "\\" || text[0] === "/");
+  const parts = [];
+  for (const part of text.split(/[\\/]/)) {
+    if (part === "" || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      if (parts.length > 0 && parts[parts.length - 1] !== "..") {
+        parts.pop();
+      } else if (!absolute && prefix === "") {
+        parts.push("..");
+      }
+      continue;
+    }
+    parts.push(part);
+  }
+  let result = prefix;
+  if ((absolute || prefix.indexOf("\\\\") === 0) && result !== "" &&
+      result[result.length - 1] !== "\\") {
+    result += "\\";
+  } else if (absolute && prefix === "") {
+    result = "\\";
+  }
+  result += parts.join("\\");
+  return result === "" ? "." : result;
+}
+
+function win32IsAbsolute(path) {
+  assertPath(path);
+  return path.length > 0 &&
+    (path[0] === "\\" || path[0] === "/" ||
+     (path.length >= 3 && path[1] === ":" &&
+      (path[2] === "\\" || path[2] === "/")));
+}
+
+function win32Join() {
+  const parts = [];
+  for (let i = 0; i < arguments.length; i++) {
+    if (arguments[i] !== "" && arguments[i] !== undefined && arguments[i] !== null) {
+      parts.push(String(arguments[i]));
+    }
+  }
+  return parts.length === 0 ? "." : win32Normalize(parts.join("\\"));
+}
+
+function win32Dirname(path) {
+  assertPath(path);
+  const normalized = win32Normalize(path);
+  const drive = /^[A-Za-z]:\\?/.exec(normalized);
+  const offset = drive !== null ? drive[0].length : 0;
+  const index = normalized.lastIndexOf("\\", normalized.length - 2);
+  if (index < offset) {
+    return drive !== null ? normalized.slice(0, offset) : ".";
+  }
+  return normalized.slice(0, index) || "\\";
+}
+
+function win32Basename(path, ext) {
+  assertPath(path);
+  const normalized = win32Normalize(path);
+  const index = normalized.lastIndexOf("\\");
+  let base = index === -1 ? normalized : normalized.slice(index + 1);
+  if (ext !== undefined) {
+    const suffix = String(ext);
+    if (suffix.length > 0 && base.length > suffix.length &&
+        base.slice(-suffix.length) === suffix) {
+      base = base.slice(0, -suffix.length);
+    }
+  }
+  return base;
+}
+
+function win32Extname(path) {
+  const base = win32Basename(path);
+  const index = base.lastIndexOf(".");
+  return index <= 0 || index === base.length - 1 ? "" : base.slice(index);
+}
+
+function win32ToNamespacedPath(path) {
+  assertPath(path);
+  return path;
+}
+
+const win32 = {
+  sep: win32Sep,
+  delimiter: win32Delimiter,
+  normalize: win32Normalize,
+  isAbsolute: win32IsAbsolute,
+  join: win32Join,
+  dirname: win32Dirname,
+  basename: win32Basename,
+  extname: win32Extname,
+  toNamespacedPath: win32ToNamespacedPath,
+  resolve: resolve,
+  relative: relative,
+  format: format,
+  parse: parse,
+  matchesGlob: matchesGlob,
+};
+
 /* Node.js: require('path').posix === require('path'). */
 pathModule.posix = pathModule;
+pathModule.win32 = win32;
 
 module.exports = pathModule;
