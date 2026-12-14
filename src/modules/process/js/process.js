@@ -73,9 +73,11 @@ process.name = "jsruntime";
 process.platform = native.platform();
 process.arch = native.arch();
 process.pid = native.pid();
+process.ppid = native.ppid();
 process.env = native.env();
 process.argv = ["jsruntime"];
 process.execPath = "jsruntime";
+process.argv0 = process.execPath;
 process.version = "v" + NODE_VERSION;
 process.versions = {
   node: NODE_VERSION,

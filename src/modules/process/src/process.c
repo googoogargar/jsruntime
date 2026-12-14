@@ -456,6 +456,14 @@ static JSValue native_write_sync(JSContext *ctx, JSValueConst this_val,
   return JS_NewInt32(ctx, (int)written);
 }
 
+static JSValue native_ppid(JSContext *ctx, JSValueConst this_val, int argc,
+                           JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  return JS_NewInt32(ctx, (int)getppid());
+}
+
 static JSValue native_exit(JSContext *ctx, JSValueConst this_val, int argc,
                            JSValueConst *argv) {
   (void)this_val;
@@ -717,6 +725,8 @@ int jsrt_process_install(jsrt_context_t *context) {
                          JS_NewCFunction(ctx, native_arch, "arch", 0));
   define_hidden_property(ctx, native, "pid",
                          JS_NewCFunction(ctx, native_pid, "pid", 0));
+  define_hidden_property(ctx, native, "ppid",
+                         JS_NewCFunction(ctx, native_ppid, "ppid", 0));
   define_hidden_property(ctx, native, "version",
                          JS_NewCFunction(ctx, native_version, "version", 0));
   define_hidden_property(ctx, native, "hrtimeNs",

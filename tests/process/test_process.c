@@ -128,6 +128,7 @@ static const char *const main_source =
     "check('process.getBuiltinModule', typeof process.getBuiltinModule('node:fs').readFileSync === 'function' && process.getBuiltinModule('not-a-builtin') === undefined);\n"
     "check('process.versions', process.versions.node === '22.0.0' && typeof process.versions.modules === 'string' && typeof process.versions.napi === 'string');\n"
     "check('source map toggle', typeof process.setSourceMapsEnabled === 'function' && process.setSourceMapsEnabled(true) === undefined && process.setSourceMapsEnabled(false) === undefined);\n"
+    "check('process ppid/argv0', typeof process.ppid === 'number' && process.argv0 === process.execPath);\n"
     "check('process metadata', Array.isArray(process.execArgv) && typeof process.title === 'string' && process.release.name === 'node' && process.features.inspector === false && process.features.require_module === true && process.allowedNodeEnvironmentFlags instanceof Set);\n"
     "const diagnosticReport = process.report.getReport();\n"
     "check('process.report', diagnosticReport.reportVersion === 3 && diagnosticReport.header.processId === process.pid && typeof process.report.writeReport === 'function');\n"
