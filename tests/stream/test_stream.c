@@ -56,6 +56,7 @@ static const char *const main_source =
     "    check('pipe resumes on drain', pipeDrained > 0);\n"
     "    const baseStream = new Stream();\n"
     "    check('Readable.toArray', typeof Stream.Readable.toArray === 'function' && typeof Readable.prototype.toArray === 'function');\n"
+    "    check('Readable.iterator', typeof Readable.prototype.iterator === 'function' && typeof Readable.from(['a']).iterator({ destroyOnReturn: true }).next === 'function');\n"
     "    check('Readable.of', typeof Readable.of === 'function');\n"
     "    check('Stream destroy', baseStream.destroy() === baseStream && baseStream.destroyed === true);\n"
     "    const abortedReadable = new Readable({ read() {} });\n"

@@ -453,6 +453,28 @@ class Readable extends Stream {
     return this;
   }
 
+  iterator(options) {
+    const self = this;
+    const destroyOnReturn = options !== undefined && options !== null &&
+      options.destroyOnReturn === true;
+    const base = this[Symbol.asyncIterator]();
+    return {
+      next: function () { return base.next(); },
+      return: function (value) {
+        if (destroyOnReturn) {
+          self.destroy();
+        }
+        return base.return !== undefined
+          ? base.return(value) : Promise.resolve({ done: true, value: value });
+      },
+      throw: function (error) {
+        return base.throw !== undefined
+          ? base.throw(error) : Promise.reject(error);
+      },
+      [Symbol.asyncIterator]: function () { return this; },
+    };
+  }
+
   async *[Symbol.asyncIterator]() {
     for (;;) {
       const chunk =
