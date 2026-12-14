@@ -1081,10 +1081,12 @@ function duplexPair(options) {
 
 Stream.Readable.from = function from(iterable, options) {
   options = options || {};
-  const iterator = iterable !== null && typeof iterable === "object" &&
-    typeof iterable[Symbol.asyncIterator] === "function"
-    ? iterable[Symbol.asyncIterator]()
-    : iterable[Symbol.iterator]();
+  /* Node treats a string as a single chunk, not as an iterator of characters. */
+  const source = typeof iterable === "string" ? [iterable] : iterable;
+  const iterator = source !== null && typeof source === "object" &&
+    typeof source[Symbol.asyncIterator] === "function"
+    ? source[Symbol.asyncIterator]()
+    : source[Symbol.iterator]();
   return new Stream.Readable({
     objectMode: options.objectMode !== false,
     read: function () {
