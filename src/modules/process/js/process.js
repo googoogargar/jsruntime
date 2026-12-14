@@ -385,6 +385,23 @@ process.umask = function umask(mask) {
   return native.umask(Number(mask));
 };
 
+let captureCallback = null;
+process.setUncaughtExceptionCaptureCallback = function setUncaughtExceptionCaptureCallback(callback) {
+  if (callback !== null && callback !== undefined && typeof callback !== "function") {
+    throw new TypeError("The callback must be a function or null");
+  }
+  captureCallback = typeof callback === "function" ? callback : null;
+  return undefined;
+};
+process.hasUncaughtExceptionCaptureCallback = function hasUncaughtExceptionCaptureCallback() {
+  return captureCallback !== null;
+};
+Object.defineProperty(process, "_uncaughtExceptionCapture", {
+  configurable: true,
+  enumerable: false,
+  get: function () { return captureCallback; },
+});
+
 process.setSourceMapsEnabled = function setSourceMapsEnabled(enabled) {
   const mod = require("node:module");
   if (typeof mod.setSourceMapsEnabled === "function") {
