@@ -112,7 +112,7 @@ static const char *const main_module_source =
     "check('source map API', typeof moduleBuiltin.findSourceMap === 'function' && moduleBuiltin.findSourceMap(__filename) === undefined && typeof moduleBuiltin.setSourceMapsEnabled === 'function');\n"
     "check('Module.globalPaths', Array.isArray(moduleBuiltin.globalPaths));\n"
     "const canonicalRequire = moduleBuiltin.createRequire(__filename);\n"
-    "check('createRequire path forms', typeof canonicalRequire === 'function' && typeof canonicalRequire.resolve === 'function' && typeof canonicalRequire('./a.js') === 'object');\n"
+    "check('createRequire path forms', typeof canonicalRequire === 'function' && typeof canonicalRequire.resolve === 'function' && typeof canonicalRequire('./a.js') === 'object' && typeof canonicalRequire(require('node:path').join(__dirname, 'a.js')) === 'object');\n"
     "const lookupPaths = moduleBuiltin._nodeModulePaths('/a/b/c');\n"
     "check('Module._nodeModulePaths', lookupPaths[0] === '/a/b/c/node_modules' && lookupPaths.indexOf('/a/node_modules') !== -1 && lookupPaths[lookupPaths.length - 1] === '/node_modules');\n"
     "check('require.resolve.paths', Array.isArray(require.resolve.paths('some-package')) && require.resolve.paths('node:fs') === null);\n"

@@ -895,6 +895,13 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     if (cached !== undefined) {
       return cached.exports;
     }
+    /* Android exposes app data under two aliases; share the module cache. */
+    const canonical = canonicalizePath(filename);
+    for (const key of Object.keys(cache)) {
+      if (key !== filename && canonicalizePath(key) === canonical) {
+        return cache[key].exports;
+      }
+    }
     const module = createModule(filename, parent);
     cache[filename] = module;
     executeModule(module);

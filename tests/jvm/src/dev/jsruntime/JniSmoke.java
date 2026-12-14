@@ -266,6 +266,8 @@ public final class JniSmoke {
                         "assert.strictEqual(require('node:path').basename('/x/y'), 'y');",
                         "const created = require('module').createRequire(__filename);",
                         "assert.strictEqual(created('./hooked-target.js').hooked, true);",
+                        "const createdAbsolute = created(require('node:path').join(__dirname, 'hooked-target.js'));",
+                        "assert.strictEqual(createdAbsolute.hooked, true);",
                         "const absoluteMain = require('node:path').join(__dirname, 'main.js');",
                         "const selfNs = await import(absoluteMain);",
                         "const fileMain = await import('file://' + absoluteMain);",

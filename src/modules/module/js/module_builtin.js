@@ -94,23 +94,15 @@ function canonicalizeParent(path) {
 
 function createRequire(filenameOrUrl) {
   let filename = canonicalizeParent(filenameOrUrl);
+  const parentModule = new Module(filename);
+  parentModule.loaded = true;
   function requireFrom(request) {
-    const specifier = String(request);
-    if (native.isBuiltin(specifier)) {
-      return native.loadBuiltin(specifier);
-    }
-    const resolved = globalThis.__jsrt_esm_resolve(specifier, filename);
-    if (resolved === null || resolved === undefined) {
-      throw notFound(specifier);
-    }
-    return globalThis.__jsrt_esm_require(resolved);
+    /* Delegate to the same loader path used by an ordinary require() in a
+     * module: Module._load consults resolver hooks and the module cache. */
+    return Module._load(String(request), parentModule, false);
   }
   requireFrom.resolve = function resolve(request) {
-    const resolved = globalThis.__jsrt_esm_resolve(String(request), filename);
-    if (resolved === null || resolved === undefined) {
-      throw notFound(request);
-    }
-    return resolved;
+    return Module._resolveFilename(String(request), parentModule);
   };
   requireFrom.cache = Object.create(null);
   requireFrom.main = undefined;
