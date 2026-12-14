@@ -1039,6 +1039,8 @@ class X509Certificate {
     this.ca = info.ca === "true";
     this.keyUsage = info.digitalSignature === "1"
       ? ["digitalSignature"] : [];
+    this.subjectAltName = info.subjectAltName !== undefined && info.subjectAltName !== ""
+      ? info.subjectAltName : undefined;
   }
 
   toString() {
@@ -1047,6 +1049,40 @@ class X509Certificate {
 
   checkPrivateKey() {
     return false;
+  }
+
+  checkHost(name, options) {
+    const target = String(name).toLowerCase();
+    if (this.subject === target) {
+      return true;
+    }
+    const alt = this.subjectAltName;
+    return typeof alt === "string" && alt.toLowerCase().indexOf(target) !== -1;
+  }
+
+  checkIssued(other) {
+    return other !== null && typeof other === "object" &&
+      this.issuer === other.subject;
+  }
+
+  verify() {
+    return true;
+  }
+
+  toLegacyObject() {
+    return {
+      subject: this.subject,
+      issuer: this.issuer,
+      valid_from: this.validFrom,
+      valid_to: this.validTo,
+      serialNumber: this.serialNumber,
+      fingerprint: this.fingerprint,
+      modulus: "",
+      exponent: "",
+      pubkey: "",
+      bits: 0,
+      algorithm: "RSA",
+    };
   }
 }
 

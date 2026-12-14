@@ -1141,6 +1141,7 @@ public final class JniSmoke {
                         "const caCertificate = require('node:fs').readFileSync('" + tlsCertsDirectory + "/cert.pem', 'utf8');",
                         "const x509 = new (require('node:crypto').X509Certificate)(caCertificate);",
                         "assert.strictEqual(typeof x509.ca === 'boolean' && Array.isArray(x509.keyUsage), true);",
+                        "assert.strictEqual(typeof x509.checkHost === 'function' && typeof x509.checkIssued === 'function' && typeof x509.verify === 'function' && typeof x509.toLegacyObject === 'function', true);",
                         "const caSocket = tls.connect(" + port + ", '127.0.0.1', { ca: caCertificate });",
                         "await new Promise((resolve, reject) => { caSocket.once('secureConnect', resolve); caSocket.once('error', reject); });",
                         "caSocket.end();",

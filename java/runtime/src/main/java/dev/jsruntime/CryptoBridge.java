@@ -299,7 +299,9 @@ public final class CryptoBridge {
                 publicKeyPem,
                 certificate.getBasicConstraints() >= 0 ? "true" : "false",
                 String.valueOf(certificate.getKeyUsage() == null
-                        ? 0 : certificate.getKeyUsage()[0] ? 1 : 0)
+                        ? 0 : certificate.getKeyUsage()[0] ? 1 : 0),
+                certificate.getSubjectAlternativeNames() == null
+                        ? "" : certificate.getSubjectAlternativeNames().toString()
         };
     }
 

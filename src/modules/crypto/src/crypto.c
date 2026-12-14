@@ -1191,11 +1191,12 @@ static JSValue native_x509_info(JSContext *ctx, JSValueConst this_val, int argc,
   if (result == NULL) {
     return java_error(ctx, env, "ERR_CRYPTO");
   }
-  const char *fields[11] = {"subject", "issuer", "validFrom", "validTo",
+  const char *fields[12] = {"subject", "issuer", "validFrom", "validTo",
                             "serialNumber", "fingerprint", "fingerprint256",
-                            "rawBase64", "publicKeyPem", "ca", "digitalSignature"};
+                            "rawBase64", "publicKeyPem", "ca", "digitalSignature",
+                            "subjectAltName"};
   JSValue object = JS_NewObject(ctx);
-  for (int i = 0; i < 11; i++) {
+  for (int i = 0; i < 12; i++) {
     jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
     const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
     JS_SetPropertyStr(ctx, object, fields[i], JS_NewString(ctx, text != NULL ? text : ""));
