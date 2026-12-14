@@ -49,6 +49,10 @@ class Interface extends EventEmitter {
     }
   }
 
+  getPrompt() {
+    return this._prompt;
+  }
+
   prompt() {
     if (this.output !== null && this.output !== undefined && typeof this.output.write === "function") {
       this.output.write(this._prompt);
