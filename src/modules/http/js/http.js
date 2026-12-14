@@ -220,6 +220,27 @@ class ServerResponse extends Writable {
     delete this._headerNames[key];
   }
 
+  assignSocket(socket) {
+    if (this.socket !== null && this.socket !== undefined) {
+      const error = new Error("Socket already assigned");
+      error.code = "ERR_HTTP_SOCKET_ASSIGNED";
+      throw error;
+    }
+    this.socket = socket;
+    socket.on("close", () => this.emit("close"));
+    return this;
+  }
+
+  detachSocket(socket) {
+    if (socket !== undefined && socket !== this.socket) {
+      return this;
+    }
+    if (this.socket !== null && this.socket !== undefined) {
+      this.socket.removeAllListeners("close");
+    }
+    return this;
+  }
+
   _implicitHeader() {
     this.writeHead(this.statusCode);
     return this;
