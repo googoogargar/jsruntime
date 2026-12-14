@@ -172,6 +172,50 @@ function moveCursor(stream, dx, dy) {
   return true;
 }
 
+
+const KEY_NAMES = {
+  "\r": "return",
+  "\n": "enter",
+  "\t": "tab",
+  "\b": "backspace",
+  "\x7f": "backspace",
+  " ": "space",
+  "\x1b": "escape",
+};
+
+function emitKeypressEvents(stream, iface) {
+  if (stream === null || stream === undefined ||
+      typeof stream.on !== "function") {
+    return;
+  }
+  if (stream.__jsrtKeypressAttached === true) {
+    return;
+  }
+  stream.__jsrtKeypressAttached = true;
+  stream.on("data", function (chunk) {
+    const text = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+    for (let i = 0; i < text.length; i++) {
+      const character = text[i];
+      const code = character.charCodeAt(0);
+      const name = KEY_NAMES[character] !== undefined
+        ? KEY_NAMES[character]
+        : code >= 32 && code !== 127 ? character : "undefined";
+      const key = {
+        sequence: character,
+        name: name,
+        ctrl: code < 32,
+        meta: false,
+        shift: false,
+      };
+      stream.emit("keypress", character, key);
+      if (iface !== undefined && iface !== null &&
+          typeof iface.emit === "function") {
+        iface.emit("keypress", character, key);
+      }
+    }
+  });
+}
+
 module.exports = {
   Interface: Interface,
   createInterface: createInterface,
@@ -179,4 +223,5 @@ module.exports = {
   clearScreenDown: clearScreenDown,
   cursorTo: cursorTo,
   moveCursor: moveCursor,
+  emitKeypressEvents: emitKeypressEvents,
 };
