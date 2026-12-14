@@ -1316,6 +1316,7 @@ module.exports = {
   createDiffieHellman: createDiffieHellman,
   createDiffieHellmanGroup: createDiffieHellmanGroup,
   getDiffieHellman: createDiffieHellmanGroup,
+  diffieHellman: createDiffieHellman,
   DiffieHellmanGroup: DiffieHellman,
   createECDH: createECDH,
   aesKeyWrap: aesKeyWrap,
