@@ -126,6 +126,8 @@ class EventTarget {
   dispatchEvent(event) {
     event.target = this;
     event.currentTarget = this;
+    const previousPhase = event.eventPhase;
+    event.eventPhase = Event.AT_TARGET;
     const list = this._listeners[event.type];
     if (list !== undefined) {
       const snapshot = list.slice();
@@ -144,6 +146,8 @@ class EventTarget {
         }
       }
     }
+    event.currentTarget = null;
+    event.eventPhase = previousPhase === undefined ? Event.NONE : previousPhase;
     return !event.defaultPrevented;
   }
 }
