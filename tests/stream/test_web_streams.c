@@ -123,6 +123,7 @@ static const char *const main_source =
     "    nodeSink.write('n');\n"
     "    await new Promise((resolve, reject) => nodeSink.end((error) => error ? reject(error) : resolve()));\n"
     "    check('Writable.fromWeb', writableCollected.join('') === 'mn');\n"
+    "    check('WritableStream close/locked', typeof webSink.close === 'function' && typeof webSink.locked === 'boolean');\n"
     "\n"
     "    let pulls = 0;\n"
     "    const pulled = new ReadableStream({ pull(controller) { pulls++; if (pulls <= 2) { controller.enqueue(pulls); } else { controller.close(); } } });\n"

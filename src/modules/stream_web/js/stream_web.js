@@ -635,6 +635,18 @@ class WritableStream {
     return this._writer !== null;
   }
 
+  close() {
+    if (this.locked) {
+      return Promise.reject(new TypeError("WritableStream is locked"));
+    }
+    const writer = this.getWriter();
+    return writer.close();
+  }
+
+  get locked() {
+    return this._writer !== null;
+  }
+
   getWriter() {
     if (this._writer !== null) {
       throw new TypeError("WritableStream is already locked");
