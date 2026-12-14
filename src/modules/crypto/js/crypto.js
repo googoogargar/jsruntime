@@ -800,6 +800,87 @@ function generateKeyPairSync(type, options) {
   };
 }
 
+
+class DiffieHellman {
+  constructor(sizeOrOptions, generator) {
+    let bits = 2048;
+    if (typeof sizeOrOptions === "number") {
+      bits = Number(sizeOrOptions);
+      if (generator !== undefined) {
+        this._generator = Number(generator);
+      }
+    } else if (sizeOrOptions !== null && typeof sizeOrOptions === "object") {
+      if (typeof sizeOrOptions.prime === "string" ||
+          (sizeOrOptions.prime !== undefined && sizeOrOptions.prime !== null)) {
+        this._prime = toBuffer(sizeOrOptions.prime);
+      } else if (sizeOrOptions.group) {
+        bits = 2048;
+      }
+      if (sizeOrOptions.generator !== undefined) {
+        this._generator = Number(sizeOrOptions.generator);
+      }
+    }
+    const generated = native.dhGenerate(bits);
+    this._p = Buffer.from(generated.p, "base64");
+    this._g = this._generator !== undefined
+      ? Buffer.from([this._generator])
+      : Buffer.from(String(generated.g), "utf8");
+    if (this._prime !== undefined) {
+      this._p = this._prime;
+    }
+    this._private = Buffer.from(generated.privateRaw, "base64");
+    this._public = Buffer.from(generated.publicRaw, "base64");
+    this._prime = this._p;
+  }
+
+  generateKeys(encoding) {
+    const generated = native.dhGenerate(this._p.length * 8);
+    this._private = Buffer.from(generated.privateRaw, "base64");
+    this._public = Buffer.from(generated.publicRaw, "base64");
+    return outputValue(this._public, encoding);
+  }
+
+  getPrime(encoding) {
+    return outputValue(this._p, encoding);
+  }
+
+  getGenerator(encoding) {
+    return outputValue(Buffer.from(String(this._g.toString("utf8")), "utf8"), encoding);
+  }
+
+  getPublicKey(encoding) {
+    return outputValue(this._public, encoding);
+  }
+
+  getPrivateKey(encoding) {
+    return outputValue(this._private, encoding);
+  }
+
+  setPrivateKey(key, encoding) {
+    this._private = toBuffer(key, encoding);
+    return this;
+  }
+
+  setPublicKey(key, encoding) {
+    this._public = toBuffer(key, encoding);
+    return this;
+  }
+
+  computeSecret(otherPublicKey, inputEncoding, outputEncoding) {
+    const peer = toBuffer(otherPublicKey, inputEncoding);
+    const secret = native.dhCompute(this._private, this._p, this._g, peer);
+    return outputValue(Buffer.from(secret), outputEncoding);
+  }
+}
+
+function createDiffieHellman(sizeOrOptions, generator) {
+  return new DiffieHellman(sizeOrOptions, generator);
+}
+
+function createDiffieHellmanGroup(name) {
+  return new DiffieHellman(2048);
+}
+
 class ECDH {
   constructor(curve) {
     this._curve = String(curve);
@@ -1229,6 +1310,10 @@ module.exports = {
   createSign: createSign,
   X509Certificate: X509Certificate,
   ECDH: ECDH,
+  createDiffieHellman: createDiffieHellman,
+  createDiffieHellmanGroup: createDiffieHellmanGroup,
+  getDiffieHellman: createDiffieHellmanGroup,
+  DiffieHellmanGroup: DiffieHellman,
   createECDH: createECDH,
   aesKeyWrap: aesKeyWrap,
   ecdhCompute: ecdhCompute,

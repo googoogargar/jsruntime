@@ -1210,6 +1210,106 @@ static JSValue native_x509_info(JSContext *ctx, JSValueConst this_val, int argc,
   return object;
 }
 
+
+static JSValue native_dh_generate(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) {
+    return JS_ThrowTypeError(ctx, "dhGenerate requires a size");
+  }
+  int32_t bits = 0;
+  JS_ToInt32(ctx, &bits, argv[0]);
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(env, bridge, "dhGenerate", "(I)[Ljava/lang/String;");
+  if (method == NULL) {
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, bridge);
+    return js_error(ctx, "ERR_CRYPTO", "DH generation is unavailable");
+  }
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, (jint)bits);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue object = JS_NewObject(ctx);
+  const char *fields[4] = {"p", "g", "privateRaw", "publicRaw"};
+  for (int i = 0; i < 4; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, fields[i], JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) (*env)->ReleaseStringUTFChars(env, value, text);
+    if (value != NULL) (*env)->DeleteLocalRef(env, value);
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return object;
+}
+
+static JSValue native_dh_compute(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 4) {
+    return JS_ThrowTypeError(ctx, "dhCompute requires (private, prime, generator, peer)");
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    return JS_EXCEPTION;
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "dhCompute", "([B[B[B[B)[B");
+  if (method == NULL) {
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, bridge);
+    return js_error(ctx, "ERR_CRYPTO", "DH compute is unavailable");
+  }
+  jbyteArray arrays[4];
+  for (int i = 0; i < 4; i++) {
+    size_t length = 0;
+    JSValue view = JS_GetTypedArrayBuffer(ctx, argv[i], NULL, &length, NULL);
+    if (JS_IsException(view)) {
+      for (int j = 0; j < i; j++) (*env)->DeleteLocalRef(env, arrays[j]);
+      JS_FreeValue(ctx, view);
+      (*env)->DeleteLocalRef(env, bridge);
+      return JS_ThrowTypeError(ctx, "DH arguments must be Buffers");
+    }
+    uint8_t *bytes = JS_GetArrayBuffer(ctx, &length, view);
+    JS_FreeValue(ctx, view);
+    arrays[i] = (*env)->NewByteArray(env, (jsize)length);
+    (*env)->SetByteArrayRegion(env, arrays[i], 0, (jsize)length,
+                               (const jbyte *)bytes);
+  }
+  jbyteArray secret = (jbyteArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, arrays[0], arrays[1], arrays[2], arrays[3]);
+  for (int i = 0; i < 4; i++) (*env)->DeleteLocalRef(env, arrays[i]);
+  (*env)->DeleteLocalRef(env, bridge);
+  if (secret == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  jsize length = (*env)->GetArrayLength(env, secret);
+  uint8_t *buffer = js_malloc(ctx, (size_t)(length > 0 ? length : 1));
+  JSValue result = JS_EXCEPTION;
+  if (buffer != NULL) {
+    (*env)->GetByteArrayRegion(env, secret, 0, length, (jbyte *)buffer);
+    result = JS_NewArrayBufferCopy(ctx, buffer, (size_t)length);
+    js_free(ctx, buffer);
+  }
+  (*env)->DeleteLocalRef(env, secret);
+  return result;
+}
+
 static JSValue native_ecdh_generate(JSContext *ctx, JSValueConst this_val,
                                    int argc, JSValueConst *argv) {
   (void)this_val;
@@ -1843,6 +1943,8 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("signPss", native_sign_pss, 4);
   DEFINE("verifyPss", native_verify_pss, 5);
   DEFINE("ecdhGenerate", native_ecdh_generate, 1);
+  DEFINE("dhGenerate", native_dh_generate, 1);
+  DEFINE("dhCompute", native_dh_compute, 4);
   DEFINE("ecdhFromPrivate", native_ecdh_from_private, 2);
   DEFINE("ecdhCompute", native_ecdh_compute, 2);
   DEFINE("checkPrime", native_check_prime, 1);

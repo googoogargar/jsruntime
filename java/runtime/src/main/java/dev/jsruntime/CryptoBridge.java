@@ -204,6 +204,44 @@ public final class CryptoBridge {
         return new ECPoint(x, y);
     }
 
+
+    /** Generate a finite-field Diffie-Hellman key pair. */
+    public static String[] dhGenerate(int bits) throws Exception {
+        java.security.KeyPairGenerator generator =
+                java.security.KeyPairGenerator.getInstance("DH");
+        generator.initialize(bits);
+        java.security.KeyPair pair = generator.generateKeyPair();
+        javax.crypto.interfaces.DHPrivateKey priv =
+                (javax.crypto.interfaces.DHPrivateKey) pair.getPrivate();
+        javax.crypto.interfaces.DHPublicKey pub =
+                (javax.crypto.interfaces.DHPublicKey) pair.getPublic();
+        return new String[] {
+                Base64.getEncoder().encodeToString(
+                        priv.getParams().getP().toByteArray()),
+                Integer.toString(priv.getParams().getG().intValue()),
+                Base64.getEncoder().encodeToString(priv.getX().toByteArray()),
+                Base64.getEncoder().encodeToString(pub.getY().toByteArray())
+        };
+    }
+
+    /** Compute a finite-field Diffie-Hellman shared secret. */
+    public static byte[] dhCompute(byte[] privateKey, byte[] prime, byte[] generator,
+            byte[] peerPublic) throws Exception {
+        java.math.BigInteger p = new java.math.BigInteger(1, prime);
+        java.math.BigInteger g = new java.math.BigInteger(1, generator);
+        java.math.BigInteger x = new java.math.BigInteger(1, privateKey);
+        java.math.BigInteger y = new java.math.BigInteger(1, peerPublic);
+        javax.crypto.spec.DHPrivateKeySpec privateSpec =
+                new javax.crypto.spec.DHPrivateKeySpec(x, p, g);
+        javax.crypto.spec.DHPublicKeySpec publicSpec =
+                new javax.crypto.spec.DHPublicKeySpec(y, p, g);
+        java.security.KeyFactory factory = java.security.KeyFactory.getInstance("DH");
+        javax.crypto.KeyAgreement agreement = javax.crypto.KeyAgreement.getInstance("DH");
+        agreement.init(factory.generatePrivate(privateSpec));
+        agreement.doPhase(factory.generatePublic(publicSpec), true);
+        return agreement.generateSecret();
+    }
+
     public static byte[] ecdhCompute(String privateKeyPem, String peerPublicBase64)
             throws Exception {
         PrivateKey privateKey = readPrivateKey(privateKeyPem);
