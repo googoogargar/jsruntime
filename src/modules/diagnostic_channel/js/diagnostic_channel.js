@@ -70,6 +70,9 @@ function tracingChannel(name) {
 }
 
 module.exports = {
+  subscribe: function (name, handler) { return channel(name).subscribe(handler); },
+  unsubscribe: function (name, handler) { channel(name).unsubscribe(handler); },
+  hasSubscribers: function (name) { return channel(name).hasSubscribers; },
   channel: channel,
   tracingChannel: tracingChannel,
   Channel: Channel,

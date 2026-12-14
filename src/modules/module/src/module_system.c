@@ -519,6 +519,10 @@ static void providers_cleanup(void *arg) {
 
 /* Resolve a request to a canonical provider name ("node:x" form). */
 static const char *canonical_builtin_name(const char *request) {
+  if (strcmp(request, "node:diagnostics_channel") == 0 ||
+      strcmp(request, "diagnostics_channel") == 0) {
+    return "node:diagnostic_channel";
+  }
   if (strncmp(request, "node:", 5) == 0) {
     return request;
   }
@@ -566,7 +570,7 @@ static JSValue builtin_exports(JSContext *ctx, const char *canonical) {
 /* Exports of a builtin that was registered directly through
  * jsrt_module_register_builtin() (without a lazy provider). */
 static JSValue registered_builtin_exports(JSContext *ctx, const char *request) {
-  const char *candidates[3];
+  const char *candidates[4];
   size_t candidate_count = 0;
   candidates[candidate_count++] = request;
   if (strncmp(request, "node:", 5) == 0) {
@@ -578,6 +582,13 @@ static JSValue registered_builtin_exports(JSContext *ctx, const char *request) {
       snprintf(prefixed, sizeof(prefixed), "node:%s", request);
       candidates[candidate_count++] = prefixed;
     }
+  }
+  if (strcmp(request, "node:diagnostic_channel") == 0 ||
+      strcmp(request, "diagnostic_channel") == 0) {
+    candidates[candidate_count++] = "node:diagnostics_channel";
+  } else if (strcmp(request, "node:diagnostics_channel") == 0 ||
+             strcmp(request, "diagnostics_channel") == 0) {
+    candidates[candidate_count++] = "node:diagnostic_channel";
   }
   JSValue global = JS_GetGlobalObject(ctx);
   JSValue builtins = JS_GetPropertyStr(ctx, global, "__jsrt_builtins");

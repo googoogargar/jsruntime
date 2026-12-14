@@ -13,6 +13,7 @@ const BUILTIN_NAMES = [
   "crypto",
   "dgram",
   "diagnostic_channel",
+  "diagnostics_channel",
   "dns",
   "dns/promises",
   "domain",
