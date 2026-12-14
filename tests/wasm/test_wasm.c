@@ -74,6 +74,7 @@ static const char *const main_source =
     "    const exportKinds = {};\n"
     "    for (const descriptor of exportDescriptors) { exportKinds[descriptor.name] = descriptor.kind; }\n"
     "    check('Module.exports', exportKinds.add === 'function' && exportKinds.memory === 'memory');\n"
+    "    check('streaming compile', typeof WebAssembly.compileStreaming === 'function' && typeof WebAssembly.instantiateStreaming === 'function');\n"
     "    const globalBytes = new Uint8Array([0,0x61,0x73,0x6d,1,0,0,0,1,5,1,0x60,0,1,0x7f,2,0x0a,1,3,0x65,0x6e,0x76,1,0x67,3,0x7f,0,3,2,1,0,7,7,1,3,0x67,0x65,0x74,0,0,0x0a,6,1,4,0,0x23,0,0x0b]);\n"
     "    const importedGlobal = await WebAssembly.instantiate(globalBytes, { env: { g: new WebAssembly.Global({ value: 'i32', mutable: false }, 7) } });\n"
     "    check('imported global', importedGlobal.instance.exports.get() === 7);\n"

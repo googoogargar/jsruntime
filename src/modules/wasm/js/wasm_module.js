@@ -526,6 +526,22 @@ const WebAssembly = {
     return Promise.resolve(new Module(bytes));
   },
 
+  async compileStreaming(source) {
+    const bytes = source !== null && typeof source === "object" &&
+      typeof source.arrayBuffer === "function"
+      ? Buffer.from(await source.arrayBuffer())
+      : source;
+    return new Module(bytes);
+  },
+
+  async instantiateStreaming(source, imports) {
+    const bytes = source !== null && typeof source === "object" &&
+      typeof source.arrayBuffer === "function"
+      ? Buffer.from(await source.arrayBuffer())
+      : source;
+    return WebAssembly.instantiate(bytes, imports);
+  },
+
   instantiate(moduleOrBytes, imports) {
     return new Promise(function (resolve, reject) {
       try {
