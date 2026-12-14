@@ -121,6 +121,7 @@ int main(void) {
              "threw = null;\n"
              "try { assert.fail('nope'); } catch (error) { threw = error; }\n"
              "check('fail throws AssertionError', threw !== null && threw.code === 'ERR_ASSERTION' && threw.message === 'nope');\n"
+             "check('AssertionError.diff', new assert.AssertionError({ message: 'x', diff: 'actual expected' }).diff === 'actual expected');\n"
              "const original = new Error('original');\n"
              "threw = null;\n"
              "try { assert.ifError(original); } catch (error) { threw = error; }\n"

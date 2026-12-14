@@ -13,6 +13,7 @@ class AssertionError extends Error {
     if (options.cause !== undefined) {
       this.cause = options.cause;
     }
+    this.diff = options.diff !== undefined ? options.diff : undefined;
     this.generatedMessage = options.generatedMessage !== undefined
       ? options.generatedMessage === true
       : options.message === undefined;
