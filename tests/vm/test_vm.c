@@ -41,7 +41,7 @@ static const char *const main_source =
     "globalThis.__vmResults = results;\n"
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
     "const vm = require('node:vm');\n"
-    "check('exports', typeof vm.runInThisContext === 'function' && typeof vm.Script === 'function' && typeof vm.createContext === 'function' && typeof vm.compileFunction === 'function');\n"
+    "check('exports', typeof vm.runInThisContext === 'function' && typeof vm.Script === 'function' && typeof vm.createContext === 'function' && typeof vm.compileFunction === 'function' && vm.constants.DONT_CONTEXTIFY === 1 && vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER === 2);\n"
     "\n"
     "check('runInThisContext primitives', vm.runInThisContext('1 + 2') === 3);\n"
     "check('runInThisContext sees the current global', vm.runInThisContext('typeof process') === 'object');\n"

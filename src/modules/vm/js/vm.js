@@ -236,5 +236,8 @@ module.exports = {
   runInNewContext: runInNewContext,
   runInThisContext: runInThisContext,
   compileFunction: compileFunction,
-  constants: {},
+  constants: {
+    DONT_CONTEXTIFY: 1,
+    USE_MAIN_CONTEXT_DEFAULT_LOADER: 2,
+  },
 };
