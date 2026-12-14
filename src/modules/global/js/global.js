@@ -166,6 +166,12 @@ class AbortSignal extends EventTarget {
     }
   }
 
+  [Symbol.dispose]() {
+    if (!this.aborted && this._controller !== undefined) {
+      this._controller.abort();
+    }
+  }
+
   static abort(reason) {
     const controller = new AbortController();
     controller.abort(reason);
@@ -213,6 +219,11 @@ class AbortSignal extends EventTarget {
 class AbortController {
   constructor() {
     this.signal = new AbortSignal();
+    this.signal._controller = this;
+  }
+
+  [Symbol.dispose]() {
+    this.abort();
   }
 
   abort(reason) {
