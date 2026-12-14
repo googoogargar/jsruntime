@@ -92,6 +92,26 @@ class KeyObject {
     return this._material.pem;
   }
 
+  get symmetricKeySize() {
+    return this.type === "secret" && this._material.raw !== undefined
+      ? this._material.raw.length * 8
+      : undefined;
+  }
+
+  get asymmetricKeyType() {
+    if (this.type === "secret" || this._material === undefined) {
+      return undefined;
+    }
+    const pem = String(this._material.pem || "");
+    if (pem.indexOf("BEGIN RSA ") !== -1) {
+      return "rsa";
+    }
+    if (pem.indexOf("BEGIN EC ") !== -1) {
+      return "ec";
+    }
+    return undefined;
+  }
+
   equals(other) {
     if (!(other instanceof KeyObject) || other.type !== this.type) {
       return false;

@@ -156,6 +156,8 @@ static const char *const main_source =
     "check('global crypto', typeof crypto.getRandomValues === 'function' && crypto.subtle !== undefined);\n"
     "check('Crypto class', typeof Crypto === 'function' && new Crypto().subtle === crypto.subtle && typeof crypto.randomUUID === 'function');\n"
     "check('crypto constants', require('node:crypto').constants.RSA_PSS_PADDING === 6 && require('node:crypto').constants.RSA_PKCS1_PSS_PADDING === 6);\n"
+    "const secretKeyObject = require('node:crypto').createSecretKey('abc');\n"
+    "check('KeyObject size', secretKeyObject.symmetricKeySize === 24 && secretKeyObject.asymmetricKeyType === undefined);\n"
     "check('global navigator', navigator.userAgent === 'jsruntime');\n"
     "queueMicrotask(() => results.push('ok - queueMicrotask executes'));\n"
     "const watchdog = setTimeout(() => { globalThis.__globalTimedOut = true; }, 5000);\n"
