@@ -456,11 +456,13 @@ class Instance {
             "Missing global import " + entry.module + "." + entry.field
           );
         }
-        if (global._mutable && entry.mutable) {
-          throw new LinkError("Mutable global imports are not supported");
-        }
         native.linkGlobal(this._id, entry.module, entry.field,
                           valueTypeChar(entry.valueType), global.value);
+        if (global._mutable && entry.mutable) {
+          global._instanceId = this._id;
+          global._name = entry.field;
+          global._linked = true;
+        }
         continue;
       }
       if (entry.kind !== "function") {

@@ -82,7 +82,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
 | `child_process` | 🚧 | spawn/exec/execFile/fork approximation via JNI Runtime.exec, streams, signal/abort, exit polling, **epoll-based local IPC (send/message/disconnect)**; cross-process fd passing remains |
 | `sqlite` JS module | 🚧 | DatabaseSync/StatementSync, sourceSQL/location, custom scalar+aggregate functions, backup, async run/all on the general pool; load-extension remains |
 | N-API + uv shim | 🚧 | N-API/uv API surface over the runtime and 2-thread pool; legacy V8 APIs intentionally omitted |
-| `wasm` (wasm3) | 🚧 | WebAssembly.Module/Instance/Memory/Table/Global APIs on wasm3 without JIT; imported memory/table and WASI remain |
+| `wasm` (wasm3) | 🚧 | WebAssembly.Module/Instance/Memory/Table/Global APIs on wasm3 without JIT; exported globals mutable, **mutable global imports propagate**, imported memory/table and WASI remain |
 | worker threads | 🚧 | ShadowRealm-backed pseudo workers with MessageChannel/MessagePort/BroadcastChannel, fake SAB/Atomics; no real OS threads |
 | `intl` (JNI) | 🚧 | Intl via Java stdlib, node:buffer.transcode, util.TextDecoder/TextEncoder, Temporal polyfill forwarding |
 | `temporal` (polyfill) | ✅ | forwards the bundled @js-temporal/polyfill through node:temporal |
