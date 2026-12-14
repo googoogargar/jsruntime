@@ -329,13 +329,29 @@ process.report = {
         platform: process.platform,
         arch: process.arch,
       },
-      javascriptStack: [],
+      javascriptStack: (function () {
+        const frames = [];
+        try {
+          throw new Error();
+        } catch (error) {
+          const lines = String(error.stack || "").split("\n");
+          for (let i = 1; i < lines.length; i++) {
+            const text = lines[i].trim();
+            if (text.indexOf("at ") === 0) {
+              frames.push({ functionName: text.slice(3).split(" (")[0],
+                            fileName: "", lineNumber: 0, columnNumber: 0,
+                            isNative: false, source: text });
+            }
+          }
+        }
+        return frames;
+      })(),
       resourceUsage: process.resourceUsage(),
       memoryUsage: process.memoryUsage(),
       environmentVariables: Object.assign({}, process.env),
       uv: [],
       workers: [],
-      networkInterfaces: {},
+      networkInterfaces: require("node:os").networkInterfaces(),
     };
   },
   writeReport: function writeReport(filename) {
