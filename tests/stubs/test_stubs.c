@@ -59,6 +59,7 @@ static const char *const main_source =
     "const session = new inspector.Session();\n"
     "check('performance basics', typeof perf.performance.now() === 'number' && perf.performance.now() > 0 && typeof perf.performance.timeOrigin === 'number');\n"
     "check('global performance is the module instance', performance === perf.performance);\n"
+    "check('nodeTiming/eventLoopUtilization', typeof perf.performance.nodeTiming === 'object' && perf.performance.nodeTiming.entryType === 'node' && typeof perf.performance.eventLoopUtilization().utilization === 'number');\n"
     "perf.performance.mark('a');\n"
     "perf.performance.measure('m', 'a');\n"
     "check('performance entries', perf.performance.getEntriesByType('mark').length === 1 && perf.performance.getEntriesByType('measure').length === 1);\n"

@@ -25,6 +25,36 @@ class Performance extends EventEmitter {
     return timeOrigin;
   }
 
+  get nodeTiming() {
+    const now = nowMs();
+    return {
+      name: "node",
+      entryType: "node",
+      startTime: 0,
+      duration: now,
+      timeOrigin: timeOrigin,
+      bootstrap: 0,
+      roSetupComplete: 0,
+      startExecution: 0,
+      ioSetupComplete: 0,
+      v8Start: 0,
+      environmentReady: 0,
+      loopStart: 0,
+      uvStart: 0,
+    };
+  }
+
+  eventLoopUtilization(util1, util2) {
+    const active = util2 !== undefined
+      ? Math.max(0, (util2.active || 0) - (util1 && util1.active || 0))
+      : 0;
+    const idle = util2 !== undefined
+      ? Math.max(0, (util2.idle || 0) - (util1 && util1.idle || 0))
+      : 0;
+    const total = active + idle;
+    return { active: active, idle: idle, utilization: total > 0 ? active / total : 0 };
+  }
+
   mark(name, options) {
     this._marks.set(String(name), {
       name: String(name),
