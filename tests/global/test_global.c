@@ -129,6 +129,8 @@ static const char *const main_source =
     "check('Request metadata', subRequest.cache === 'default' && subRequest.credentials === 'same-origin' && subRequest.redirect === 'follow' && subRequest.mode === 'cors' && subRequest.duplex === 'half');\n"
     "const jsonResponse = Response.json({ ok: true });\n"
     "check('Response.json', jsonResponse.status === 200 && jsonResponse.ok === true && jsonResponse.headers.get('content-type') === 'application/json');\n"
+    "const bytesResponse = new Response('abc');\n"
+    "check('Body bytes/blob', typeof bytesResponse.bytes === 'function' && typeof new Request('http://x').blob === 'function');\n"
     "const form = new FormData();\n"
     "form.append('a', '1');\n"
     "form.append('a', '2');\n"

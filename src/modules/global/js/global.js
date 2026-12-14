@@ -1197,6 +1197,20 @@ class Request {
     return this._consume().then((bytes) => bytes.toString("utf8"));
   }
 
+  bytes() {
+    return this._consume().then(function (bytes) {
+      return new Uint8Array(bytes.buffer.slice(
+        bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    });
+  }
+
+  blob() {
+    const type = this._headers.get("content-type");
+    return this._consume().then(function (bytes) {
+      return new Blob([Buffer.from(bytes)], { type: type || "" });
+    }.bind(this));
+  }
+
   json() {
     return this.text().then((text) => JSON.parse(text));
   }
@@ -1277,6 +1291,20 @@ class Response {
 
   text() {
     return this._consume().then((bytes) => bytes.toString("utf8"));
+  }
+
+  bytes() {
+    return this._consume().then(function (bytes) {
+      return new Uint8Array(bytes.buffer.slice(
+        bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    });
+  }
+
+  blob() {
+    const type = this._headers.get("content-type");
+    return this._consume().then(function (bytes) {
+      return new Blob([Buffer.from(bytes)], { type: type || "" });
+    }.bind(this));
   }
 
   json() {
