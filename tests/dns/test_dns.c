@@ -41,7 +41,7 @@ static const char *const main_source =
     "globalThis.__dnsResults = results;\n"
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
     "const dns = require('node:dns');\n"
-    "check('exports', typeof dns.lookup === 'function' && typeof dns.lookupService === 'function' && typeof dns.reverse === 'function' && typeof dns.promises.lookup === 'function');\n"
+    "check('exports', typeof dns.lookup === 'function' && typeof dns.lookupService === 'function' && typeof dns.reverse === 'function' && typeof dns.promises.lookup === 'function' && typeof dns.resolve === 'function' && typeof dns.promises.resolve === 'function');\n"
     "check('constants', dns.NODATA === 'ENODATA' && dns.NOTFOUND === 'ENOTFOUND' && dns.ADDRCONFIG === 32 && dns.ALL === 16);\n"
     "function call(fn, ...args) { return new Promise((resolve, reject) => fn(...args, (error, value) => error ? reject(error) : resolve(value))); }\n"
     "const watchdog = setTimeout(() => { globalThis.__dnsTimedOut = true; }, 5000);\n"

@@ -266,6 +266,7 @@ function hookCallbackApi(fn) {
 
 module.exports = {
   lookup: lookup,
+  resolve: resolve,
   lookupService: lookupService,
   setDefaultResultOrder: setDefaultResultOrder,
   getDefaultResultOrder: getDefaultResultOrder,
@@ -429,6 +430,36 @@ for (const name of [
 ]) {
   PromisesResolver.prototype[name] = promiseUnsupported(name);
 }
+
+
+function resolve(hostname, rrtype, callback) {
+  if (typeof rrtype === "function") {
+    callback = rrtype;
+    rrtype = "A";
+  }
+  if (rrtype === undefined || rrtype === null || rrtype === "A") {
+    return resolve4(hostname, callback);
+  }
+  if (rrtype === "AAAA") {
+    return resolve6(hostname, callback);
+  }
+  const error = unsupported("resolve " + String(rrtype));
+  if (typeof callback === "function") {
+    process.nextTick(callback, error);
+    return;
+  }
+  throw error;
+}
+
+promises.resolve = function resolvePromise(hostname, rrtype) {
+  if (rrtype === undefined || rrtype === null || rrtype === "A") {
+    return promises.resolve4(hostname);
+  }
+  if (rrtype === "AAAA") {
+    return promises.resolve6(hostname);
+  }
+  return Promise.reject(unsupported("resolve " + String(rrtype)));
+};
 
 module.exports.Resolver = Resolver;
 promises.Resolver = PromisesResolver;
