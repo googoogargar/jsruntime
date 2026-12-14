@@ -1422,10 +1422,13 @@ promises.mkdtemp = async function mkdtemp(prefix) {
 /* Streams and watchers (node:stream loaded lazily)                          */
 /* ------------------------------------------------------------------------- */
 
+const { Readable: StreamReadable, Writable: StreamWritable } = require("node:stream");
+class ReadStreamBase extends StreamReadable {}
+class WriteStreamBase extends StreamWritable {}
+
 function createReadStream(path, options) {
-  const { Readable } = require("node:stream");
   options = options || {};
-  class ReadStream extends Readable {
+  class ReadStream extends ReadStreamBase {
     constructor() {
       super({ highWaterMark: options.highWaterMark || 64 * 1024 });
       this.path = toPath(path);
@@ -1526,9 +1529,8 @@ function createReadStream(path, options) {
 }
 
 function createWriteStream(path, options) {
-  const { Writable } = require("node:stream");
   options = options || {};
-  class WriteStream extends Writable {
+  class WriteStream extends WriteStreamBase {
     constructor() {
       super({ highWaterMark: options.highWaterMark || 64 * 1024 });
       this.path = toPath(path);
@@ -1953,6 +1955,8 @@ function unwatchFile(filename, listener) {
 }
 
 module.exports = {
+  ReadStream: ReadStreamBase,
+  WriteStream: WriteStreamBase,
   constants: constants,
   Stats: Stats,
   Dirent: Dirent,

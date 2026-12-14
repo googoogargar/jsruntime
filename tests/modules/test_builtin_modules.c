@@ -45,6 +45,7 @@ static const char *const main_source =
     "check('path.sep', path.sep === '/');\n"
     "check('path.delimiter', path.delimiter === ':');\n"
     "check('path.posix is self', path.posix === path);\n"
+    "check('fs/zlib stream ctors', typeof require('node:fs').ReadStream === 'function' && typeof require('node:fs').WriteStream === 'function' && typeof require('node:zlib').Unzip === 'function' && require('node:zlib').Unzip === require('node:zlib').Inflate);\n"
     "check('constants/cluster builtins', typeof require('node:constants').O_RDONLY === 'number' && typeof require('node:cluster').fork === 'function');\n"
     "const diagnosticChannel = require('node:diagnostics_channel');\n"
     "check('diagnostics_channel', typeof diagnosticChannel.channel === 'function' && typeof diagnosticChannel.subscribe === 'function' && typeof diagnosticChannel.hasSubscribers === 'function');\n"

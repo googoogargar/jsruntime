@@ -177,6 +177,7 @@ function createStream(Ctor) {
   };
 }
 
+exported.Unzip = Inflate;
 exported.Deflate = Deflate;
 exported.Inflate = Inflate;
 exported.Gzip = Gzip;
