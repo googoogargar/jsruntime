@@ -105,6 +105,9 @@ static const char *const cycle_b_source =
     "export const b = 'b';\n"
     "export function getA() { return a; }\n";
 
+static const char *const cjs_import_source =
+    "module.exports = { marker: 'cjs-helper' };\n";
+
 static const char *const cjs_dynamic_source =
     "(async () => {\n"
     "  try {\n"
@@ -213,6 +216,10 @@ static const char *const main_source =
     "    check('dynamic import via resolve hook', virtualNs.marker === 42 && seen.indexOf('virtual:issue2') !== -1);\n"
     "    const requiredEsm = require('./esm_dep.mjs');\n"
     "    check('require cycle-free ESM', requiredEsm.value === 40);\n"
+    "    const cjsImported = await import('./cjs_import.js');\n"
+    "    check('dynamic import CJS', cjsImported.default.marker === 'cjs-helper');\n"
+    "    const cjsRequired = require('node:module').createRequire(__filename)('./cjs_import.js');\n"
+    "    check('createRequire CJS', cjsRequired.marker === 'cjs-helper');\n"
     "  } catch (error) {\n"
     "    results.push('not ok - esm dynamic crashed: ' + error.message);\n"
     "  } finally {\n"
@@ -242,6 +249,9 @@ int main(void) {
   char cjs_dynamic_path[4096];
   snprintf(cjs_dynamic_path, sizeof(cjs_dynamic_path), "%s/cjs_dynamic.js", directory);
   write_text(cjs_dynamic_path, cjs_dynamic_source);
+  char cjs_import_path[4096];
+  snprintf(cjs_import_path, sizeof(cjs_import_path), "%s/cjs_import.js", directory);
+  write_text(cjs_import_path, cjs_import_source);
   char cyc_a_path[4096];
   char cyc_b_path[4096];
   snprintf(cyc_a_path, sizeof(cyc_a_path), "%s/cyc_a.mjs", directory);
