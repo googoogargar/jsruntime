@@ -1282,11 +1282,38 @@ function getCallSites(frames, options) {
   return sites;
 }
 
+function mixin(target, source) {
+  if (target === null || target === undefined ||
+      (typeof target !== "object" && typeof target !== "function")) {
+    const error = new TypeError("mixin target must be an object");
+    error.code = "ERR_INVALID_ARG_TYPE";
+    throw error;
+  }
+  const names = Object.getOwnPropertyNames(source);
+  for (const name of names) {
+    if (name === "constructor") {
+      continue;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(source, name);
+    Object.defineProperty(target, name, descriptor);
+  }
+  return target;
+}
+
+function toUSVString(value) {
+  return String(value).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^[\uDC00-\uDFFF])|([\uD800-\uDBFF])([\uDC00-\uDFFF])/g,
+    function (match, high, low) {
+      return high !== undefined ? match : "\uFFFD";
+    });
+}
+
 module.exports = {
   format: format,
   formatWithOptions: formatWithOptions,
   inspect: inspect,
   inherits: inherits,
+  mixin: mixin,
+  toUSVString: toUSVString,
   promisify: promisify,
   callbackify: callbackify,
   isDeepStrictEqual: isDeepStrictEqual,
