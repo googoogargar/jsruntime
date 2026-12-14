@@ -85,6 +85,7 @@ class ChildProcess extends EventEmitter {
         native.closeStdin(this._handle);
       }
     });
+    this.stdio = [this.stdin, this.stdout, this.stderr];
     this._start(command, args, options || {});
   }
 
