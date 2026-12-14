@@ -559,6 +559,9 @@ const types = {
   isAsyncFunction: function isAsyncFunction(value) {
     return typeof value === "function" && value.constructor && value.constructor.name === "AsyncFunction";
   },
+  isError: function isError(value) {
+    return value instanceof Error;
+  },
   isDate: function isDate(value) {
     return Object.prototype.toString.call(value) === "[object Date]";
   },

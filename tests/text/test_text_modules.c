@@ -76,6 +76,7 @@ static const char *const main_source =
     "check('util.types unsigned arrays', utilTypes.isUint8ClampedArray(new Uint8ClampedArray(1)) === true && utilTypes.isUint8Array(new Uint8ClampedArray(1)) === false && utilTypes.isUint16Array(new Uint16Array(1)) === true && utilTypes.isUint32Array(new Uint32Array(1)) === true);\n"
     "check('util.types weak/iterators', utilTypes.isWeakRef(new WeakRef({})) === true && utilTypes.isFinalizationRegistry(new FinalizationRegistry(() => {})) === true && utilTypes.isMapIterator(new Map().keys()) === true && utilTypes.isSetIterator(new Set().values()) === true);\n"
     "check('util mixin/toUSVString', typeof util.mixin === 'function' && typeof util.toUSVString === 'function' && util.toUSVString(String.fromCharCode(0xD800)) === '\uFFFD');\n"
+    "check('util.types isError', utilTypes.isError(new Error('x')) === true && utilTypes.isError({}) === false);\n"
     "check('util.types buffer views', utilTypes.isArrayBufferView(new Uint8Array(1)) === true && utilTypes.isUint8ClampedArray(new Uint8ClampedArray(1)) === true && utilTypes.isArrayBufferView(new ArrayBuffer(1)) === false);\n"
     "const mimeParams = new util.MIMEParams('charset=utf-8; foo=bar');\n"
     "mimeParams.set('foo', 'baz');\n"
