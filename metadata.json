@@ -1,13 +1,13 @@
 {
-  "tag": "20261214-052",
-  "generated_at": "2026-12-14T04:30:20Z",
-  "generated_at_cst": "2026-12-14T12:30:20+08:00",
-  "commit": "a8cde53f3d6cd4c8a0c840b6aa7e829fef43147e",
+  "tag": "20261214-053",
+  "generated_at": "2026-12-14T04:45:16Z",
+  "generated_at_cst": "2026-12-14T12:45:16+08:00",
+  "commit": "aa77befe7d86d0bc0b0071c1801da328f133de7d",
   "repository": "googoogargar/jsruntime",
-  "release_url": "https://github.com/googoogargar/jsruntime/releases/tag/20261214-052",
+  "release_url": "https://github.com/googoogargar/jsruntime/releases/tag/20261214-053",
   "artifacts": {
-    "android_runtime": "https://github.com/googoogargar/jsruntime/releases/download/20261214-052/jsruntime-20261214-052-android.tar.gz",
-    "okhttp_jar": "https://github.com/googoogargar/jsruntime/releases/download/20261214-052/jsruntime-20261214-052-okhttp.jar",
-    "sha256": "https://github.com/googoogargar/jsruntime/releases/download/20261214-052/jsruntime-20261214-052.sha256"
+    "android_runtime": "https://github.com/googoogargar/jsruntime/releases/download/20261214-053/jsruntime-20261214-053-android.tar.gz",
+    "okhttp_jar": "https://github.com/googoogargar/jsruntime/releases/download/20261214-053/jsruntime-20261214-053-okhttp.jar",
+    "sha256": "https://github.com/googoogargar/jsruntime/releases/download/20261214-053/jsruntime-20261214-053.sha256"
   }
 }
