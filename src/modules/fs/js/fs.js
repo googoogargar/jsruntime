@@ -595,6 +595,20 @@ function rename(oldPath, newPath, callback) {
 /* ------------------------------------------------------------------------- */
 
 const promises = {
+  readv: function (fd, buffers, position) {
+    return new Promise((resolve, reject) => {
+      readv(fd, buffers, position, (error, result) => {
+        if (error) reject(error); else resolve(result);
+      });
+    });
+  },
+  writev: function (fd, buffers, position) {
+    return new Promise((resolve, reject) => {
+      writev(fd, buffers, position, (error, result) => {
+        if (error) reject(error); else resolve(result);
+      });
+    });
+  },
   glob: async function* globPromise(pattern, options) {
     const matches = await globAsync(pattern, options);
     for (const match of matches) {
@@ -695,6 +709,65 @@ function toFlags(flags) {
 
 function openSync(path, flags, mode) {
   return native.openSync(toPath(path), toFlags(flags), mode === undefined ? 0o666 : mode);
+}
+
+
+function readv(fd, buffers, position, callback) {
+  if (typeof position === "function") {
+    callback = position;
+    position = null;
+  }
+  if (!Array.isArray(buffers)) {
+    const error = new TypeError("buffers must be an array");
+    error.code = "ERR_INVALID_ARG_TYPE";
+    if (typeof callback === "function") {
+      process.nextTick(callback, error, { bytesRead: 0, buffers: buffers });
+      return;
+    }
+    throw error;
+  }
+  const total = buffers.reduce(function (sum, buffer) {
+    return sum + (buffer.byteLength !== undefined ? buffer.byteLength : 0);
+  }, 0);
+  const combined = Buffer.alloc(total);
+  settle(native.read(fd, combined, 0, total,
+                     position === undefined ? null : position),
+    function (bytesRead) {
+      let offset = 0;
+      for (const buffer of buffers) {
+        if (offset >= bytesRead) {
+          break;
+        }
+        const length = Math.min(buffer.byteLength || 0, bytesRead - offset);
+        combined.copy(buffer, 0, offset, offset + length);
+        offset += buffer.byteLength || 0;
+      }
+      return { bytesRead: bytesRead, buffers: buffers };
+    }, callback);
+}
+
+function writev(fd, buffers, position, callback) {
+  if (typeof position === "function") {
+    callback = position;
+    position = null;
+  }
+  if (!Array.isArray(buffers)) {
+    const error = new TypeError("buffers must be an array");
+    error.code = "ERR_INVALID_ARG_TYPE";
+    if (typeof callback === "function") {
+      process.nextTick(callback, error, { bytesWritten: 0, buffers: buffers });
+      return;
+    }
+    throw error;
+  }
+  const combined = Buffer.concat(buffers.map(function (buffer) {
+    return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  }));
+  settle(native.write(fd, combined, 0, combined.length,
+                      position === undefined ? null : position),
+    function (bytesWritten) {
+      return { bytesWritten: bytesWritten, buffers: buffers };
+    }, callback);
 }
 
 function open(path, flags, mode, callback) {
@@ -1891,7 +1964,9 @@ module.exports = {
   close: close,
   readSync: readSync,
   read: read,
+  readv: readv,
   writeSync: writeSync,
+  writev: writev,
   write: write,
   fstatSync: fstatSync,
   fstat: fstat,

@@ -43,6 +43,7 @@ static const char *const main_source =
     "const fs = require('node:fs');\n"
     "const { pathToFileURL } = require('node:url');\n"
     "check('exports', typeof fs.readFileSync === 'function' && typeof fs.promises.readFile === 'function' && typeof fs.Stats === 'function');\n"
+    "check('readv/writev exports', typeof fs.readv === 'function' && typeof fs.writev === 'function' && typeof fs.promises.readv === 'function' && typeof fs.promises.writev === 'function');\n"
     "\n"
     "fs.writeFileSync('a.txt', 'hello');\n"
     "const rawBuffer = fs.readFileSync('a.txt');\n"
