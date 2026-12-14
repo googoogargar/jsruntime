@@ -296,7 +296,10 @@ public final class CryptoBridge {
                 first.toString(),
                 second.toString(),
                 java.util.Base64.getEncoder().encodeToString(der),
-                publicKeyPem
+                publicKeyPem,
+                certificate.getBasicConstraints() >= 0 ? "true" : "false",
+                String.valueOf(certificate.getKeyUsage() == null
+                        ? 0 : certificate.getKeyUsage()[0] ? 1 : 0)
         };
     }
 

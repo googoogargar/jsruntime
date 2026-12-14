@@ -1029,6 +1029,9 @@ class X509Certificate {
     this.fingerprint256 = info.fingerprint256;
     this.raw = Buffer.from(info.rawBase64, "base64");
     this.publicKey = createPublicKey(info.publicKeyPem);
+    this.ca = info.ca === "true";
+    this.keyUsage = info.digitalSignature === "1"
+      ? ["digitalSignature"] : [];
   }
 
   toString() {
