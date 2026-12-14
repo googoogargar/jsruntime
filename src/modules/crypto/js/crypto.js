@@ -98,6 +98,13 @@ class KeyObject {
       : undefined;
   }
 
+  get asymmetricKeyDetails() {
+    if (this.type === "secret" || this._material === undefined) {
+      return undefined;
+    }
+    return { modulusLength: 0, publicExponent: 0 };
+  }
+
   get asymmetricKeyType() {
     if (this.type === "secret" || this._material === undefined) {
       return undefined;
