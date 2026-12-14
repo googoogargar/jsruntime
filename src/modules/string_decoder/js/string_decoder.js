@@ -67,11 +67,24 @@ function incompleteBytes(bytes, encoding) {
   }
 }
 
+function incompleteBytesPerChar(encoding) {
+  switch (encoding) {
+    case "utf8": return 4;
+    case "utf16le": return 2;
+    case "base64":
+    case "base64url": return 3;
+    default: return 1;
+  }
+}
+
 class StringDecoder {
   constructor(encoding) {
     this.encoding = normalizeEncoding(encoding);
     this._pending = Buffer.alloc(0);
     this._pendingChars = "";
+    this.lastNeed = 0;
+    this.lastTotal = 0;
+    this.lastChar = Buffer.alloc(0);
   }
 
   write(input) {
@@ -100,6 +113,9 @@ class StringDecoder {
     const incomplete = incompleteBytes(bytes, this.encoding);
     const cut = bytes.length - incomplete;
     this._pending = incomplete === 0 ? Buffer.alloc(0) : Buffer.from(bytes.subarray(cut));
+    this.lastNeed = incomplete;
+    this.lastTotal = incompleteBytesPerChar(this.encoding);
+    this.lastChar = Buffer.from(this._pending);
     if (cut === 0) {
       return "";
     }

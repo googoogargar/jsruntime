@@ -47,7 +47,7 @@ static const char *const main_source =
     "/* string_decoder */\n"
     "const callableDecoder = {};\n"
     "StringDecoder.call(callableDecoder, 'utf8');\n"
-    "check('StringDecoder callable', callableDecoder.encoding === 'utf8' && callableDecoder._pending !== undefined);\n"
+    "check('StringDecoder state', callableDecoder.encoding === 'utf8' && callableDecoder.lastNeed === 0 && callableDecoder.lastTotal === 0 && Buffer.isBuffer(callableDecoder.lastChar));\n"
     "let decoder = new StringDecoder('utf8');\n"
     "const utf8 = Buffer.from('é😀');\n"
     "check('sd utf8 multibyte split', decoder.write(utf8.subarray(0, 1)) === '' && decoder.write(utf8.subarray(1, 3)) === 'é' && decoder.write(utf8.subarray(3)) === '😀');\n"
