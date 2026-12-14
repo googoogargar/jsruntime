@@ -143,4 +143,20 @@ class StringDecoder {
   }
 }
 
-module.exports = { StringDecoder: StringDecoder };
+/* Legacy libraries call StringDecoder.call(this, encoding);QuickJS classes
+ * cannot be invoked without new, so wrap the constructor in a Proxy apply. */
+const CallableStringDecoder = new Proxy(StringDecoder, {
+  apply: function (target, thisArg, args) {
+    const instance = new target(...args);
+    if (thisArg !== null && thisArg !== undefined && thisArg !== globalThis) {
+      for (const key of Object.getOwnPropertyNames(instance)) {
+        if (key !== "constructor") {
+          thisArg[key] = instance[key];
+        }
+      }
+    }
+    return instance;
+  },
+});
+
+module.exports = { StringDecoder: CallableStringDecoder };

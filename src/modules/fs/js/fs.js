@@ -139,6 +139,10 @@ class Stats {
   constructor(raw) {
     Object.assign(this, raw);
   }
+  get atime() { return new Date(this.atimeMs); }
+  get mtime() { return new Date(this.mtimeMs); }
+  get ctime() { return new Date(this.ctimeMs); }
+  get birthtime() { return new Date(this.birthtimeMs); }
   isFile() {
     return (this.mode & 0o170000) === 0o100000;
   }
@@ -221,6 +225,30 @@ function requireCallback(callback) {
   }
 }
 
+function reportAsyncError(error) {
+  const proc = globalThis.process;
+  if (proc !== undefined && proc !== null && typeof proc.emit === "function" &&
+      typeof proc.listenerCount === "function" &&
+      proc.listenerCount("uncaughtException") > 0) {
+    proc.emit("uncaughtException", error);
+    return;
+  }
+  const logger = globalThis.console;
+  if (logger !== undefined && logger !== null && typeof logger.error === "function") {
+    logger.error(error !== null && error !== undefined && error.stack
+      ? error.stack : String(error));
+  }
+}
+
+function invokeCallback(callback, args) {
+  try {
+    return callback.apply(null, args);
+  } catch (error) {
+    reportAsyncError(error);
+    return undefined;
+  }
+}
+
 function settle(promise, transform, callback) {
   const hooks = globalThis.__jsrt_async_hooks;
   const resource = hooks ? { hooks: hooks, id: hooks.init("FSREQ") } : null;
@@ -237,11 +265,11 @@ function settle(promise, transform, callback) {
           resource.hooks.after(resource.id);
           resource.hooks.destroy(resource.id);
         }
-        callback(error);
+        invokeCallback(callback, [error]);
         return;
       }
       try {
-        callback(null, result);
+        invokeCallback(callback, [null, result]);
       } finally {
         if (resource) {
           resource.hooks.after(resource.id);
@@ -254,7 +282,7 @@ function settle(promise, transform, callback) {
         resource.hooks.before(resource.id);
       }
       try {
-        callback(error);
+        invokeCallback(callback, [error]);
       } finally {
         if (resource) {
           resource.hooks.after(resource.id);
