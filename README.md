@@ -13,7 +13,7 @@ library on top of it.
    pre-compiled to QuickJS bytecode (`.qbc`) at build time. The library exposes
    JNI entry points for the host Java layer. Android release builds are stripped
    of debug symbols (`llvm-strip --strip-unneeded`), keeping the shipped size
-   minimal (~2.5 MB per ABI) while preserving JNI exports.
+   minimal (~5.5 MB per ABI in current releases) while preserving JNI exports.
 2. **OkHttp single jar** — the Java-side HTTP client bundle used by the
    `http`/`https`/`http2` client subprojects (a single jar including all of its
    dependencies).

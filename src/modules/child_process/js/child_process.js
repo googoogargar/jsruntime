@@ -370,6 +370,7 @@ function fork(modulePath, args, options) {
   delete spawnOptions.execArgv;
   delete spawnOptions.execPath;
   if (Array.isArray(spawnOptions.stdio) && spawnOptions.stdio[3] === "ipc") {
+    spawnOptions.ipc = true;
     spawnOptions.stdio = spawnOptions.stdio.slice(0, 3);
   } else if (spawnOptions.stdio === undefined) {
     spawnOptions.stdio = ["pipe", "pipe", "pipe"];
