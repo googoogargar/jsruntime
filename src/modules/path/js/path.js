@@ -568,6 +568,62 @@ function win32ToNamespacedPath(path) {
   return path;
 }
 
+function win32Resolve() {
+  const parts = [];
+  for (let i = arguments.length - 1; i >= 0; i--) {
+    const part = String(arguments[i]);
+    if (part.length === 0) {
+      continue;
+    }
+    parts.unshift(part);
+    if (win32IsAbsolute(part)) {
+      break;
+    }
+  }
+  if (parts.length === 0) {
+    return cwd().replace(/\//g, "\\");
+  }
+  const first = parts[0];
+  const drive = /^[A-Za-z]:/.exec(first);
+  let base = drive !== null ? first.slice(0, 3) : "";
+  let rest = drive !== null ? first.slice(3) : first;
+  if (rest === "" || rest === "\\" || rest === "/") {
+    base += "\\";
+    rest = "";
+  }
+  const segments = [];
+  for (let i = 1; i < parts.length; i++) {
+    segments.push(parts[i]);
+  }
+  const combined = win32Normalize(
+    base + (base.endsWith("\\") ? "" : "\\") + rest +
+      (segments.length > 0 ? "\\" + segments.join("\\") : "")
+  );
+  return combined;
+}
+
+function win32Relative(from, to) {
+  assertPath(from);
+  assertPath(to);
+  const fromResolved = win32Resolve(from);
+  const toResolved = win32Resolve(to);
+  if (fromResolved.toLowerCase() === toResolved.toLowerCase()) {
+    return "";
+  }
+  const fromParts = fromResolved.split("\\").filter(Boolean);
+  const toParts = toResolved.split("\\").filter(Boolean);
+  while (fromParts.length > 0 && toParts.length > 0 &&
+         fromParts[0].toLowerCase() === toParts[0].toLowerCase()) {
+    fromParts.shift();
+    toParts.shift();
+  }
+  const result = [];
+  for (let i = 0; i < fromParts.length; i++) {
+    result.push("..");
+  }
+  return result.concat(toParts).join("\\");
+}
+
 const win32 = {
   sep: win32Sep,
   delimiter: win32Delimiter,
@@ -578,8 +634,8 @@ const win32 = {
   basename: win32Basename,
   extname: win32Extname,
   toNamespacedPath: win32ToNamespacedPath,
-  resolve: resolve,
-  relative: relative,
+  resolve: win32Resolve,
+  relative: win32Relative,
   format: format,
   parse: parse,
   matchesGlob: matchesGlob,
