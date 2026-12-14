@@ -133,6 +133,36 @@ class BlockList {
     return isIP(address) === 6 ? 6 : 4;
   }
 
+  addRule(rule, type) {
+    if (typeof rule === "string") {
+      const slash = rule.indexOf("/");
+      if (slash !== -1) {
+        return this.addSubnet(rule.slice(0, slash), Number(rule.slice(slash + 1)), type);
+      }
+      const dash = rule.indexOf("-");
+      if (dash !== -1) {
+        return this.addRange(rule.slice(0, dash), rule.slice(dash + 1), type);
+      }
+      return this.addAddress(rule, type);
+    }
+    if (rule !== null && typeof rule === "object") {
+      if (rule.address !== undefined) {
+        return this.addAddress(String(rule.address), type);
+      }
+      if (rule.subnet !== undefined) {
+        return this.addSubnet(String(rule.subnet.address || rule.subnet),
+                              Number(rule.subnet.prefix !== undefined
+                                ? rule.subnet.prefix : rule.prefix), type);
+      }
+      if (rule.start !== undefined && rule.end !== undefined) {
+        return this.addRange(String(rule.start), String(rule.end), type);
+      }
+    }
+    const error = new TypeError("invalid BlockList rule");
+    error.code = "ERR_INVALID_ARG_VALUE";
+    throw error;
+  }
+
   addAddress(address, type) {
     const family = this._family(address, type);
     this.rules.push({

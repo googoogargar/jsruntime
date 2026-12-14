@@ -41,6 +41,7 @@ static const char *const main_source =
     "globalThis.__netResults = results;\n"
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
     "const net = require('node:net');\n"
+    "check('BlockList.addRule', (() => { const b = new net.BlockList(); b.addRule('127.0.0.1'); b.addRule('10.0.0.0/8'); return b.check('127.0.0.1') && b.check('10.1.2.3'); })());\n"
     "check('exports', typeof net.createServer === 'function' && typeof net.connect === 'function' && typeof net.Socket === 'function' && typeof net.isIP === 'function');\n"
     "check('net destroySoon', typeof net.Socket.prototype.destroySoon === 'function');\n"
     "const refServer = net.createServer();\n"
