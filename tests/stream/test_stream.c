@@ -43,7 +43,7 @@ static const char *const main_source =
     "const Stream = require('node:stream');\n"
     "const { Readable, Writable, Duplex, Transform, PassThrough, pipeline, finished } = Stream;\n"
     "check('export shape', typeof Stream === 'function' && Stream.Readable === Readable && typeof Stream.pipeline === 'function' && typeof Stream.finished === 'function');\n"
-    "check('callable constructors', ['Stream','Readable','Writable','Duplex'].every((name) => { try { Stream[name].call({}); return true; } catch (e) { return false; } }));\n"
+    "check('callable constructors', Stream.Stream === Stream && ['Stream','Readable','Writable','Duplex'].every((name) => { try { Stream[name].call({}); return true; } catch (e) { return false; } }));\n"
     "const watchdog = setTimeout(() => { globalThis.__streamTimedOut = true; }, 5000);\n"
     "(async () => {\n"
     "  try {\n"

@@ -1317,4 +1317,5 @@ Stream.addAbortSignal = addAbortSignal;
 Stream.getDefaultHighWaterMark = getDefaultHighWaterMark;
 Stream.setDefaultHighWaterMark = setDefaultHighWaterMark;
 
-module.exports = Stream;
+/* Node's require('stream') is the callable Stream constructor itself. */
+module.exports = Stream.Stream;
