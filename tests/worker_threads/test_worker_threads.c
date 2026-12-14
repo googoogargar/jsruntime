@@ -42,7 +42,7 @@ static const char *const main_source =
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
     "const workers = require('node:worker_threads');\n"
     "check('main thread flags', workers.isMainThread === true && workers.threadId === 0 && workers.parentPort === null);\n"
-    "check('exports', typeof workers.Worker === 'function' && typeof workers.MessageChannel === 'function' && typeof workers.receiveMessageOnPort === 'function');\n"
+    "check('exports', typeof workers.Worker === 'function' && typeof workers.MessageChannel === 'function' && typeof workers.receiveMessageOnPort === 'function' && typeof workers.postMessageToThread === 'function');\n"
     "const untransferable = {};\n"
     "workers.markAsUntransferable(untransferable);\n"
     "check('isMarkedAsUntransferable', workers.isMarkedAsUntransferable(untransferable) === true && workers.isMarkedAsUntransferable({}) === false);\n"

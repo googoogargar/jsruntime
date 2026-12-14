@@ -496,6 +496,11 @@ module.exports = {
   markAsUncloneable: markAsUncloneable,
   isMarkedAsUntransferable: isMarkedAsUntransferable,
   moveMessagePortToContext: moveMessagePortToContext,
+  postMessageToThread: function (threadId, message, transferList) {
+    const error = new Error("postMessageToThread is unavailable without real worker threads");
+    error.code = "ERR_WORKER_UNSUPPORTED_OPERATION";
+    throw error;
+  },
   SHARE_ENV: SHARE_ENV,
   resourceLimits: resourceLimits,
 };
