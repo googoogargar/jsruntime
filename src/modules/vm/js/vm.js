@@ -158,6 +158,10 @@ class Script {
     this._options = options;
     this.filename =
       options.filename !== undefined ? String(options.filename) : "<vm>";
+    this.sourceMapURL = options.sourceMapURL !== undefined
+      ? String(options.sourceMapURL) : undefined;
+    this.cachedData = options.cachedData !== undefined
+      ? options.cachedData : require("node:buffer").Buffer.alloc(0);
   }
 
   _timeout(options) {

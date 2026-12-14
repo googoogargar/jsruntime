@@ -42,6 +42,8 @@ static const char *const main_source =
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
     "const vm = require('node:vm');\n"
     "check('exports', typeof vm.runInThisContext === 'function' && typeof vm.Script === 'function' && typeof vm.createContext === 'function' && typeof vm.compileFunction === 'function' && vm.constants.DONT_CONTEXTIFY === 1 && vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER === 2);\n"
+    "const scriptMeta = new vm.Script('1', { filename: 'x.js', sourceMapURL: 'x.js.map' });\n"
+    "check('Script metadata', scriptMeta.sourceMapURL === 'x.js.map' && Buffer.isBuffer(scriptMeta.cachedData) && scriptMeta.cachedData.length === 0);\n"
     "\n"
     "check('runInThisContext primitives', vm.runInThisContext('1 + 2') === 3);\n"
     "check('runInThisContext sees the current global', vm.runInThisContext('typeof process') === 'object');\n"
