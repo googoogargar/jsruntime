@@ -82,6 +82,22 @@ function bufferSize(chunk, state) {
 }
 
 class Stream extends EventEmitter {
+  destroy(error) {
+    if (this._destroyed === true) {
+      return this;
+    }
+    this._destroyed = true;
+    if (error !== undefined && error !== null && this.listenerCount("error") > 0) {
+      this.emit("error", error);
+    }
+    this.emit("close");
+    return this;
+  }
+
+  get destroyed() {
+    return this._destroyed === true;
+  }
+
   [Symbol.dispose]() {
     if (typeof this.destroy === "function") {
       this.destroy();

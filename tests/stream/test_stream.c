@@ -54,6 +54,8 @@ static const char *const main_source =
     "    pipeDrainTarget.on('drain', () => { pipeDrained++; });\n"
     "    await new Promise((resolve, reject) => { pipeDrainTarget.on('finish', resolve); pipeDrainTarget.on('error', reject); pipeDrainSource.pipe(pipeDrainTarget); });\n"
     "    check('pipe resumes on drain', pipeDrained > 0);\n"
+    "    const baseStream = new Stream();\n"
+    "    check('Stream destroy', baseStream.destroy() === baseStream && baseStream.destroyed === true);\n"
     "    const abortedReadable = new Readable({ read() {} });\n"
     "    abortedReadable.destroy();\n"
     "    const abortedWritable = new Writable({ write(chunk, encoding, callback) { callback(); } });\n"
