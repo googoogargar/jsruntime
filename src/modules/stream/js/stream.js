@@ -1017,10 +1017,29 @@ function finished(stream, options, callback) {
   };
 }
 
+/* ES5-style constructor calls (X.call(this)) are used by legacy libraries.
+ * Return a plain function wrapper that forwards new calls to the class and
+ * copies initial state onto the caller-provided object. */
+function callableConstructor(Ctor) {
+  return new Proxy(Ctor, {
+    apply: function (target, thisArg, args) {
+      const instance = new target(...args);
+      if (thisArg !== null && thisArg !== undefined && thisArg !== globalThis) {
+        for (const key of Object.getOwnPropertyNames(instance)) {
+          if (key !== "constructor") {
+            thisArg[key] = instance[key];
+          }
+        }
+      }
+      return instance;
+    },
+  });
+}
+
 /* Node.js exposes the stream constructors as properties of the module. */
-Stream.Stream = Stream;
-Stream.Readable = Readable;
-Stream.Writable = Writable;
+Stream.Stream = callableConstructor(Stream);
+Stream.Readable = callableConstructor(Readable);
+Stream.Writable = callableConstructor(Writable);
 
 Stream.Readable.wrap = function wrap(readableStream, options) {
   const readable = new Stream.Readable(options || {});
@@ -1221,9 +1240,9 @@ Stream.Writable.toWeb = function toWeb(nodeWritable) {
     },
   });
 };
-Stream.Duplex = Duplex;
-Stream.Transform = Transform;
-Stream.PassThrough = PassThrough;
+Stream.Duplex = callableConstructor(Duplex);
+Stream.Transform = callableConstructor(Transform);
+Stream.PassThrough = callableConstructor(PassThrough);
 Stream.pipeline = pipeline;
 Stream.finished = finished;
 Stream.isReadable = isReadable;

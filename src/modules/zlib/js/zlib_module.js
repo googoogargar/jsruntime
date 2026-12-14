@@ -150,21 +150,52 @@ class ZlibTransform extends Transform {
   }
 }
 
-function createStream(operation) {
+function defineStreamClass(name, operation) {
+  const Ctor = class extends ZlibTransform {
+    constructor(options) {
+      super(operation, options);
+    }
+  };
+  Object.defineProperty(Ctor, "name", { value: name, configurable: true });
+  return Ctor;
+}
+
+const Deflate = defineStreamClass("Deflate", "deflate");
+const Inflate = defineStreamClass("Inflate", "inflate");
+const Gzip = defineStreamClass("Gzip", "gzip");
+const Gunzip = defineStreamClass("Gunzip", "gunzip");
+const DeflateRaw = defineStreamClass("DeflateRaw", "deflateRaw");
+const InflateRaw = defineStreamClass("InflateRaw", "inflateRaw");
+const BrotliCompress = defineStreamClass("BrotliCompress", "brotliCompress");
+const BrotliDecompress = defineStreamClass("BrotliDecompress", "brotliDecompress");
+const ZstdCompress = defineStreamClass("ZstdCompress", "zstdCompress");
+const ZstdDecompress = defineStreamClass("ZstdDecompress", "zstdDecompress");
+
+function createStream(Ctor) {
   return function factory(options) {
-    return new ZlibTransform(operation, options);
+    return new Ctor(options);
   };
 }
 
-exported.createDeflate = createStream("deflate");
-exported.createInflate = createStream("inflate");
-exported.createGzip = createStream("gzip");
-exported.createGunzip = createStream("gunzip");
-exported.createDeflateRaw = createStream("deflateRaw");
-exported.createInflateRaw = createStream("inflateRaw");
-exported.createBrotliCompress = createStream("brotliCompress");
-exported.createBrotliDecompress = createStream("brotliDecompress");
-exported.createZstdCompress = createStream("zstdCompress");
-exported.createZstdDecompress = createStream("zstdDecompress");
+exported.Deflate = Deflate;
+exported.Inflate = Inflate;
+exported.Gzip = Gzip;
+exported.Gunzip = Gunzip;
+exported.DeflateRaw = DeflateRaw;
+exported.InflateRaw = InflateRaw;
+exported.BrotliCompress = BrotliCompress;
+exported.BrotliDecompress = BrotliDecompress;
+exported.ZstdCompress = ZstdCompress;
+exported.ZstdDecompress = ZstdDecompress;
+exported.createDeflate = createStream(Deflate);
+exported.createInflate = createStream(Inflate);
+exported.createGzip = createStream(Gzip);
+exported.createGunzip = createStream(Gunzip);
+exported.createDeflateRaw = createStream(DeflateRaw);
+exported.createInflateRaw = createStream(InflateRaw);
+exported.createBrotliCompress = createStream(BrotliCompress);
+exported.createBrotliDecompress = createStream(BrotliDecompress);
+exported.createZstdCompress = createStream(ZstdCompress);
+exported.createZstdDecompress = createStream(ZstdDecompress);
 
 module.exports = exported;

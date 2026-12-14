@@ -10,6 +10,8 @@ const BUILTIN_NAMES = [
   "async_hooks",
   "buffer",
   "child_process",
+  "constants",
+  "cluster",
   "crypto",
   "dgram",
   "diagnostic_channel",

@@ -60,6 +60,8 @@ find_package(Threads REQUIRED)
 # specifier may contain slashes while the component path does not.
 set(JSRT_BUILTIN_MODULES
     events|events
+    constants|constants
+    cluster|cluster
     path|path
     timers|timers
     process|process

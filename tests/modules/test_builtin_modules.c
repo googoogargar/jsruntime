@@ -45,6 +45,7 @@ static const char *const main_source =
     "check('path.sep', path.sep === '/');\n"
     "check('path.delimiter', path.delimiter === ':');\n"
     "check('path.posix is self', path.posix === path);\n"
+    "check('constants/cluster builtins', typeof require('node:constants').O_RDONLY === 'number' && typeof require('node:cluster').fork === 'function');\n"
     "const diagnosticChannel = require('node:diagnostics_channel');\n"
     "check('diagnostics_channel', typeof diagnosticChannel.channel === 'function' && typeof diagnosticChannel.subscribe === 'function' && typeof diagnosticChannel.hasSubscribers === 'function');\n"
     "check('path.win32', path.win32 !== undefined && path.win32.sep === '\\\\' && path.win32.delimiter === ';' && path.win32.join('C:\\\\a', 'b') === 'C:\\\\a\\\\b' && path.win32.basename('C:\\\\a\\\\b.txt', '.txt') === 'b');\n"

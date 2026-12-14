@@ -77,10 +77,20 @@ EventEmitter.prototype.getMaxListeners = function getMaxListeners() {
   return this._getMaxListeners();
 };
 
+function ensureEvents(target) {
+  if (target._events === undefined || target._events === null) {
+    target._events = Object.create(null);
+  }
+  if (typeof target._eventsCount !== "number") {
+    target._eventsCount = Reflect.ownKeys(target._events).length;
+  }
+  return target._events;
+}
+
 function addListener(target, type, listener, prepend) {
   validateEventName(type);
   validateListener(listener);
-  const events = target._events;
+  const events = ensureEvents(target);
   if (events.newListener !== undefined && type !== "newListener") {
     target.emit("newListener", type, listener.listener || listener);
   }
@@ -155,7 +165,7 @@ function handleRejection(target, type, listenerResult, args) {
 }
 
 EventEmitter.prototype.emit = function emit(type) {
-  const events = this._events;
+  const events = ensureEvents(this);
   const handler = events[type];
   if (handler === undefined) {
     if (type === "error") {
@@ -187,7 +197,7 @@ EventEmitter.prototype.emit = function emit(type) {
 EventEmitter.prototype.removeListener = function removeListener(type, listener) {
   validateEventName(type);
   validateListener(listener);
-  const events = this._events;
+  const events = ensureEvents(this);
   const list = events[type];
   if (list === undefined) {
     return this;
@@ -229,7 +239,7 @@ EventEmitter.prototype.removeListener = function removeListener(type, listener) 
 EventEmitter.prototype.off = EventEmitter.prototype.removeListener;
 
 EventEmitter.prototype.removeAllListeners = function removeAllListeners(type) {
-  const events = this._events;
+  const events = ensureEvents(this);
   if (events.removeListener !== undefined) {
     if (type === undefined) {
       const names = Reflect.ownKeys(events);
@@ -263,7 +273,8 @@ EventEmitter.prototype.removeAllListeners = function removeAllListeners(type) {
 };
 
 EventEmitter.prototype.listeners = function listeners(type) {
-  const handler = this._events[type];
+  const events = ensureEvents(this);
+  const handler = events[type];
   if (handler === undefined) {
     return [];
   }
@@ -278,7 +289,8 @@ EventEmitter.prototype.listeners = function listeners(type) {
 };
 
 EventEmitter.prototype.rawListeners = function rawListeners(type) {
-  const handler = this._events[type];
+  const events = ensureEvents(this);
+  const handler = events[type];
   if (handler === undefined) {
     return [];
   }
@@ -286,7 +298,8 @@ EventEmitter.prototype.rawListeners = function rawListeners(type) {
 };
 
 EventEmitter.prototype.listenerCount = function listenerCount(type, listener) {
-  const handler = this._events[type];
+  const events = ensureEvents(this);
+  const handler = events[type];
   if (handler === undefined) {
     return 0;
   }
@@ -304,7 +317,7 @@ EventEmitter.prototype.listenerCount = function listenerCount(type, listener) {
 };
 
 EventEmitter.prototype.eventNames = function eventNames() {
-  return Reflect.ownKeys(this._events);
+  return Reflect.ownKeys(ensureEvents(this));
 };
 
 class EventEmitterAsyncResource extends EventEmitter {
