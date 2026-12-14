@@ -488,8 +488,23 @@ class Server extends EventEmitter {
       closeAfterResponse: false,
       requests: 0,
       idleTimer: null,
+      headersTimer: null,
     };
     this._connections.add(state);
+    if (this.headersTimeout > 0) {
+      state.headersTimer = setTimeout(() => {
+        if (state.closed || state.processing || !this._listening) {
+          return;
+        }
+        const body = "Request Timeout";
+        state.closed = true;
+        socket.end(
+          "HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n" +
+          "Content-Type: text/plain\r\nContent-Length: " + body.length +
+          "\r\n\r\n" + body
+        );
+      }, this.headersTimeout);
+    }
     socket.on("data", (chunk) => {
       if (state.idleTimer !== null) {
         clearTimeout(state.idleTimer);
@@ -501,6 +516,10 @@ class Server extends EventEmitter {
     socket.on("error", () => {});
     socket.on("close", () => {
       state.closed = true;
+      if (state.headersTimer !== null) {
+        clearTimeout(state.headersTimer);
+        state.headersTimer = null;
+      }
       if (state.idleTimer !== null) {
         clearTimeout(state.idleTimer);
         state.idleTimer = null;
@@ -542,6 +561,10 @@ class Server extends EventEmitter {
       }
       state.buffer = state.buffer.subarray(result.consumed || 0);
       state.processing = true;
+      if (state.headersTimer !== null) {
+        clearTimeout(state.headersTimer);
+        state.headersTimer = null;
+      }
       this._handleRequest(state, result);
       return;
     }
