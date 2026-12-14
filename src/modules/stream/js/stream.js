@@ -1156,6 +1156,27 @@ Stream.Readable.from = function from(iterable, options) {
   });
 };
 
+Readable.prototype.toArray = function toArray(options) {
+  return Stream.Readable.toArray(this, options);
+};
+
+Stream.Readable.toArray = function toArray(stream, options) {
+  options = options || {};
+  const limit = typeof options.limit === "number" ? options.limit : Infinity;
+  const chunks = [];
+  return new Promise(function (resolve, reject) {
+    stream.on("data", function (chunk) {
+      chunks.push(chunk);
+      if (chunks.length >= limit) {
+        stream.destroy();
+        resolve(chunks);
+      }
+    });
+    stream.once("end", function () { resolve(chunks); });
+    stream.once("error", reject);
+  });
+};
+
 Stream.Readable.fromWeb = function fromWeb(webStream) {
   const reader = webStream.getReader();
   return new Stream.Readable({
