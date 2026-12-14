@@ -220,6 +220,11 @@ class ServerResponse extends Writable {
     delete this._headerNames[key];
   }
 
+  _implicitHeader() {
+    this.writeHead(this.statusCode);
+    return this;
+  }
+
   writeHead(statusCode, statusMessage, headers) {
     this.statusCode = statusCode;
     if (typeof statusMessage === "string") {

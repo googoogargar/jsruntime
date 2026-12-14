@@ -910,6 +910,15 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return module.exports;
   }
 
+  Object.defineProperty(global, "__jsrt_module_main_filename", {
+    configurable: true,
+    enumerable: false,
+    get: function () {
+      return mainModule !== null && mainModule.filename !== undefined
+        ? mainModule.filename
+        : process.cwd() + "/index.js";
+    },
+  });
   Object.defineProperty(global, "__jsrt_module_load_main", {
     value: loadMain,
     writable: false,

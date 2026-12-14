@@ -121,12 +121,39 @@ static char *js_strdup_ctx(JSContext *ctx, const char *text) {
   return copy;
 }
 
+static JSValue call_hidden(JSContext *ctx, const char *function_name,
+                           int argc, JSValueConst *argv);
+
+static const char *dynamic_base(JSContext *ctx, const char *base_name,
+                                char **owned) {
+  *owned = NULL;
+  if (base_name != NULL && base_name[0] == '/' &&
+      strncmp(base_name, "<", 1) != 0) {
+    return base_name;
+  }
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue filename = JS_GetPropertyStr(ctx, global, "__jsrt_module_main_filename");
+  JS_FreeValue(ctx, global);
+  if (JS_IsString(filename)) {
+    const char *text = JS_ToCString(ctx, filename);
+    if (text != NULL) {
+      *owned = strdup(text);
+      JS_FreeCString(ctx, text);
+    }
+  }
+  JS_FreeValue(ctx, filename);
+  return *owned != NULL ? *owned : (base_name != NULL ? base_name : "");
+}
+
+
 static char *module_normalize(JSContext *ctx, const char *base_name,
                               const char *name, void *opaque) {
   (void)opaque;
   if (name == NULL) {
     return NULL;
   }
+  char *owned_base = NULL;
+  base_name = dynamic_base(ctx, base_name, &owned_base);
   if (strncmp(name, "node:", 5) == 0) {
     return js_strdup_ctx(ctx, name);
   }
@@ -137,6 +164,7 @@ static char *module_normalize(JSContext *ctx, const char *base_name,
     }
     char *copy = js_strdup_ctx(ctx, resolved);
     free(resolved);
+    free(owned_base);
     return copy;
   }
   {
@@ -156,10 +184,13 @@ static char *module_normalize(JSContext *ctx, const char *base_name,
       if (aliases[i].context == (uint64_t)(uintptr_t)opaque &&
           strcmp(aliases[i].spec, name) == 0 &&
           strcmp(aliases[i].base, base_directory) == 0) {
-        return js_strdup_ctx(ctx, aliases[i].resolved);
+        char *copy = js_strdup_ctx(ctx, aliases[i].resolved);
+        free(owned_base);
+        return copy;
       }
     }
   }
+  free(owned_base);
   return js_strdup_ctx(ctx, name);
 }
 
@@ -680,11 +711,14 @@ static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
   JSValue transformed = JS_UNDEFINED;
   if (JS_IsFunction(ctx, transform)) {
     JSValue specifier = JS_NewString(ctx, module_name);
-    JSValue parent = JS_NewString(ctx, "<dynamic>");
+    char *parent_owned = NULL;
+    const char *parent = dynamic_base(ctx, NULL, &parent_owned);
+    JSValue parent_value = JS_NewString(ctx, parent);
+    free(parent_owned);
     transformed = JS_Call(ctx, transform, JS_UNDEFINED, 2,
-                          (JSValueConst[]){specifier, parent});
+                          (JSValueConst[]){specifier, parent_value});
     JS_FreeValue(ctx, specifier);
-    JS_FreeValue(ctx, parent);
+    JS_FreeValue(ctx, parent_value);
   }
   JS_FreeValue(ctx, transform);
   if (JS_IsException(transformed)) {
@@ -783,11 +817,14 @@ static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
     if (result == NULL && name[0] != '/' && name[0] != '.' &&
         strncmp(name, "file://", 7) != 0) {
       JSValue spec = JS_NewString(ctx, name);
-      JSValue base = JS_NewString(ctx, "<dynamic>");
+      char *fallback_base = NULL;
+      const char *base_path = dynamic_base(ctx, NULL, &fallback_base);
+      JSValue base = JS_NewString(ctx, base_path);
       JSValue resolved = call_hidden(ctx, "__jsrt_esm_resolve", 2,
                                      (JSValueConst[]){spec, base});
       JS_FreeValue(ctx, spec);
       JS_FreeValue(ctx, base);
+      free(fallback_base);
       if (JS_IsString(resolved)) {
         const char *text = JS_ToCString(ctx, resolved);
         if (text != NULL && strcmp(text, name) != 0) {

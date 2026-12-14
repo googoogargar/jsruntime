@@ -56,6 +56,9 @@
         getColumnNumber() {
           return columnNumber === undefined ? null : columnNumber;
         },
+        getPosition() {
+          return [this.getLineNumber(), this.getColumnNumber()];
+        },
         getFunctionName() {
           const name = /^([^(]+?)\s*\(/.exec(frameText);
           if (name === null) {
@@ -84,6 +87,15 @@
         },
         isConstructor() {
           return /^new\s/.test(frameText);
+        },
+        isToplevel() {
+          return this.getFunctionName() === null;
+        },
+        isPromiseAll() {
+          return false;
+        },
+        getPromiseIndex() {
+          return null;
         },
         isAsync() {
           return false;
