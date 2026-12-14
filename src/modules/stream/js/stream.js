@@ -1177,6 +1177,10 @@ Stream.Readable.toArray = function toArray(stream, options) {
   });
 };
 
+Stream.Readable.of = function of() {
+  return Stream.Readable.from(Array.prototype.slice.call(arguments));
+};
+
 Stream.Readable.fromWeb = function fromWeb(webStream) {
   const reader = webStream.getReader();
   return new Stream.Readable({
