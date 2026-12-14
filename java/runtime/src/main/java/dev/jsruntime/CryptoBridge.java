@@ -130,6 +130,80 @@ public final class CryptoBridge {
         };
     }
 
+
+    /** Derive an ECDH key pair from a raw private scalar. */
+    public static String[] ecdhFromPrivate(String crv, byte[] rawD) throws Exception {
+        ECParameterSpec spec = ecParameters(crv);
+        int size = (spec.getCurve().getField().getFieldSize() + 7) / 8;
+        if (rawD.length != size) {
+            throw new IllegalArgumentException("invalid private scalar length");
+        }
+        java.math.BigInteger d = new java.math.BigInteger(1, rawD);
+        if (d.signum() == 0 || d.compareTo(spec.getOrder()) >= 0) {
+            throw new IllegalArgumentException("invalid private scalar");
+        }
+        java.security.PrivateKey privateKey = java.security.KeyFactory.getInstance("EC")
+                .generatePrivate(new java.security.spec.ECPrivateKeySpec(d, spec));
+        ECPoint point = scalarMultiply(spec.getGenerator(), d, spec);
+        java.security.PublicKey publicKey = java.security.KeyFactory.getInstance("EC")
+                .generatePublic(new java.security.spec.ECPublicKeySpec(point, spec));
+        byte[] encoded = encodeEcPoint((ECPublicKey) publicKey, spec);
+        return new String[] {
+                pem("PRIVATE KEY", privateKey.getEncoded()),
+                Base64.getEncoder().encodeToString(encoded),
+                Base64.getEncoder().encodeToString(rawD)
+        };
+    }
+
+    private static ECPoint scalarMultiply(ECPoint point, java.math.BigInteger scalar,
+            ECParameterSpec spec) {
+        java.math.BigInteger modulus = ((java.security.spec.ECFieldFp) spec.getCurve().getField())
+                .getP();
+        java.math.BigInteger a = spec.getCurve().getA();
+        ECPoint result = new ECPoint(java.math.BigInteger.ZERO, java.math.BigInteger.ZERO);
+        ECPoint addend = point;
+        java.math.BigInteger k = scalar;
+        while (k.signum() != 0) {
+            if (k.testBit(0)) {
+                result = ecAdd(result, addend, a, modulus);
+            }
+            addend = ecAdd(addend, addend, a, modulus);
+            k = k.shiftRight(1);
+        }
+        return result;
+    }
+
+    private static ECPoint ecAdd(ECPoint p, ECPoint q, java.math.BigInteger a,
+            java.math.BigInteger modulus) {
+        if (p.getAffineX().signum() == 0 && p.getAffineY().signum() == 0) {
+            return q;
+        }
+        if (q.getAffineX().signum() == 0 && q.getAffineY().signum() == 0) {
+            return p;
+        }
+        java.math.BigInteger slope;
+        if (p.getAffineX().equals(q.getAffineX())) {
+            if (p.getAffineY().equals(q.getAffineY())) {
+                slope = p.getAffineY().multiply(java.math.BigInteger.valueOf(2))
+                        .modInverse(modulus)
+                        .multiply(p.getAffineX().multiply(p.getAffineX())
+                                .multiply(java.math.BigInteger.valueOf(3)).add(a))
+                        .mod(modulus);
+            } else {
+                return new ECPoint(java.math.BigInteger.ZERO, java.math.BigInteger.ZERO);
+            }
+        } else {
+            slope = q.getAffineY().subtract(p.getAffineY()).mod(modulus)
+                    .multiply(q.getAffineX().subtract(p.getAffineX()).mod(modulus)
+                            .modInverse(modulus)).mod(modulus);
+        }
+        java.math.BigInteger x = slope.multiply(slope)
+                .subtract(p.getAffineX()).subtract(q.getAffineX()).mod(modulus);
+        java.math.BigInteger y = slope.multiply(p.getAffineX().subtract(x))
+                .subtract(p.getAffineY()).mod(modulus);
+        return new ECPoint(x, y);
+    }
+
     public static byte[] ecdhCompute(String privateKeyPem, String peerPublicBase64)
             throws Exception {
         PrivateKey privateKey = readPrivateKey(privateKeyPem);

@@ -796,10 +796,10 @@ class ECDH {
     );
   }
 
-  setPrivateKey() {
-    const error = new Error("ECDH.setPrivateKey is not supported");
-    error.code = "ERR_CRYPTO_UNSUPPORTED_OPERATION";
-    throw error;
+  setPrivateKey(privateKey, inputEncoding) {
+    const raw = toBuffer(privateKey, inputEncoding);
+    this._keys = native.ecdhFromPrivate(this._curve, raw);
+    return this;
   }
 }
 

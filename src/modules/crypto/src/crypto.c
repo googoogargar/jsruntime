@@ -1255,6 +1255,72 @@ static JSValue native_ecdh_generate(JSContext *ctx, JSValueConst this_val,
   return object;
 }
 
+
+static JSValue native_ecdh_from_private(JSContext *ctx, JSValueConst this_val,
+                                        int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "ecdhFromPrivate requires (curve, privateData)");
+  }
+  const char *curve = JS_ToCString(ctx, argv[0]);
+  if (curve == NULL) {
+    curve = "P-256";
+  }
+  JNIEnv *env = crypto_env_or_error(ctx);
+  if (env == NULL) {
+    JS_FreeCString(ctx, curve);
+    return JS_EXCEPTION;
+  }
+  size_t length = 0;
+  uint8_t *bytes = NULL;
+  JSValue view = JS_GetTypedArrayBuffer(ctx, argv[1], NULL, &length, NULL);
+  if (!JS_IsException(view)) {
+    bytes = JS_GetArrayBuffer(ctx, &length, view);
+    JS_FreeValue(ctx, view);
+  }
+  if (bytes == NULL) {
+    JS_FreeCString(ctx, curve);
+    return JS_ThrowTypeError(ctx, "private key must be a Buffer");
+  }
+  jclass bridge = crypto_bridge(env);
+  if (bridge == NULL) {
+    (*env)->ExceptionClear(env);
+    JS_FreeCString(ctx, curve);
+    return js_error(ctx, "ERR_JNI_UNAVAILABLE", "CryptoBridge is not on the classpath");
+  }
+  jmethodID method = (*env)->GetStaticMethodID(
+      env, bridge, "ecdhFromPrivate", "(Ljava/lang/String;[B)[Ljava/lang/String;");
+  jstring jcurve = (*env)->NewStringUTF(env, curve);
+  jbyteArray jdata = (*env)->NewByteArray(env, (jsize)length);
+  (*env)->SetByteArrayRegion(env, jdata, 0, (jsize)length, (const jbyte *)bytes);
+  jobjectArray result = (jobjectArray)(*env)->CallStaticObjectMethod(
+      env, bridge, method, jcurve, jdata);
+  (*env)->DeleteLocalRef(env, jcurve);
+  (*env)->DeleteLocalRef(env, jdata);
+  (*env)->DeleteLocalRef(env, bridge);
+  JS_FreeCString(ctx, curve);
+  if (result == NULL) {
+    return java_error(ctx, env, "ERR_CRYPTO");
+  }
+  JSValue object = JS_NewObject(ctx);
+  const char *fields[3] = {"privateKey", "publicKey", "privateRaw"};
+  for (int i = 0; i < 3; i++) {
+    jstring value = (jstring)(*env)->GetObjectArrayElement(env, result, i);
+    const char *text = value != NULL
+      ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    JS_SetPropertyStr(ctx, object, fields[i],
+                      JS_NewString(ctx, text != NULL ? text : ""));
+    if (text != NULL) {
+      (*env)->ReleaseStringUTFChars(env, value, text);
+    }
+    if (value != NULL) {
+      (*env)->DeleteLocalRef(env, value);
+    }
+  }
+  (*env)->DeleteLocalRef(env, result);
+  return object;
+}
+
 static JSValue native_ecdh_compute(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
@@ -1777,6 +1843,7 @@ int jsrt_crypto_install(jsrt_context_t *context) {
   DEFINE("signPss", native_sign_pss, 4);
   DEFINE("verifyPss", native_verify_pss, 5);
   DEFINE("ecdhGenerate", native_ecdh_generate, 1);
+  DEFINE("ecdhFromPrivate", native_ecdh_from_private, 2);
   DEFINE("ecdhCompute", native_ecdh_compute, 2);
   DEFINE("checkPrime", native_check_prime, 1);
   DEFINE("rsaEncrypt", native_rsa_encrypt, 2);
