@@ -688,6 +688,32 @@ static JSModuleDef *load_dynamic_file(JSContext *ctx, const char *specifier) {
     if (JS_IsException(exports)) {
       JS_FreeValue(ctx, exports);
     }
+    /* The running entry may be cached under a different path spelling
+     * (symlinks or file: URLs). Fall back to its live exports when the
+     * requested path is the entry module. */
+    JSValue globals = JS_GetGlobalObject(ctx);
+    JSValue main_path = JS_GetPropertyStr(ctx, globals,
+                                         "__jsrt_module_main_filename");
+    JS_FreeValue(ctx, globals);
+    const char *main_text = JS_ToCString(ctx, main_path);
+    JS_FreeValue(ctx, main_path);
+    bool is_main = main_text != NULL &&
+      (strcmp(main_text, path) == 0 ||
+       (strrchr(main_text, '/') != NULL && strrchr(path, '/') != NULL &&
+        strcmp(strrchr(main_text, '/'), strrchr(path, '/')) == 0));
+    if (main_text != NULL) JS_FreeCString(ctx, main_text);
+    if (is_main) {
+      JSValue live_globals = JS_GetGlobalObject(ctx);
+      JSValue live = JS_GetPropertyStr(ctx, live_globals,
+                                       "__jsrt_module_main_exports");
+      JS_FreeValue(ctx, live_globals);
+      if (!JS_IsException(live) && !JS_IsUndefined(live) &&
+          preload_external(ctx, specifier, live) == 0) {
+        JS_FreeValue(ctx, live);
+        return create_builtin_module(ctx, specifier);
+      }
+      if (!JS_IsUndefined(live)) JS_FreeValue(ctx, live);
+    }
     JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved", specifier);
     return NULL;
   }

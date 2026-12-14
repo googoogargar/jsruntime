@@ -74,6 +74,15 @@ function notFound(request) {
   return error;
 }
 
+
+function findSourceMap(path, error) {
+  return null;
+}
+
+function setSourceMapsEnabled(enabled) {
+  return undefined;
+}
+
 function createRequire(filenameOrUrl) {
   let filename = String(filenameOrUrl);
   if (filename.slice(0, 7) === "file://") {
@@ -335,5 +344,7 @@ Module.register = function register(specifier, parentURL, options) {
 Module.registerHooks = registerHooks;
 Module.syncBuiltinESMExports = syncBuiltinESMExports;
 Module.stripTypeScriptTypes = stripTypeScriptTypes;
+Module.findSourceMap = findSourceMap;
+Module.setSourceMapsEnabled = setSourceMapsEnabled;
 
 module.exports = Module;

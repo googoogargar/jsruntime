@@ -546,6 +546,9 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     if (isBuiltin(request)) {
       return request;
     }
+    if (typeof request === "string" && request.slice(0, 7) === "file://") {
+      return decodeURIComponent(request.slice(7));
+    }
     if (isAbsolute(request) || request === "." || request === ".." ||
         request.slice(0, 2) === "./" || request.slice(0, 3) === "../") {
       const base = isAbsolute(request)
@@ -910,6 +913,13 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return module.exports;
   }
 
+  Object.defineProperty(global, "__jsrt_module_main_exports", {
+    configurable: true,
+    enumerable: false,
+    get: function () {
+      return mainModule !== null ? mainModule.exports : undefined;
+    },
+  });
   Object.defineProperty(global, "__jsrt_module_main_filename", {
     configurable: true,
     enumerable: false,
