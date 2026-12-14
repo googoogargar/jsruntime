@@ -1954,6 +1954,13 @@ function unwatchFile(filename, listener) {
   watcher.close();
 }
 
+Object.defineProperty(Stats.prototype, Symbol.toStringTag, {
+  value: "Stats", configurable: true, enumerable: false,
+});
+Object.defineProperty(Dirent.prototype, Symbol.toStringTag, {
+  value: "Dirent", configurable: true, enumerable: false,
+});
+
 module.exports = {
   ReadStream: ReadStreamBase,
   WriteStream: WriteStreamBase,

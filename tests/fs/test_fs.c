@@ -53,6 +53,7 @@ static const char *const main_source =
     "check('appendFileSync', fs.readFileSync('a.txt', { encoding: 'utf8' }) === 'hello world');\n"
     "const stats = fs.statSync('a.txt');\n"
     "check('statSync', stats.isFile() === true && stats.isDirectory() === false && stats.size === 11);\n"
+    "check('Stats toStringTag', Object.prototype.toString.call(stats) === '[object Stats]');\n"
     "check('Stats dates', stats.mtime instanceof Date && stats.atime instanceof Date && stats.ctime instanceof Date && stats.birthtime instanceof Date && Math.abs(stats.mtime.getTime() - stats.mtimeMs) < 1);\n"
     "fs.writeFileSync('bytes.bin', Buffer.from([1, 2, 3]));\n"
     "check('binary write/read', Array.from(fs.readFileSync('bytes.bin')).join(',') === '1,2,3');\n"
