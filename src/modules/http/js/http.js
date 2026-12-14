@@ -144,9 +144,20 @@ class ServerResponse extends Writable {
   }
 
   setHeader(name, value) {
-    const key = String(name).toLowerCase();
+    const text = String(name);
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(text)) {
+      const error = new TypeError("Invalid header name");
+      error.code = "ERR_INVALID_HTTP_TOKEN";
+      throw error;
+    }
+    if (value === undefined) {
+      const error = new TypeError("Invalid value for header " + text);
+      error.code = "ERR_HTTP_INVALID_HEADER_VALUE";
+      throw error;
+    }
+    const key = text.toLowerCase();
     this._headers[key] = value;
-    this._headerNames[key] = String(name);
+    this._headerNames[key] = text;
     return this;
   }
 
