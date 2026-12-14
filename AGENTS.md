@@ -52,7 +52,7 @@ sqlite模块子项目：异步任务投递到通用线程池
 
 zlib，zlib/iter模块子项目：异步文件操作直接调用fs模块，不自行实现。异步计算任务投递到通用线程池
 
-由于调试功能在移动端上无用，且拖累性能，以下模块为降级支持的模块，只提供纯js实现的stub，使得程序在执行至此时不报错，但不产生任何有意义的效应：diagnostic channel，inspector，performance hooks，v8
+由于调试功能在移动端上无用，且拖累性能，以下模块为降级支持的模块，只提供纯js实现的stub，使得程序在执行至此时不报错，但不产生任何有意义的效应：diagnostics channel，inspector，performance hooks，v8
 
 worker threads模块子项目：不实现真正的多线程，基于shadow realm提供一个伪实现，并实现虚假的SAB和Atomics
 
