@@ -44,6 +44,8 @@ static const char *const main_source =
     "const net = require('node:net');\n"
     "check('exports', typeof http.createServer === 'function' && http.STATUS_CODES[200] === 'OK' && http.METHODS.indexOf('GET') !== -1);\n"
     "check('http helper methods', typeof http.ClientRequest.prototype.flushHeaders === 'function' && typeof http.ServerResponse.prototype.setHeaders === 'function');\n"
+    "const chainProbe = http.createServer();\n"
+    "check('interim methods chainable', chainProbe.setTimeout(1234) === chainProbe && typeof http.ServerResponse.prototype.writeContinue === 'function' && typeof http.ServerResponse.prototype.writeProcessing === 'function' && typeof http.ServerResponse.prototype.flushHeaders === 'function');\n"
     "check('http globalAgent', http.globalAgent instanceof http.Agent && http.globalAgent.maxSockets === Infinity);\n"
     "const timeoutProbe = http.createServer();\n"
     "check('http server timeouts', timeoutProbe.requestTimeout === 300000 && timeoutProbe.headersTimeout === 60000 && timeoutProbe.keepAliveTimeout === 5000 && timeoutProbe.setTimeout(1234) === timeoutProbe && timeoutProbe.timeout === 1234);\n"

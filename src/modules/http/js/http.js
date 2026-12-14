@@ -279,20 +279,21 @@ class ServerResponse extends Writable {
 
   flushHeaders() {
     this._sendHeader();
+    return this;
   }
 
   writeProcessing() {
-    if (this._headerSent) {
-      return;
+    if (!this._headerSent) {
+      this.socket.write("HTTP/1.1 102 Processing\r\n\r\n");
     }
-    this.socket.write("HTTP/1.1 102 Processing\r\n\r\n");
+    return this;
   }
 
   writeContinue() {
-    if (this._headerSent) {
-      return;
+    if (!this._headerSent) {
+      this.socket.write("HTTP/1.1 100 Continue\r\n\r\n");
     }
-    this.socket.write("HTTP/1.1 100 Continue\r\n\r\n");
+    return this;
   }
 
   writeEarlyHints(hints) {
@@ -831,6 +832,7 @@ class ClientRequest extends Writable {
 
   flushHeaders() {
     this._send();
+    return this;
   }
 
   abort() {
