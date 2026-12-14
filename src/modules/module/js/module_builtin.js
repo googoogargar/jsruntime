@@ -76,18 +76,23 @@ function notFound(request) {
 
 
 function findSourceMap(path, error) {
-  return null;
+  return undefined;
 }
 
 function setSourceMapsEnabled(enabled) {
   return undefined;
 }
 
-function createRequire(filenameOrUrl) {
-  let filename = String(filenameOrUrl);
-  if (filename.slice(0, 7) === "file://") {
-    filename = decodeURIComponent(filename.slice(7));
+function canonicalizeParent(path) {
+  let text = String(path);
+  if (text.slice(0, 7) === "file://") {
+    text = decodeURIComponent(text.slice(7));
   }
+  return text.replace(/^\/data\/user\/[^/]+\//, "/data/data/");
+}
+
+function createRequire(filenameOrUrl) {
+  let filename = canonicalizeParent(filenameOrUrl);
   function requireFrom(request) {
     const specifier = String(request);
     if (native.isBuiltin(specifier)) {

@@ -635,17 +635,42 @@ static char *decode_data_url(const char *url, size_t *out_len) {
  * evaluation. data: URLs are compiled directly from their payload. */
 
 /* Convert a file: URL (or plain absolute path) into a filesystem path. */
+static char *canonical_module_path(const char *path) {
+  if (strncmp(path, "/data/user/", 11) == 0) {
+    const char *slash = strchr(path + 11, '/');
+    if (slash != NULL) {
+      size_t tail_length = strlen(slash);
+      char *out = malloc(11 + strlen("/data/data/") + tail_length);
+      if (out != NULL) {
+        snprintf(out, 11 + strlen("/data/data/") + tail_length,
+                 "/data/data%s", slash);
+        char resolved[PATH_MAX];
+        if (realpath(out, resolved) != NULL) {
+          free(out);
+          return strdup(resolved);
+        }
+        return out;
+      }
+    }
+  }
+  char resolved[PATH_MAX];
+  if (realpath(path, resolved) != NULL) {
+    return strdup(resolved);
+  }
+  return strdup(path);
+}
+
 static char *module_path_from_specifier(const char *specifier) {
   if (strncmp(specifier, "file://", 7) == 0) {
     const char *path = specifier + 7;
     while (*path == '/' && path[1] == '/') {
       path++;
     }
-    return strdup(path);
+    return canonical_module_path(path);
   }
   if (strncmp(specifier, "http://", 7) != 0 &&
       strncmp(specifier, "https://", 8) != 0) {
-    return strdup(specifier);
+    return canonical_module_path(specifier);
   }
   return NULL;
 }
@@ -697,10 +722,14 @@ static JSModuleDef *load_dynamic_file(JSContext *ctx, const char *specifier) {
     JS_FreeValue(ctx, globals);
     const char *main_text = JS_ToCString(ctx, main_path);
     JS_FreeValue(ctx, main_path);
-    bool is_main = main_text != NULL &&
-      (strcmp(main_text, path) == 0 ||
-       (strrchr(main_text, '/') != NULL && strrchr(path, '/') != NULL &&
-        strcmp(strrchr(main_text, '/'), strrchr(path, '/')) == 0));
+    char *main_canonical = main_text != NULL ? canonical_module_path(main_text) : NULL;
+    char *path_canonical = canonical_module_path(path);
+    bool is_main = main_canonical != NULL &&
+      (strcmp(main_canonical, path_canonical) == 0 ||
+       (strrchr(main_canonical, '/') != NULL && strrchr(path_canonical, '/') != NULL &&
+        strcmp(strrchr(main_canonical, '/'), strrchr(path_canonical, '/')) == 0));
+    free(main_canonical);
+    free(path_canonical);
     if (main_text != NULL) JS_FreeCString(ctx, main_text);
     if (is_main) {
       JSValue live_globals = JS_GetGlobalObject(ctx);

@@ -542,18 +542,28 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return null;
   }
 
+  function canonicalizePath(path) {
+    let text = String(path);
+    if (text.slice(0, 7) === "file://") {
+      text = decodeURIComponent(text.slice(7));
+    }
+    /* Android exposes the app data directory as both /data/user/<id>/<pkg>
+     * and /data/data/<pkg>. Normalise to the /data/data spelling. */
+    return text.replace(/^\/data\/user\/[^/]+\//, "/data/data/");
+  }
+
   function resolveRequest(request, parentFilename) {
     if (isBuiltin(request)) {
       return request;
     }
     if (typeof request === "string" && request.slice(0, 7) === "file://") {
-      return decodeURIComponent(request.slice(7));
+      return canonicalizePath(request);
     }
     if (isAbsolute(request) || request === "." || request === ".." ||
         request.slice(0, 2) === "./" || request.slice(0, 3) === "../") {
       const base = isAbsolute(request)
-        ? request
-        : join(dirname(parentFilename), request);
+        ? canonicalizePath(request)
+        : join(dirname(canonicalizePath(parentFilename)), request);
       const found = loadAsFile(base) || loadAsDirectory(base, 0);
       if (found === null) {
         throw notFound(request, parentFilename);
