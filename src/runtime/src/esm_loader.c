@@ -602,25 +602,45 @@ static char *decode_data_url(const char *url, size_t *out_len) {
 /* The QuickJS module resolver is deliberately empty for non-file modules:
  * all file modules are pre-evaluated/pre-registered by the runtime before
  * evaluation. data: URLs are compiled directly from their payload. */
-static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
-                                  void *opaque) {
-  (void)opaque;
-  if (strncmp(module_name, "node:", 5) == 0) {
-    if (preload_builtin(ctx, module_name) == 0) {
-      return create_builtin_module(ctx, module_name);
+
+/* Convert a file: URL (or plain absolute path) into a filesystem path. */
+static char *module_path_from_specifier(const char *specifier) {
+  if (strncmp(specifier, "file://", 7) == 0) {
+    const char *path = specifier + 7;
+    while (*path == '/' && path[1] == '/') {
+      path++;
     }
-    JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved",
-                           module_name);
+    return strdup(path);
+  }
+  if (strncmp(specifier, "http://", 7) != 0 &&
+      strncmp(specifier, "https://", 8) != 0) {
+    return strdup(specifier);
+  }
+  return NULL;
+}
+
+/* Load a file (ESM or CJS) for a dynamic import. ESM files are compiled by
+ * QuickJS; CJS exports are wrapped as a module namespace like builtins. */
+static JSModuleDef *load_dynamic_file(JSContext *ctx, const char *specifier) {
+  char *path = module_path_from_specifier(specifier);
+  if (path == NULL) {
+    JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved", specifier);
     return NULL;
   }
-  if (strncmp(module_name, "data:", 5) == 0) {
-    size_t source_len = 0;
-    char *source = decode_data_url(module_name, &source_len);
+  JSValue path_value = JS_NewString(ctx, path);
+  JSValue is_module = call_hidden(ctx, "__jsrt_esm_is_module", 1, &path_value);
+  bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
+  JS_FreeValue(ctx, is_module);
+  if (module_file) {
+    size_t length = 0;
+    char *source = read_file_text(path, &length);
+    free(path);
+    JS_FreeValue(ctx, path_value);
     if (source == NULL) {
-      JS_ThrowSyntaxError(ctx, "invalid data: module URL");
+      JS_ThrowReferenceError(ctx, "ESM module cannot be read: %s", specifier);
       return NULL;
     }
-    JSValue compiled = JS_Eval(ctx, source, source_len, module_name,
+    JSValue compiled = JS_Eval(ctx, source, length, specifier,
                                JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
     free(source);
     if (JS_IsException(compiled)) {
@@ -630,16 +650,161 @@ static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
     JS_FreeValue(ctx, compiled);
     return module;
   }
-  JS_ThrowReferenceError(
-      ctx,
-      "ESM module '%s' cannot be resolved: dynamic import of runtime "
-      "specifiers (including data: URLs) is not supported",
-      module_name);
-  JSValue exception = JS_GetException(ctx);
-  JS_DefinePropertyValueStr(ctx, exception, "code",
-                            JS_NewString(ctx, "ERR_ESM_UNSUPPORTED_SPECIFIER"),
-                            JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
-  JS_Throw(ctx, exception);
+  JSValue exports = call_hidden(ctx, "__jsrt_esm_require", 1, &path_value);
+  JS_FreeValue(ctx, path_value);
+  free(path);
+  if (JS_IsException(exports) || JS_IsUndefined(exports)) {
+    if (JS_IsException(exports)) {
+      JS_FreeValue(ctx, exports);
+    }
+    JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved", specifier);
+    return NULL;
+  }
+  if (preload_external(ctx, specifier, exports) != 0) {
+    return NULL;
+  }
+  return create_builtin_module(ctx, specifier);
+}
+
+static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
+                                  void *opaque) {
+  (void)opaque;
+  const char *name = module_name;
+  char *owned_name = NULL;
+
+  /* Synchronous loader hooks may rewrite the specifier or supply source. */
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue transform = JS_GetPropertyStr(ctx, global,
+                                        "__jsrt_module_transform_specifier");
+  JS_FreeValue(ctx, global);
+  JSValue transformed = JS_UNDEFINED;
+  if (JS_IsFunction(ctx, transform)) {
+    JSValue specifier = JS_NewString(ctx, module_name);
+    JSValue parent = JS_NewString(ctx, "<dynamic>");
+    transformed = JS_Call(ctx, transform, JS_UNDEFINED, 2,
+                          (JSValueConst[]){specifier, parent});
+    JS_FreeValue(ctx, specifier);
+    JS_FreeValue(ctx, parent);
+  }
+  JS_FreeValue(ctx, transform);
+  if (JS_IsException(transformed)) {
+    return NULL;
+  }
+  if (JS_IsString(transformed)) {
+    const char *text = JS_ToCString(ctx, transformed);
+    if (text != NULL && strcmp(text, module_name) != 0) {
+      owned_name = strdup(text);
+      if (owned_name != NULL) {
+        name = owned_name;
+      }
+    }
+    if (text != NULL) {
+      JS_FreeCString(ctx, text);
+    }
+  } else if (JS_IsObject(transformed)) {
+    JSValue source_value = JS_GetPropertyStr(ctx, transformed, "source");
+    if (!JS_IsException(source_value)) {
+      size_t length = 0;
+      const char *text = JS_ToCStringLen(ctx, &length, source_value);
+      if (text != NULL) {
+        JSValue filename_value = JS_GetPropertyStr(ctx, transformed, "filename");
+        const char *filename = JS_ToCString(
+            ctx, JS_IsString(filename_value) ? filename_value
+                                             : JS_UNDEFINED);
+        JSValue compiled = JS_Eval(ctx, text, length,
+                                   filename != NULL ? filename : module_name,
+                                   JS_EVAL_TYPE_MODULE |
+                                       JS_EVAL_FLAG_COMPILE_ONLY);
+        if (filename != NULL) {
+          JS_FreeCString(ctx, filename);
+        }
+        JS_FreeValue(ctx, filename_value);
+        JS_FreeCString(ctx, text);
+        JS_FreeValue(ctx, source_value);
+        JS_FreeValue(ctx, transformed);
+        free(owned_name);
+        if (JS_IsException(compiled)) {
+          return NULL;
+        }
+        JSModuleDef *module = JS_VALUE_GET_PTR(compiled);
+        JS_FreeValue(ctx, compiled);
+        return module;
+      }
+      JS_FreeValue(ctx, source_value);
+    } else {
+      JS_FreeValue(ctx, source_value);
+    }
+  }
+  JS_FreeValue(ctx, transformed);
+
+  if (name[0] != '/' && name[0] != '.' && strncmp(name, "node:", 5) != 0 &&
+      strncmp(name, "data:", 5) != 0 && strncmp(name, "file://", 7) != 0) {
+    size_t length = strlen(name);
+    char *node_name = malloc(length + 6);
+    if (node_name != NULL) {
+      snprintf(node_name, length + 6, "node:%s", name);
+      if (preload_builtin(ctx, node_name) == 0) {
+        JSModuleDef *module = create_builtin_module(ctx, node_name);
+        free(node_name);
+        free(owned_name);
+        return module;
+      }
+      free(node_name);
+    }
+  }
+  if (strncmp(name, "node:", 5) == 0) {
+    if (preload_builtin(ctx, name) == 0) {
+      JSModuleDef *module = create_builtin_module(ctx, name);
+      free(owned_name);
+      return module;
+    }
+    JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved", name);
+    free(owned_name);
+    return NULL;
+  }
+  JSModuleDef *result = NULL;
+  if (strncmp(name, "data:", 5) == 0) {
+    size_t source_len = 0;
+    char *source = decode_data_url(name, &source_len);
+    if (source == NULL) {
+      JS_ThrowSyntaxError(ctx, "invalid data: module URL");
+      free(owned_name);
+      return NULL;
+    }
+    JSValue compiled = JS_Eval(ctx, source, source_len, name,
+                               JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    free(source);
+    if (!JS_IsException(compiled)) {
+      result = JS_VALUE_GET_PTR(compiled);
+      JS_FreeValue(ctx, compiled);
+    }
+  } else {
+    result = load_dynamic_file(ctx, name);
+    if (result == NULL && name[0] != '/' && name[0] != '.' &&
+        strncmp(name, "file://", 7) != 0) {
+      JSValue spec = JS_NewString(ctx, name);
+      JSValue base = JS_NewString(ctx, "<dynamic>");
+      JSValue resolved = call_hidden(ctx, "__jsrt_esm_resolve", 2,
+                                     (JSValueConst[]){spec, base});
+      JS_FreeValue(ctx, spec);
+      JS_FreeValue(ctx, base);
+      if (JS_IsString(resolved)) {
+        const char *text = JS_ToCString(ctx, resolved);
+        if (text != NULL && strcmp(text, name) != 0) {
+          result = load_dynamic_file(ctx, text);
+        }
+        if (text != NULL) {
+          JS_FreeCString(ctx, text);
+        }
+      }
+      JS_FreeValue(ctx, resolved);
+    }
+  }
+  free(owned_name);
+  if (result != NULL) {
+    return result;
+  }
+  JS_ThrowReferenceError(ctx, "ESM module '%s' cannot be resolved", module_name);
   return NULL;
 }
 

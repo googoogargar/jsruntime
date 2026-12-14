@@ -1066,6 +1066,14 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     })(webStreamGlobals[i]);
   }
 
+  Object.defineProperty(global, "__jsrt_module_transform_specifier", {
+    value: function (specifier, parentFilename) {
+      return applyResolveTransforms(String(specifier), String(parentFilename));
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
   Object.defineProperty(global, "__jsrt_module_import_value", {
     value: function (specifier, exportName) {
       const text = String(specifier);

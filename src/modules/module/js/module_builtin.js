@@ -189,9 +189,12 @@ function registerHooks(hooks) {
   if (typeof resolveHook !== "function") {
     return;
   }
-  if (typeof hooks.resolve === "function") {
+  const resolveCallback = typeof hooks.resolve === "function"
+    ? hooks.resolve
+    : typeof hooks.resolveHook === "function" ? hooks.resolveHook : null;
+  if (resolveCallback !== null) {
     resolveHook(function (specifier, parentFilename) {
-      const result = hooks.resolve(
+      const result = resolveCallback(
         String(specifier),
         { parentURL: parentFilename },
         function next(request) { return request; }
