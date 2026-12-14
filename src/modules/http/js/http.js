@@ -869,6 +869,19 @@ class ClientRequest extends Writable {
     );
   }
 
+  setNoDelay(noDelay) {
+    this._noDelay = noDelay !== false;
+    return this;
+  }
+
+  setSocketKeepAlive(enable, initialDelay) {
+    this._keepAlive = enable !== false;
+    if (initialDelay !== undefined) {
+      this._keepAliveMsecs = Number(initialDelay);
+    }
+    return this;
+  }
+
   flushHeaders() {
     this._send();
     return this;
