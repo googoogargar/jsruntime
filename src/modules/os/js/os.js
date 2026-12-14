@@ -103,7 +103,32 @@ const os = {
           ? netmask.split(".")
           : null;
         let prefix = -1;
-        if (parts !== null && parts.length === 4) {
+        if (parts === null && entry.family === "IPv6") {
+          const groups = netmask.split(":");
+          let bits = 0;
+          for (const group of groups) {
+            if (group === "") {
+              continue;
+            }
+            const value = parseInt(group, 16);
+            if (!Number.isFinite(value)) {
+              bits = -1;
+              break;
+            }
+            for (let bit = 15; bit >= 0; bit--) {
+              if ((value & (1 << bit)) !== 0) {
+                bits++;
+              } else {
+                bit = -1;
+                break;
+              }
+            }
+            if (bits < 0) {
+              break;
+            }
+          }
+          prefix = bits >= 0 && bits <= 128 ? bits : -1;
+        } else if (parts !== null && parts.length === 4) {
           let bits = 0;
           for (const part of parts) {
             const value = Number(part);

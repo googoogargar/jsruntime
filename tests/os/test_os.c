@@ -70,7 +70,7 @@ static const char *const main_source =
     "check('networkInterfaces', typeof os.networkInterfaces() === 'object' && os.networkInterfaces() !== null);\n"
     "const interfaces = os.networkInterfaces();\n"
     "const hasCidr = Object.keys(interfaces).some((name) => interfaces[name].some((entry) => typeof entry.cidr === 'string' && entry.cidr.indexOf('/') !== -1));\n"
-    "check('networkInterfaces cidr', hasCidr === true);\n"
+    "check('networkInterfaces cidr', hasCidr === true && Object.keys(interfaces).every((name) => interfaces[name].every((entry) => typeof entry.cidr !== 'string' || entry.cidr.indexOf('/') !== -1)));\n"
     "check('signals constants', os.constants.signals.SIGTERM === 15 && os.constants.signals.SIGINT === 2);\n"
     "check('errno constants', os.constants.errno.ENOENT === 2 && os.constants.errno.EACCES === 13 && os.constants.errno.ETIMEDOUT === 110);\n"
     "check('priority constants', os.constants.priority.PRIORITY_LOW === 19 && os.constants.priority.PRIORITY_HIGHEST === -20);\n"
