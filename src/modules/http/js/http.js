@@ -819,7 +819,9 @@ class ClientRequest extends Writable {
     native.request(this.method, this._url, this._headerPairs, body, this._insecure).then(
       function (result) {
         self._responded = true;
-        self.emit("response", new ClientResponse(result));
+        const response = new ClientResponse(result);
+        response._request = self;
+        self.emit("response", response);
       },
       function (error) {
         self.emit("error", error);
