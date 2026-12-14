@@ -14,9 +14,18 @@ if (typeof Error.captureStackTrace !== "function") {
       return;
     }
     try {
-      const holder = {};
-      Error.captureStackTraceHolder = holder;
-      target.stack = String(new Error().stack || "");
+      let stack = String(new Error().stack || "");
+      if (typeof constructorOpt === "function" && constructorOpt.name) {
+        const lines = stack.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].indexOf(constructorOpt.name) !== -1) {
+            lines.splice(0, i + 1);
+            stack = lines.join("\n");
+            break;
+          }
+        }
+      }
+      target.stack = stack;
     } catch (ignored) {
       /* best effort: stack capture must never throw */
     }

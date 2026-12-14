@@ -120,6 +120,9 @@
             location = frameText.slice(open + 1, frameText.length - 1);
           }
         }
+        if (functionPart.startsWith("at ")) {
+          functionPart = functionPart.slice(3);
+        }
         if (functionPart === "") {
           functionPart = "<anonymous>";
         }
@@ -191,9 +194,17 @@
             return cached;
           }
           const prepare = Error.prepareStackTrace;
-          cached = typeof prepare === "function"
-            ? prepare(target, captureFrames())
-            : raw;
+          if (typeof prepare === "function") {
+            cached = prepare(target, captureFrames());
+          } else {
+            const header = raw.split("\n")[0] || "Error";
+            const frames = captureFrames();
+            cached = frames.length === 0
+              ? header
+              : header + "\n" + frames.map(function (frame) {
+                  return "    at " + frame.toString();
+                }).join("\n");
+          }
           hasCached = true;
           return cached;
         },
