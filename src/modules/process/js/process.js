@@ -383,6 +383,14 @@ process.umask = function umask(mask) {
   return native.umask(Number(mask));
 };
 
+process.setSourceMapsEnabled = function setSourceMapsEnabled(enabled) {
+  const mod = require("node:module");
+  if (typeof mod.setSourceMapsEnabled === "function") {
+    mod.setSourceMapsEnabled(enabled);
+  }
+  return undefined;
+};
+
 process.emitWarning = function emitWarning(warning, options) {
   let name = "Warning";
   let code;
