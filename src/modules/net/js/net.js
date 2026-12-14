@@ -707,6 +707,20 @@ class Server extends EventEmitter {
     return this;
   }
 
+  ref() {
+    if (this._handle !== null && typeof native.ref === "function") {
+      native.ref(this._handle);
+    }
+    return this;
+  }
+
+  unref() {
+    if (this._handle !== null && typeof native.unref === "function") {
+      native.unref(this._handle);
+    }
+    return this;
+  }
+
   get listening() {
     return this._listening;
   }

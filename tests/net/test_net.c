@@ -43,6 +43,8 @@ static const char *const main_source =
     "const net = require('node:net');\n"
     "check('exports', typeof net.createServer === 'function' && typeof net.connect === 'function' && typeof net.Socket === 'function' && typeof net.isIP === 'function');\n"
     "check('net destroySoon', typeof net.Socket.prototype.destroySoon === 'function');\n"
+    "const refServer = net.createServer();\n"
+    "check('Server ref/unref', refServer.ref() === refServer && refServer.unref() === refServer);\n"
     "check('isIP helpers', net.isIP('127.0.0.1') === 4 && net.isIP('::1') === 6 && net.isIP('nope') === 0 && net.isIPv4('10.0.0.1') === true && net.isIPv6('::1') === true);\n"
     "function once(emitter, event) { return new Promise((resolve) => emitter.once(event, (...args) => resolve(args))); }\n"
     "const watchdog = setTimeout(() => { globalThis.__netTimedOut = true; }, 5000);\n"
