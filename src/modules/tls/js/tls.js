@@ -355,6 +355,8 @@ module.exports = {
   Server: Server,
   TLSSocket: TLSSocket,
   createSecureContext: createSecureContext,
+  rootCertificates: [],
+  getCipher: function () { return undefined; },
   DEFAULT_MIN_VERSION: "TLSv1.2",
   DEFAULT_MAX_VERSION: "TLSv1.3",
 };

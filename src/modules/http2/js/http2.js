@@ -642,4 +642,15 @@ module.exports = {
     NGHTTP2_INTERNAL_ERROR: 2,
     NGHTTP2_CANCEL: 8,
   },
+  getDefaultSettings: function () {
+    return {
+      headerTableSize: 4096,
+      enablePush: true,
+      initialWindowSize: 65535,
+      maxFrameSize: 16384,
+      maxConcurrentStreams: 100,
+      maxHeaderListSize: 65535,
+      enableConnectProtocol: false,
+    };
+  },
 };
