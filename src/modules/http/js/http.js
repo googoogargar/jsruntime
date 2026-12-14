@@ -838,6 +838,19 @@ class ClientRequest extends Writable {
     this._headerPairs = this._headerPairs.filter(function (pair) {
       return pair[0].toLowerCase() !== key;
     });
+    return this;
+  }
+
+  hasHeader(name) {
+    return this._headersObject[String(name).toLowerCase()] !== undefined;
+  }
+
+  getHeaders() {
+    return Object.assign({}, this._headersObject);
+  }
+
+  getHeaderNames() {
+    return Object.keys(this._headersObject);
   }
 
   _write(chunk, encoding, callback) {

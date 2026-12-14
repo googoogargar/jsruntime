@@ -54,6 +54,7 @@ static const char *const main_source =
     "check('_implicitHeader', typeof implicitResponse._implicitHeader === 'function' && implicitResponse._implicitHeader() === implicitResponse && implicitResponse.statusCode === 201);\n"
     "check('socket assign/detach', typeof http.ServerResponse.prototype.assignSocket === 'function' && typeof http.ServerResponse.prototype.detachSocket === 'function');\n"
     "const socketRequest = http.request({ host: '127.0.0.1', port: 1, path: '/' });\n"
+    "check('ClientRequest header helpers', socketRequest.hasHeader('host') === true && typeof socketRequest.getHeaders() === 'object' && socketRequest.getHeaderNames().indexOf('host') !== -1 && socketRequest.removeHeader('x-test') === socketRequest);\n"
     "check('ClientRequest socket helpers', socketRequest.setNoDelay(true) === socketRequest && socketRequest.setSocketKeepAlive(true, 1000) === socketRequest && socketRequest._noDelay === true && socketRequest._keepAlive === true);\n"
     "socketRequest.on('error', () => {});\n"
     "check('http globalAgent', http.globalAgent instanceof http.Agent && http.globalAgent.maxSockets === Infinity);\n"
