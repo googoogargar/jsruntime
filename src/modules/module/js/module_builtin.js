@@ -301,6 +301,37 @@ Module.builtinModules = builtinModules;
 Module.isBuiltin = isBuiltin;
 Module.createRequire = createRequire;
 Module.findPackageJSON = findPackageJSON;
+
+Module.register = function register(specifier, parentURL, options) {
+  return Promise.resolve().then(function () {
+    const from = parentURL === undefined || parentURL === null
+      ? process.cwd() + "/index.js"
+      : String(parentURL);
+    const resolver = createRequire(from);
+    const hookModule = resolver(String(specifier));
+    const initialize = hookModule !== null && typeof hookModule === "object"
+      ? hookModule.initialize
+      : undefined;
+    if (typeof initialize !== "function") {
+      const error = new TypeError(
+        "The hook module must export initialize()"
+      );
+      error.code = "ERR_INVALID_ARG_TYPE";
+      throw error;
+    }
+    const hooks = {};
+    initialize({
+      resolve: function (callback) { hooks.resolve = callback; },
+      load: function (callback) { hooks.load = callback; },
+      registerHooks: registerHooks,
+      data: options !== undefined && options !== null && "data" in options
+        ? options.data
+        : undefined,
+    });
+    registerHooks(hooks);
+  });
+};
+
 Module.registerHooks = registerHooks;
 Module.syncBuiltinESMExports = syncBuiltinESMExports;
 Module.stripTypeScriptTypes = stripTypeScriptTypes;
