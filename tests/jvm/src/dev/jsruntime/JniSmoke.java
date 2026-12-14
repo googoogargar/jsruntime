@@ -1116,6 +1116,7 @@ public final class JniSmoke {
                         "const assert = require('node:assert');",
                         "assert.strictEqual(typeof tls.rootCertificates.length, 'number');",
                         "assert.strictEqual(typeof tls.getCipher(), 'undefined');",
+                        "assert.strictEqual(typeof tls.createSecureServer === 'function' && typeof require('node:http2').Http2SecureServer === 'function', true);",
                         "const socket = tls.connect(" + port + ", '127.0.0.1', { rejectUnauthorized: false });",
                         "let received = '';",
                         "await new Promise((resolve, reject) => {",

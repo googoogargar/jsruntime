@@ -352,6 +352,7 @@ function createServer(options, listener) {
 module.exports = {
   connect: connect,
   createServer: createServer,
+  createSecureServer: createServer,
   Server: Server,
   TLSSocket: TLSSocket,
   createSecureContext: createSecureContext,

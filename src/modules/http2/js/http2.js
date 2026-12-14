@@ -689,6 +689,7 @@ module.exports = {
   Http2Session: Http2Session,
   ClientHttp2Stream: ClientHttp2Stream,
   Http2Server: Http2Server,
+  Http2SecureServer: Http2Server,
   Http2Stream: Http2Stream,
   Http2ServerRequest: Http2ServerRequest,
   Http2ServerResponse: Http2ServerResponse,
