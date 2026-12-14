@@ -549,6 +549,13 @@ const types = {
   isArrayBuffer: function isArrayBuffer(value) {
     return value instanceof ArrayBuffer;
   },
+  isArrayBufferView: function isArrayBufferView(value) {
+    return ArrayBuffer.isView(value);
+  },
+  isUint8ClampedArray: function isUint8ClampedArray(value) {
+    return typeof Uint8ClampedArray !== "undefined" &&
+      value instanceof Uint8ClampedArray;
+  },
   isAsyncFunction: function isAsyncFunction(value) {
     return typeof value === "function" && value.constructor && value.constructor.name === "AsyncFunction";
   },
