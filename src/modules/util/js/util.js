@@ -221,6 +221,97 @@ function inspectValue(value, depth, seen, options) {
   return output;
 }
 
+
+class MIMEParams {
+  constructor(init) {
+    this._params = new Map();
+    if (init !== undefined && init !== null) {
+      if (typeof init !== "string") {
+        throw new TypeError("MIMEParams initializer must be a string");
+      }
+      for (const pair of parseMimeParams(init)) {
+        this._params.set(pair[0], pair[1]);
+      }
+    }
+  }
+
+  delete(name) {
+    this._params.delete(String(name).toLowerCase());
+  }
+
+  get(name) {
+    return this._params.get(String(name).toLowerCase()) || null;
+  }
+
+  has(name) {
+    return this._params.has(String(name).toLowerCase());
+  }
+
+  set(name, value) {
+    this._params.set(String(name).toLowerCase(), String(value));
+  }
+
+  *entries() {
+    for (const entry of this._params) {
+      yield [entry[0], entry[1]];
+    }
+  }
+
+  *keys() {
+    for (const key of this._params.keys()) {
+      yield key;
+    }
+  }
+
+  *values() {
+    for (const value of this._params.values()) {
+      yield value;
+    }
+  }
+
+  forEach(callback, thisArg) {
+    for (const [key, value] of this._params) {
+      callback.call(thisArg, value, key, this);
+    }
+  }
+
+  toString() {
+    const parts = [];
+    for (const [key, value] of this._params) {
+      parts.push(key + "=" + quoteMimeValue(value));
+    }
+    return parts.join(";");
+  }
+}
+
+function parseMimeParams(text) {
+  const params = [];
+  for (const segment of String(text).split(";")) {
+    const trimmed = segment.trim();
+    if (trimmed === "") {
+      continue;
+    }
+    const index = trimmed.indexOf("=");
+    if (index <= 0) {
+      continue;
+    }
+    const name = trimmed.slice(0, index).trim().toLowerCase();
+    let value = trimmed.slice(index + 1).trim();
+    if (value.length >= 2 && value[0] === '"' && value[value.length - 1] === '"') {
+      value = value.slice(1, -1);
+    }
+    params.push([name, value]);
+  }
+  return params;
+}
+
+function quoteMimeValue(value) {
+  if (/^[\w!#$%&'*+.^`|~-]+$/.test(value)) {
+    return value;
+  }
+  return '"' + value.replace(/(["\\])/g, "\\$1") + '"';
+}
+
 function inspect(value, options) {
   const opts = typeof options === "boolean" ? { showHidden: options } : options || {};
   const depth = opts.depth === undefined ? 2
@@ -492,6 +583,7 @@ const types = {
   isNativeError: function isNativeError(value) {
     return value instanceof Error;
   },
+  MIMEParams: MIMEParams,
   isModuleNamespaceObject: function isModuleNamespaceObject(value) {
     return value !== null && typeof value === "object" &&
       Object.prototype.toString.call(value) === "[object Module]";
@@ -1202,6 +1294,7 @@ module.exports = {
   styleText: styleText,
   stripVTControlCharacters: stripVTControlCharacters,
   getCallSites: getCallSites,
+  MIMEParams: MIMEParams,
   aborted: aborted,
   transferableAbortSignal: transferableAbortSignal,
   transferableAbortController: transferableAbortController,
