@@ -47,6 +47,8 @@ typedef struct {
   char *servername;
   char **alpn_protocols;
   size_t alpn_count;
+  char **ca_certificates;
+  size_t ca_count;
   bool reject_unauthorized;
   int timeout;
   tls_handle_t *handle;
@@ -159,7 +161,7 @@ static void run_connect(tls_task_t *task) {
   }
   jmethodID method = (*env)->GetStaticMethodID(
       env, bridge, "connect",
-      "(Ljava/lang/String;ILjava/lang/String;ZI[Ljava/lang/String;)Ljavax/net/ssl/SSLSocket;");
+      "(Ljava/lang/String;ILjava/lang/String;ZI[Ljava/lang/String;[Ljava/lang/String;)Ljavax/net/ssl/SSLSocket;");
   jstring host = (*env)->NewStringUTF(env, task->host != NULL ? task->host : "localhost");
   jstring servername = (*env)->NewStringUTF(env, task->servername != NULL ? task->servername : "");
   jobjectArray protocols = NULL;
@@ -173,10 +175,24 @@ static void run_connect(tls_task_t *task) {
       (*env)->DeleteLocalRef(env, item);
     }
   }
+  jobjectArray cas = NULL;
+  if (task->ca_count > 0) {
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    cas = (*env)->NewObjectArray(env, (jsize)task->ca_count, string_class, NULL);
+    (*env)->DeleteLocalRef(env, string_class);
+    for (size_t i = 0; i < task->ca_count; i++) {
+      jstring item = (*env)->NewStringUTF(env, task->ca_certificates[i]);
+      (*env)->SetObjectArrayElement(env, cas, (jsize)i, item);
+      (*env)->DeleteLocalRef(env, item);
+    }
+  }
   jobject socket = (*env)->CallStaticObjectMethod(env, bridge, method, host,
                                                   (jint)task->port, servername,
                                                   (jboolean)task->reject_unauthorized,
-                                                  (jint)task->timeout, protocols);
+                                                  (jint)task->timeout, protocols, cas);
+  if (cas != NULL) {
+    (*env)->DeleteLocalRef(env, cas);
+  }
   (*env)->DeleteLocalRef(env, host);
   (*env)->DeleteLocalRef(env, servername);
   if (protocols != NULL) {
@@ -264,6 +280,10 @@ static void free_task(JSContext *ctx, tls_task_t *task) {
     free(task->alpn_protocols[i]);
   }
   free(task->alpn_protocols);
+  for (size_t i = 0; i < task->ca_count; i++) {
+    free(task->ca_certificates[i]);
+  }
+  free(task->ca_certificates);
   free(task->input);
   if (task->socket != NULL) {
     JNIEnv *env = jsrt_jni_env_get();
@@ -679,6 +699,38 @@ static JSValue native_connect(JSContext *ctx, JSValueConst this_val, int argc,
       }
     }
     JS_FreeValue(ctx, protocols);
+    JSValue ca = JS_GetPropertyStr(ctx, options, "ca");
+    if (JS_IsString(ca)) {
+      const char *text = JS_ToCString(ctx, ca);
+      if (text != NULL) {
+        task->ca_certificates = calloc(1, sizeof(char *));
+        if (task->ca_certificates != NULL) {
+          task->ca_certificates[0] = strdup(text);
+          task->ca_count = 1;
+        }
+        JS_FreeCString(ctx, text);
+      }
+    } else if (JS_IsArray(ctx, ca)) {
+      uint32_t count = 0;
+      JSValue length_value = JS_GetPropertyStr(ctx, ca, "length");
+      JS_ToUint32(ctx, &count, length_value);
+      JS_FreeValue(ctx, length_value);
+      task->ca_certificates = calloc(count > 0 ? count : 1, sizeof(char *));
+      if (task->ca_certificates != NULL) {
+        for (uint32_t i = 0; i < count; i++) {
+          JSValue item = JS_GetPropertyUint32(ctx, ca, i);
+          if (JS_IsString(item)) {
+            const char *text = JS_ToCString(ctx, item);
+            if (text != NULL) {
+              task->ca_certificates[task->ca_count++] = strdup(text);
+              JS_FreeCString(ctx, text);
+            }
+          }
+          JS_FreeValue(ctx, item);
+        }
+      }
+    }
+    JS_FreeValue(ctx, ca);
   }
   task->resolve = JS_UNDEFINED;
   task->reject = JS_UNDEFINED;

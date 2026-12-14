@@ -1053,20 +1053,24 @@ public final class JniSmoke {
                         .createServerSocket(0, 1, InetAddress.getLoopbackAddress());
                 final SSLServerSocket runningServer = server;
                 Thread serverThread = new Thread(() -> {
-                    try (SSLSocket socket = (SSLSocket) runningServer.accept()) {
-                        socket.startHandshake();
-                        byte[] buffer = new byte[256];
-                        int read = socket.getInputStream().read(buffer);
-                        if (read > 0) {
-                            socket.getOutputStream().write(buffer, 0, read);
-                            socket.getOutputStream().flush();
+                    for (int accepted = 0; accepted < 2; accepted++) {
+                        try (SSLSocket socket = (SSLSocket) runningServer.accept()) {
+                            socket.startHandshake();
+                            byte[] buffer = new byte[256];
+                            int read = socket.getInputStream().read(buffer);
+                            if (read > 0) {
+                                socket.getOutputStream().write(buffer, 0, read);
+                                socket.getOutputStream().flush();
+                            }
+                        } catch (Exception ignored) {
                         }
-                    } catch (Exception ignored) {
                     }
                 });
                 serverThread.setDaemon(true);
                 serverThread.start();
                 int port = server.getLocalPort();
+                String tlsCertsDirectory = System.getProperty("jsrt.test.certs")
+                        .replace("\\", "/");
                 Path tlsMain = Files.createTempFile("jsrt-tls-", ".js");
                 String tlsScript = String.join("\n",
                         "(async () => {",
@@ -1094,6 +1098,11 @@ public final class JniSmoke {
                         "});",
                         "assert.strictEqual(received, 'tls-ping');",
                         "globalThis.__tlsDone = true;",
+                        "const caCertificate = require('node:fs').readFileSync('" + tlsCertsDirectory + "/cert.pem', 'utf8');",
+                        "const caSocket = tls.connect(" + port + ", '127.0.0.1', { ca: caCertificate });",
+                        "await new Promise((resolve, reject) => { caSocket.once('secureConnect', resolve); caSocket.once('error', reject); });",
+                        "caSocket.end();",
+                        "globalThis.__tlsCaOk = true;",
                         "} catch (error) {",
                         "  globalThis.__tlsError = String(error && error.message);",
                         "}",
@@ -1104,6 +1113,8 @@ public final class JniSmoke {
                         "TLS handshake/echo/certificate through JNI");
                 check("undefined".equals(tlsRuntime.eval("globalThis.__tlsError")),
                         "TLS client reported no error");
+                check("true".equals(tlsRuntime.eval("globalThis.__tlsCaOk === true")),
+                        "TLS custom CA trust");
                 Files.deleteIfExists(tlsMain);
             } catch (Exception error) {
                 check(false, "TLS test: " + error.getMessage());

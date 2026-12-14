@@ -1,13 +1,17 @@
 package dev.jsruntime;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
+import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
+import java.util.Base64;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.Collections;
@@ -19,6 +23,7 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
@@ -30,10 +35,32 @@ public final class TlsBridge {
     }
 
     public static SSLSocket connect(String host, int port, String serverName,
-            boolean rejectUnauthorized, int timeoutMillis, String[] alpnProtocols)
-            throws Exception {
+            boolean rejectUnauthorized, int timeoutMillis, String[] alpnProtocols,
+            String[] caCertificates) throws Exception {
         SSLContext context;
-        if (rejectUnauthorized) {
+        if (rejectUnauthorized && caCertificates != null && caCertificates.length > 0) {
+            CertificateFactory factory = CertificateFactory.getInstance("X.509");
+            KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
+            store.load(null, null);
+            int index = 0;
+            for (String pem : caCertificates) {
+                StringBuilder body = new StringBuilder();
+                for (String line : pem.split("\\R")) {
+                    if (line.startsWith("-----")) {
+                        continue;
+                    }
+                    body.append(line.trim());
+                }
+                java.security.cert.Certificate certificate = factory.generateCertificate(
+                        new ByteArrayInputStream(Base64.getDecoder().decode(body.toString())));
+                store.setCertificateEntry("ca-" + index++, certificate);
+            }
+            TrustManagerFactory managers = TrustManagerFactory.getInstance(
+                    TrustManagerFactory.getDefaultAlgorithm());
+            managers.init(store);
+            context = SSLContext.getInstance("TLS");
+            context.init(null, managers.getTrustManagers(), null);
+        } else if (rejectUnauthorized) {
             context = SSLContext.getInstance("TLS");
             context.init(null, null, null);
         } else {

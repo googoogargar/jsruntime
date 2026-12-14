@@ -189,6 +189,7 @@ function connect() {
       rejectUnauthorized: options.rejectUnauthorized !== false,
       timeout: options.timeout !== undefined ? Number(options.timeout) : 10000,
       ALPNProtocols: options.ALPNProtocols,
+      ca: options.ca,
     })
     .then(
       (handle) => {
