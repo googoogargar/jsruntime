@@ -44,6 +44,7 @@ static const char *const main_source =
     "const input = Buffer.from('hello hello hello '.repeat(200));\n"
     "check('exports', typeof zlib.gzipSync === 'function' && typeof zlib.brotliCompressSync === 'function' && typeof zlib.zstdCompressSync === 'function');\n"
     "check('zlib constants', zlib.constants.Z_OK === 0 && zlib.constants.Z_STREAM_END === 1 && zlib.constants.Z_FINISH === 4 && zlib.constants.Z_SYNC_FLUSH === 2);\n"
+    "check('zlib/iter aliases', typeof require('node:zlib/iter').createGzip === 'function' && typeof require('node:zlib/iter').createBrotliCompress === 'function');\n"
     "check('stream constructors', ['Deflate','DeflateRaw','Inflate','InflateRaw','Gzip','Gunzip','BrotliCompress','BrotliDecompress'].every((k) => typeof zlib[k] === 'function'));\n"
     "const pairs = [['gzipSync', 'gunzipSync'], ['deflateSync', 'inflateSync'], ['deflateRawSync', 'inflateRawSync'], ['brotliCompressSync', 'brotliDecompressSync'], ['zstdCompressSync', 'zstdDecompressSync']];\n"
     "for (const [compress, decompress] of pairs) {\n"

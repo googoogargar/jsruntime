@@ -26,6 +26,14 @@ function iterableOperation(operation, description) {
 }
 
 module.exports = {
+  createGzip: iterableOperation("gzipSync", "gzip"),
+  createGunzip: iterableOperation("gunzipSync", "gunzip"),
+  createDeflate: iterableOperation("deflateSync", "deflate"),
+  createInflate: iterableOperation("inflateSync", "inflate"),
+  createBrotliCompress: iterableOperation("brotliCompressSync", "brotliCompress"),
+  createBrotliDecompress: iterableOperation("brotliDecompressSync", "brotliDecompress"),
+  createZstdCompress: iterableOperation("zstdCompressSync", "zstdCompress"),
+  createZstdDecompress: iterableOperation("zstdDecompressSync", "zstdDecompress"),
   gzip: iterableOperation("gzipSync", "gzip"),
   gunzip: iterableOperation("gunzipSync", "gunzip"),
   deflate: iterableOperation("deflateSync", "deflate"),
