@@ -109,6 +109,17 @@ class KeyObject {
     if (pem.indexOf("BEGIN EC ") !== -1) {
       return "ec";
     }
+    const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+    if (body.length > 0) {
+      const der = Buffer.from(body, "base64");
+      /* SPKI AlgorithmIdentifier OIDs for rsaEncryption and id-ecPublicKey. */
+      if (der.indexOf(Buffer.from("2a864886f70d010101", "hex")) !== -1) {
+        return "rsa";
+      }
+      if (der.indexOf(Buffer.from("2a8648ce3d0201", "hex")) !== -1) {
+        return "ec";
+      }
+    }
     return undefined;
   }
 
