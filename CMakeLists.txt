@@ -97,6 +97,7 @@ set(JSRT_BUILTIN_MODULES
     v8|v8
     global|global
     readline|readline
+    readline_promises|readline/promises
     tty|tty
     intl|intl
     temporal|temporal

@@ -38,6 +38,7 @@ const BUILTIN_NAMES = [
   "punycode",
   "querystring",
   "readline",
+  "readline/promises",
   "sqlite",
   "stream",
   "stream/consumers",

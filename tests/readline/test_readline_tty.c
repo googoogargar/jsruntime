@@ -50,6 +50,7 @@ static const char *const main_source =
     "check('tty exports', typeof tty.isatty === 'function' && typeof tty.ReadStream === 'function' && typeof tty.WriteStream === 'function' && tty.Stream === tty.WriteStream);\n"
     "check('tty isatty is false on mobile', tty.isatty(0) === false);\n"
     "check('readline emitKeypressEvents', typeof readline.emitKeypressEvents === 'function');\n"
+    "check('readline/promises', typeof require('node:readline/promises').createInterface === 'function' && typeof require('node:readline/promises').Interface === 'function');\n"
     "const readStream = new tty.ReadStream(0);\n"
     "check('tty ReadStream', readStream.isTTY === false && readStream.setRawMode(true) === readStream && readStream.isRaw() === true && readStream.isPaused() === false);\n"
     "const writeStream = new tty.WriteStream(1);\n"
