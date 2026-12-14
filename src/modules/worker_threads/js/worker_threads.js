@@ -117,6 +117,25 @@ class MessagePort extends EventEmitter {
   unref() {
     return this;
   }
+
+  get onmessage() {
+    const listeners = this.listeners("message");
+    return listeners.length > 0 ? listeners[0] : null;
+  }
+
+  set onmessage(handler) {
+    if (this._onmessage !== undefined) {
+      this.removeListener("message", this._onmessage);
+    }
+    this._onmessage = typeof handler === "function" ? handler : undefined;
+    if (this._onmessage !== undefined) {
+      this.on("message", this._onmessage);
+    }
+  }
+
+  [Symbol.dispose]() {
+    return this.close();
+  }
 }
 
 const broadcastRegistry = new Map();
@@ -172,6 +191,25 @@ class BroadcastChannel extends EventEmitter {
 
   unref() {
     return this;
+  }
+
+  get onmessage() {
+    const listeners = this.listeners("message");
+    return listeners.length > 0 ? listeners[0] : null;
+  }
+
+  set onmessage(handler) {
+    if (this._onmessage !== undefined) {
+      this.removeListener("message", this._onmessage);
+    }
+    this._onmessage = typeof handler === "function" ? handler : undefined;
+    if (this._onmessage !== undefined) {
+      this.on("message", this._onmessage);
+    }
+  }
+
+  [Symbol.dispose]() {
+    return this.close();
   }
 }
 

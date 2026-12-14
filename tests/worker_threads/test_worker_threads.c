@@ -84,6 +84,7 @@ static const char *const main_source =
     "    check('Worker postMessage', (await echoReply) === 'echo:hello');\n"
     "    await echoWorker.terminate();\n"
     "    check('MessageChannel delivery', channelValue === 'hello');\n"
+    "    check('MessagePort helpers', typeof channel.port1.onmessage !== 'undefined' && typeof channel.port1[Symbol.dispose] === 'function');\n"
     "    const broadcastA = new workers.BroadcastChannel('room');\n"
     "    const broadcastB = new workers.BroadcastChannel('room');\n"
     "    let broadcastValue = null;\n"
