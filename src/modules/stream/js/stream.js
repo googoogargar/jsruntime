@@ -387,15 +387,19 @@ class Readable extends Stream {
     const state = this._readableState;
     const self = this;
     state.pipes.push(destination);
+    /* Register the drain handler before the first write: middlewares such as
+     * compression can emit 'drain' synchronously inside write(). */
+    const onDrain = function () {
+      self.resume();
+    };
+    destination.on("drain", onDrain);
     this.on("data", function (chunk) {
       if (destination.write(chunk) === false) {
         self.pause();
-        destination.once("drain", function () {
-          self.resume();
-        });
       }
     });
     this.once("end", function () {
+      destination.removeListener("drain", onDrain);
       destination.end();
     });
     destination.emit("pipe", this);
