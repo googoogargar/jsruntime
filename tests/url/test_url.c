@@ -115,7 +115,7 @@ static const char *const main_source =
     "check('params array init', new URLSearchParams([['a', '1'], ['b', '2']]).toString() === 'a=1&b=2');\n"
     "check('params malformed decoding', new URLSearchParams('a=%E0%A4%A').get('a') === '\\ufffd%A');\n"
     "const httpOptions = urlToHttpOptions(new URL('https://u:p@example.com:8080/a?b=1#c'));\n"
-    "check('urlToHttpOptions', httpOptions.protocol === 'https:' && httpOptions.hostname === 'example.com' && httpOptions.port === 8080 && httpOptions.path === '/a?b=1' && httpOptions.auth === 'u:p' && httpOptions.hash === '#c');\n"
+    "check('urlToHttpOptions', httpOptions.protocol === 'https:' && httpOptions.hostname === 'example.com' && httpOptions.port === 8080 && httpOptions.path === '/a?b=1' && httpOptions.auth === 'u:p' && httpOptions.hash === '#c' && httpOptions.host === 'example.com:8080' && httpOptions.method === 'GET' && typeof httpOptions.headers === 'object');\n"
     "const fileUrl = pathToFileURL('/a/b c');\n"
     "check('pathToFileURL', fileUrl.href === 'file:///a/b%20c');\n"
     "check('fileURLToPath', fileURLToPath('file:///a/b%20c') === '/a/b c' && fileURLToPath(fileUrl) === '/a/b c');\n"

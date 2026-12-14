@@ -444,6 +444,9 @@ function urlToHttpOptions(url) {
   if (url.port !== "") {
     options.port = Number(url.port);
   }
+  options.host = url.host;
+  options.method = "GET";
+  options.headers = {};
   if (url.username !== "" || url.password !== "") {
     options.auth =
       decodeURIComponent(url.username) + ":" + decodeURIComponent(url.password);
