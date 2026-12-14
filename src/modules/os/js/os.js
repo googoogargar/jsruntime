@@ -89,7 +89,48 @@ const os = {
     return native.userInfo();
   },
   networkInterfaces: function networkInterfaces() {
-    return native.networkInterfaces();
+    const result = native.networkInterfaces();
+    for (const name of Object.keys(result)) {
+      for (const entry of result[name]) {
+        if (entry.cidr !== null && entry.cidr !== undefined) {
+          continue;
+        }
+        const netmask = entry.netmask;
+        if (typeof netmask !== "string" || netmask === "") {
+          continue;
+        }
+        const parts = entry.family === "IPv4"
+          ? netmask.split(".")
+          : null;
+        let prefix = -1;
+        if (parts !== null && parts.length === 4) {
+          let bits = 0;
+          for (const part of parts) {
+            const value = Number(part);
+            if (!Number.isFinite(value)) {
+              bits = -1;
+              break;
+            }
+            for (let bit = 7; bit >= 0; bit--) {
+              if ((value & (1 << bit)) !== 0) {
+                bits++;
+              } else {
+                bit = -1;
+                break;
+              }
+            }
+            if (bits < 0) {
+              break;
+            }
+          }
+          prefix = bits >= 0 && bits <= 32 ? bits : -1;
+        }
+        if (prefix >= 0 && typeof entry.address === "string") {
+          entry.cidr = entry.address + "/" + prefix;
+        }
+      }
+    }
+    return result;
   },
 };
 
