@@ -306,6 +306,18 @@ Object.defineProperty(globalThis, "__jsrt_module_class", {
   configurable: true,
 });
 Module.Module = Module;
+Object.defineProperty(Module, "globalPaths", {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    const proc = require("node:process");
+    return typeof proc.env.NODE_PATH === "string"
+      ? proc.env.NODE_PATH.split(":").filter(function (entry) {
+          return entry.length > 0;
+        })
+      : [];
+  },
+});
 Module.builtinModules = builtinModules;
 Module.isBuiltin = isBuiltin;
 Module.createRequire = createRequire;

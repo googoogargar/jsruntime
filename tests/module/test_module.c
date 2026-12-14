@@ -110,6 +110,7 @@ static const char *const main_module_source =
     "check('registerHooks called on require', hookCalls.indexOf('./a.js') !== -1);\n"
     "check('Module.register', typeof moduleBuiltin.register === 'function');\n"
     "check('source map API', typeof moduleBuiltin.findSourceMap === 'function' && moduleBuiltin.findSourceMap(__filename) === null && typeof moduleBuiltin.setSourceMapsEnabled === 'function');\n"
+    "check('Module.globalPaths', Array.isArray(moduleBuiltin.globalPaths));\n"
     "const lookupPaths = moduleBuiltin._nodeModulePaths('/a/b/c');\n"
     "check('Module._nodeModulePaths', lookupPaths[0] === '/a/b/c/node_modules' && lookupPaths.indexOf('/a/node_modules') !== -1 && lookupPaths[lookupPaths.length - 1] === '/node_modules');\n"
     "check('require.resolve.paths', Array.isArray(require.resolve.paths('some-package')) && require.resolve.paths('node:fs') === null);\n"

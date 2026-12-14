@@ -924,9 +924,13 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     configurable: true,
     enumerable: false,
     get: function () {
-      return mainModule !== null && mainModule.filename !== undefined
-        ? mainModule.filename
-        : process.cwd() + "/index.js";
+      if (mainModule !== null && mainModule.filename !== undefined) {
+        return mainModule.filename;
+      }
+      const proc = globalThis.process;
+      return proc !== undefined && proc !== null && typeof proc.cwd === "function"
+        ? proc.cwd() + "/index.js"
+        : "/index.js";
     },
   });
   Object.defineProperty(global, "__jsrt_module_load_main", {
