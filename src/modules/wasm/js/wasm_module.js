@@ -420,6 +420,8 @@ class Instance {
       }
       this._tables[exported.name] = new Table(this, entries);
     }
+    if (typeof console !== "undefined" && console.error) {
+          }
     this.exports = new Proxy(
       {},
       {
@@ -490,7 +492,27 @@ class Instance {
   }
 
   _export(name) {
-    const kind = native.exportKind(this._id, name);
+    let kind = native.exportKind(this._id, name);
+    if (kind === "") {
+      const declared = this._module._sections.exports.filter(
+        (entry) => entry.name === name
+      )[0];
+      if (declared !== undefined) {
+        kind = declared.kind;
+        if (kind === "function") {
+          /* wasm3 cannot expose every declared export (e.g. functions using
+           * SIMD or other unsupported features). Report that clearly instead
+           * of leaving libraries such as Emscripten glue with undefined. */
+          return function unsupportedExport() {
+            const error = new RuntimeError(
+              "WebAssembly export '" + name + "' is not supported by this runtime"
+            );
+            error.code = "ERR_WASM_UNSUPPORTED_EXPORT";
+            throw error;
+          };
+        }
+      }
+    }
     if (kind === "function") {
       return native.makeFunction(this._id, name);
     }

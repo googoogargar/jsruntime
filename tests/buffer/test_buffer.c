@@ -136,6 +136,8 @@ int main(void) {
       "try { Buffer.alloc(2).readUInt32LE(0); } catch (error) { rangeError = error; }\n"
       "check('out of range read throws', rangeError !== null && rangeError.code === 'ERR_OUT_OF_RANGE');\n"
       "check('Buffer.isAscii', Buffer.isAscii(Buffer.from('abc')) === true && Buffer.isAscii(Buffer.from([0x80])) === false);\n"
+      "const sliceBuf = Buffer.from('hello');\n"
+      "check('Buffer slices', sliceBuf.latin1Slice(0, 2) === 'he' && sliceBuf.utf8Slice(1, 3) === 'el' && sliceBuf.asciiSlice(0, 2) === 'he' && sliceBuf.hexSlice(0, 2) === '6865' && sliceBuf.base64Slice(0, 2) === 'aGU=');\n"
       "check('Buffer.isUtf8', Buffer.isUtf8(Buffer.from('h\u00e9')) === true && Buffer.isUtf8(Buffer.from([0xff])) === false);\n"
       "check('Buffer.atob/btoa', Buffer.btoa('hi') === 'aGk=' && Buffer.atob('aGk=') === 'hi');\n"
       "check('Buffer.constants', Buffer.constants.MAX_LENGTH > 0 && Buffer.constants.MAX_STRING_LENGTH > 0);\n"

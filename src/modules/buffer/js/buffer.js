@@ -1183,6 +1183,57 @@ Buffer.btoa = function btoa(data) {
   return globalThis.btoa(String(data));
 };
 
+
+/* Node's internal string-slice helpers, used by multer/busboy. */
+Buffer.prototype.latin1Slice = function latin1Slice(start, end) {
+  const length = this.length;
+  let begin = start === undefined ? 0 : Number(start);
+  let last = end === undefined ? length : Number(end);
+  if (begin < 0) begin = Math.max(length + begin, 0);
+  if (last < 0) last = Math.max(length + last, 0);
+  last = Math.min(last, length);
+  return stringFromBytes(this, Math.min(begin, length), Math.max(begin, last), "latin1");
+};
+Buffer.prototype.utf8Slice = function utf8Slice(start, end) {
+  const length = this.length;
+  let begin = start === undefined ? 0 : Number(start);
+  let last = end === undefined ? length : Number(end);
+  if (begin < 0) begin = Math.max(length + begin, 0);
+  if (last < 0) last = Math.max(length + last, 0);
+  last = Math.min(last, length);
+  return stringFromBytes(this, Math.min(begin, length), Math.max(begin, last), "utf8");
+};
+Buffer.prototype.asciiSlice = function asciiSlice(start, end) {
+  return this.latin1Slice(start, end).replace(/[^\x00-\x7f]/g, "");
+};
+Buffer.prototype.ucs2Slice = function ucs2Slice(start, end) {
+  const length = this.length;
+  let begin = start === undefined ? 0 : Number(start);
+  let last = end === undefined ? length : Number(end);
+  if (begin < 0) begin = Math.max(length + begin, 0);
+  if (last < 0) last = Math.max(length + last, 0);
+  last = Math.min(last, length);
+  return stringFromBytes(this, Math.min(begin, length), Math.max(begin, last), "utf16le");
+};
+Buffer.prototype.base64Slice = function base64Slice(start, end) {
+  const length = this.length;
+  let begin = start === undefined ? 0 : Number(start);
+  let last = end === undefined ? length : Number(end);
+  if (begin < 0) begin = Math.max(length + begin, 0);
+  if (last < 0) last = Math.max(length + last, 0);
+  last = Math.min(last, length);
+  return stringFromBytes(this, Math.min(begin, length), Math.max(begin, last), "base64");
+};
+Buffer.prototype.hexSlice = function hexSlice(start, end) {
+  const length = this.length;
+  let begin = start === undefined ? 0 : Number(start);
+  let last = end === undefined ? length : Number(end);
+  if (begin < 0) begin = Math.max(length + begin, 0);
+  if (last < 0) last = Math.max(length + last, 0);
+  last = Math.min(last, length);
+  return stringFromBytes(this, Math.min(begin, length), Math.max(begin, last), "hex");
+};
+
 module.exports = { Buffer: Buffer };
 module.exports.constants = Buffer.constants;
 module.exports.kMaxLength = kMaxLength;
