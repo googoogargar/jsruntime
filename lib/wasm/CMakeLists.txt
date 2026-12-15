@@ -18,7 +18,19 @@ target_include_directories(jsrt_wasm PUBLIC
   "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime>"
   "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/internal>"
   "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/include>"
-)
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/iwasm/include>"
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/iwasm/interpreter>"
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/iwasm/common>"
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/shared/platform/include>"
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/shared/utils>"
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core>")
+if(RUNTIME_PLATFORM STREQUAL "android")
+  target_include_directories(jsrt_wasm PRIVATE
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/shared/platform/android>")
+else()
+  target_include_directories(jsrt_wasm PRIVATE
+    "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/3rdParty/wamr/core/shared/platform/linux>")
+endif()
 target_link_libraries(jsrt_wasm PUBLIC jsrt::module jsrt::wamr)
 jsrt_c_options(jsrt_wasm)
 jsrt_precompile_depends(jsrt_wasm)

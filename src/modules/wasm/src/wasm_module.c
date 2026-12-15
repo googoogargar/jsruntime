@@ -19,6 +19,10 @@
 #include "internal/builtin_module.h"
 #include "quickjs.h"
 #include "wasm_c_api.h"
+#include "wasm_c_api_internal.h"
+#include "wasm_runtime.h"
+extern bool wasm_enlarge_table(void *module_inst, uint32 table_idx,
+                               uint32 inc_entries, uintptr_t init_val);
 
 extern const uint8_t jsrt_wasm_qbc[];
 extern const uint32_t jsrt_wasm_qbc_size;
@@ -46,6 +50,17 @@ typedef struct wasm_ref_holder {
 static wasm_ref_holder_t *ref_holders;
 
 typedef struct {
+  void *store;
+  void *module_name;
+  void *name;
+  uint16_t kind;
+  struct { void *info; void (*finalizer)(void *); } host_info;
+  void *type;
+  uint16_t table_idx_rt;
+  void *inst_comm_rt;
+} wasm_table_view_t;
+
+typedef struct {
   uint64_t id;
   wasm_context_state_t *state;
   wasm_module_t *module;
@@ -58,6 +73,9 @@ typedef struct {
   char **import_global_names;
   wasm_global_t **import_globals;
   uint32_t import_global_count;
+  char **export_table_names;
+  uint64_t *export_table_ids;
+  uint32_t export_table_count;
   jsrt_context_t *context;
 } wasm_record_t;
 
@@ -67,6 +85,19 @@ typedef struct {
   wasm_valkind_t *result_kinds;
   uint32_t result_count;
 } wasm_host_binding_t;
+
+typedef struct {
+  uint64_t id;
+  wasm_context_state_t *state;
+  wasm_table_t *table;
+  bool owned;
+  jsrt_context_t *context;
+} wasm_table_record_t;
+
+static wasm_table_record_t **tables;
+static size_t table_count;
+static size_t table_cap;
+static uint64_t next_table_id;
 
 static wasm_record_t **instances;
 static size_t instance_count;
@@ -100,6 +131,39 @@ static void remove_instance(wasm_record_t *instance) {
     instances[i] = instances[--instance_count];
     return;
   }
+}
+
+static wasm_table_record_t *find_table(uint64_t id) {
+  for (size_t i = 0; i < table_count; i++) {
+    if (tables[i]->id == id) {
+      return tables[i];
+    }
+  }
+  return NULL;
+}
+
+static uint64_t register_table(wasm_context_state_t *state, wasm_table_t *table,
+                               bool owned) {
+  if (table_count == table_cap) {
+    size_t cap = table_cap != 0 ? table_cap * 2 : 8;
+    wasm_table_record_t **grown = realloc(tables, cap * sizeof(*grown));
+    if (grown == NULL) {
+      return 0;
+    }
+    tables = grown;
+    table_cap = cap;
+  }
+  wasm_table_record_t *record = calloc(1, sizeof(*record));
+  if (record == NULL) {
+    return 0;
+  }
+  record->id = ++next_table_id;
+  record->state = state;
+  record->table = table;
+  record->owned = owned;
+  record->context = state->context;
+  tables[table_count++] = record;
+  return record->id;
 }
 
 static JSValue wasm_error(JSContext *ctx, const char *code,
@@ -420,6 +484,182 @@ static wasm_valkind_t global_kind(uint32_t type) {
   }
 }
 
+static wasm_record_t *instance_from(JSContext *ctx, JSValueConst value);
+
+/* ------------------------------------------------------------------------- */
+/* Tables                                                                    */
+/* ------------------------------------------------------------------------- */
+
+static uint64_t table_from(JSContext *ctx, JSValueConst value) {
+  int64_t id = 0;
+  if (JS_ToInt64(ctx, &id, value) < 0) {
+    return 0;
+  }
+  return (uint64_t)id;
+}
+
+static JSValue native_table_create(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_context_state_t *state = state_for(jsrt_context_owner(ctx));
+  if (state == NULL || argc < 1) {
+    return JS_ThrowTypeError(ctx, "tableCreate requires a descriptor");
+  }
+  JSValueConst descriptor = argv[0];
+  JSValue element_value = JS_GetPropertyStr(ctx, descriptor, "element");
+  JSValue initial_value = JS_GetPropertyStr(ctx, descriptor, "initial");
+  JSValue maximum_value = JS_GetPropertyStr(ctx, descriptor, "maximum");
+  const char *element = JS_ToCString(ctx, element_value);
+  uint32_t initial = 0;
+  uint32_t maximum = wasm_limits_max_default;
+  if (!JS_IsUndefined(initial_value) && !JS_IsNull(initial_value)) {
+    int32_t number = 0;
+    JS_ToInt32(ctx, &number, initial_value);
+    if (number > 0) {
+      initial = (uint32_t)number;
+    }
+  }
+  if (!JS_IsUndefined(maximum_value) && !JS_IsNull(maximum_value)) {
+    int32_t number = 0;
+    JS_ToInt32(ctx, &number, maximum_value);
+    if (number > 0) {
+      maximum = (uint32_t)number;
+    }
+  }
+  JS_FreeValue(ctx, element_value);
+  JS_FreeValue(ctx, initial_value);
+  JS_FreeValue(ctx, maximum_value);
+  wasm_valkind_t kind = WASM_EXTERNREF;
+  if (element != NULL && strcmp(element, "anyfunc") == 0) {
+    kind = WASM_FUNCREF;
+  }
+  if (element != NULL) {
+    JS_FreeCString(ctx, element);
+  }
+  wasm_limits_t limits;
+  limits.min = initial;
+  limits.max = maximum;
+  wasm_valtype_t *valtype = wasm_valtype_new(kind);
+  wasm_tabletype_t *type = wasm_tabletype_new(valtype, &limits);
+  wasm_table_t *table = wasm_table_new(state->store, type, NULL);
+  wasm_tabletype_delete(type);
+  if (table == NULL) {
+    return wasm_error(ctx, "ERR_WASM_RUNTIME", "unable to create WebAssembly.Table");
+  }
+  uint64_t id = register_table(state, table, true);
+  if (id == 0) {
+    wasm_table_delete(table);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  return JS_NewInt64(ctx, (int64_t)id);
+}
+
+static JSValue native_table_length(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_table_record_t *record = argc >= 1 ? find_table(table_from(ctx, argv[0])) : NULL;
+  if (record == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly.Table");
+  }
+  return JS_NewInt64(ctx, (int64_t)wasm_table_size(record->table));
+}
+
+static JSValue native_table_get(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_table_record_t *record = argc >= 1 ? find_table(table_from(ctx, argv[0])) : NULL;
+  if (record == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly.Table");
+  }
+  int32_t index = 0;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &index, argv[1]);
+  }
+  wasm_ref_t *ref = wasm_table_get(record->table, (wasm_table_size_t)index);
+  return value_from_wasm(ctx, &(wasm_val_t){ .kind = WASM_EXTERNREF, .of.ref = ref });
+}
+
+static JSValue native_table_set(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_table_record_t *record = argc >= 1 ? find_table(table_from(ctx, argv[0])) : NULL;
+  if (record == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly.Table");
+  }
+  int32_t index = 0;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &index, argv[1]);
+  }
+  wasm_ref_t *ref = argc >= 3 ? ref_from_value(record->state, argv[2]) : NULL;
+  bool ok = wasm_table_set(record->table, (wasm_table_size_t)index, ref);
+  return JS_NewBool(ctx, ok);
+}
+
+static JSValue native_table_grow(JSContext *ctx, JSValueConst this_val,
+                                 int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_table_record_t *record = argc >= 1 ? find_table(table_from(ctx, argv[0])) : NULL;
+  if (record == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly.Table");
+  }
+  int32_t delta = 0;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &delta, argv[1]);
+  }
+  wasm_table_view_t *view = (wasm_table_view_t *)record->table;
+  if (view->inst_comm_rt == NULL) {
+    return JS_NewInt64(ctx, -1);
+  }
+  uint32_t previous = wasm_table_size(record->table);
+  table_elem_type_t init_val = NULL_REF;
+  /* WAMR clamps exported tables without an explicit maximum to 2x their
+   * initial size by default; grow the runtime limit first. */
+  {
+    wasm_table_view_t *view2 = view;
+    WASMTableInstance *table_inst = wasm_get_table_inst(
+        (WASMModuleInstance *)view2->inst_comm_rt, view2->table_idx_rt);
+    if (table_inst != NULL && table_inst->max_size < table_inst->cur_size + (uint32_t)delta) {
+      table_inst->max_size = table_inst->cur_size + (uint32_t)delta;
+    }
+  }
+  bool ok = wasm_enlarge_table(view->inst_comm_rt,
+                               view->table_idx_rt, (uint32_t)delta, init_val);
+  return ok ? JS_NewInt64(ctx, (int64_t)previous) : JS_NewInt64(ctx, -1);
+}
+
+static JSValue native_memory_grow(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  if (instance == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  int32_t delta = 0;
+  if (argc >= 2) {
+    JS_ToInt32(ctx, &delta, argv[1]);
+  }
+  for (uint32_t i = 0; i < instance->exports.num_elems; i++) {
+    if (wasm_extern_kind(instance->exports.data[i]) == WASM_EXTERN_MEMORY) {
+      wasm_memory_t *memory = wasm_extern_as_memory(instance->exports.data[i]);
+      struct { void *store; void *module_name; void *name; uint16_t kind;
+               struct { void *info; void (*finalizer)(void *); } host_info;
+               void *type; uint16_t memory_idx_rt; void *inst_comm_rt; } *view =
+          (void *)memory;
+      if (view->inst_comm_rt == NULL) {
+        return JS_NewInt64(ctx, -1);
+      }
+      uint32_t previous = (uint32_t)wasm_memory_size(memory);
+      bool grown = wasm_enlarge_memory_with_idx((WASMModuleInstance *)view->inst_comm_rt,
+                                        (uint32_t)delta, view->memory_idx_rt);
+      if (!grown) {
+        return JS_NewInt64(ctx, -1);
+      }
+      return JS_NewInt64(ctx, (int64_t)previous);
+    }
+  }
+  return JS_NewInt64(ctx, -1);
+}
+
 /* ------------------------------------------------------------------------- */
 /* Validation / instantiation                                                */
 /* ------------------------------------------------------------------------- */
@@ -657,6 +897,19 @@ static JSValue native_instantiate(JSContext *ctx, JSValueConst this_val, int arg
     }
   }
   wasm_exporttype_vec_delete(&export_types);
+  record->export_table_names = record->export_count != 0
+      ? calloc(record->export_count, sizeof(*record->export_table_names)) : NULL;
+  record->export_table_ids = record->export_count != 0
+      ? calloc(record->export_count, sizeof(*record->export_table_ids)) : NULL;
+  for (uint32_t i = 0; i < record->export_count; i++) {
+    if (wasm_extern_kind(record->exports.data[i]) == WASM_EXTERN_TABLE) {
+      record->export_table_names[record->export_table_count] =
+          record->export_names[i];
+      record->export_table_ids[record->export_table_count] = register_table(
+          state, wasm_extern_as_table(record->exports.data[i]), false);
+      record->export_table_count++;
+    }
+  }
   record->import_global_names = import_names;
   record->import_globals = import_globals;
   record->import_global_count = import_names != NULL ? import_count : 0;
@@ -681,7 +934,29 @@ import_failed:
   return JS_EXCEPTION;
 }
 
-static wasm_record_t *instance_from(JSContext *ctx, JSValueConst value) {
+static JSValue native_table_for_export(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+  (void)this_val;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  if (instance == NULL) {
+    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  const char *name = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
+  if (name == NULL) {
+    return JS_EXCEPTION;
+  }
+  uint64_t table_id = 0;
+  for (uint32_t i = 0; i < instance->export_table_count; i++) {
+    if (strcmp(instance->export_table_names[i], name) == 0) {
+      table_id = instance->export_table_ids[i];
+      break;
+    }
+  }
+  JS_FreeCString(ctx, name);
+  return table_id != 0 ? JS_NewInt64(ctx, (int64_t)table_id) : JS_NULL;
+}
+
+wasm_record_t *instance_from(JSContext *ctx, JSValueConst value) {
   int64_t id = 0;
   if (JS_ToInt64(ctx, &id, value) < 0) {
     return NULL;
@@ -974,6 +1249,8 @@ static void wasm_cleanup(void *arg) {
     }
     free(instance->import_global_names);
     free(instance->import_globals);
+    free(instance->export_table_names);
+    free(instance->export_table_ids);
     free(instance);
   }
   wasm_ref_holder_t **holder = &ref_holders;
@@ -986,6 +1263,22 @@ static void wasm_cleanup(void *arg) {
       continue;
     }
     holder = &(*holder)->next;
+  }
+  for (size_t i = table_count; i > 0; i--) {
+    wasm_table_record_t *table = tables[i - 1];
+    if (table->context != context) {
+      continue;
+    }
+    for (size_t n = 0; n < table_count; n++) {
+      if (tables[n] == table) {
+        tables[n] = tables[--table_count];
+        break;
+      }
+    }
+    if (table->owned && table->table != NULL) {
+      wasm_table_delete(table->table);
+    }
+    free(table);
   }
   if (state != NULL) {
     if (state->store != NULL) {
@@ -1038,6 +1331,13 @@ int jsrt_wasm_install(jsrt_context_t *context) {
   DEFINE("makeFunction", native_make_function, 2);
   DEFINE("memoryBuffer", native_memory_buffer, 1);
   DEFINE("memorySize", native_memory_size, 1);
+  DEFINE("memoryGrow", native_memory_grow, 2);
+  DEFINE("tableCreate", native_table_create, 1);
+  DEFINE("tableLength", native_table_length, 1);
+  DEFINE("tableGet", native_table_get, 2);
+  DEFINE("tableSet", native_table_set, 3);
+  DEFINE("tableGrow", native_table_grow, 3);
+  DEFINE("tableForExport", native_table_for_export, 2);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_wasm", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

@@ -57,8 +57,13 @@ class Memory {
     return native.memorySize(this._instanceId);
   }
 
-  grow() {
-    throw new CompileError("WebAssembly.Memory.grow is not supported");
+  grow(delta) {
+    const previous = native.memoryGrow !== undefined
+      ? native.memoryGrow(this._instanceId, Number(delta)) : -1;
+    if (previous < 0) {
+      throw new RuntimeError("WebAssembly.Memory.grow failed");
+    }
+    return previous;
   }
 }
 
@@ -369,29 +374,98 @@ function parseWasmTables(bytes) {
 }
 
 class Table {
-  constructor(instance, entries) {
-    this._instance = instance;
-    this._entries = entries;
+  constructor(descriptor, value) {
+    if (descriptor !== null && typeof descriptor === "object" &&
+        descriptor._wasmTableId !== undefined) {
+      this._tableId = descriptor._wasmTableId;
+      this._instance = value;
+      this._entries = descriptor.entries;
+      this._element = descriptor.element;
+      return;
+    }
+    const element = descriptor !== null && typeof descriptor === "object"
+      ? descriptor.element : undefined;
+    if (element !== "anyfunc" && element !== "funcref" && element !== "externref") {
+      throw new TypeError("Invalid WebAssembly.Table element type");
+    }
+    const initialValue = descriptor !== null && typeof descriptor === "object"
+      ? descriptor.initial : undefined;
+    const initial = Number(initialValue) || 0;
+    const maximumValue = descriptor !== null && typeof descriptor === "object"
+      ? descriptor.maximum : undefined;
+    const maximum = maximumValue === undefined ? undefined : Number(maximumValue);
+    if (maximum !== undefined && initial > maximum) {
+      throw new RangeError("WebAssembly.Table initial exceeds maximum");
+    }
+    this._tableId = undefined;
+    this._entries = new Array(initial).fill(null);
+    this._maximum = maximum;
+    this._element = element;
+    this._init = value;
   }
 
   get length() {
+    if (this._tableId !== undefined) {
+      return native.tableLength(this._tableId);
+    }
     return this._entries.length;
   }
 
   get(index) {
-    const entry = this._entries[Number(index)];
-    if (entry === undefined || entry === null) {
-      return null;
+    const position = Number(index);
+    if (this._tableId !== undefined) {
+      if (position < this._entries.length) {
+        const entry = this._entries[position];
+        if (entry !== undefined && entry !== null && this._instance !== null) {
+          return this._instance.exports[entry];
+        }
+      }
+      return native.tableGet(this._tableId, position);
     }
-    return this._instance.exports[entry];
+    return position < this._entries.length ? this._entries[position] : null;
   }
 
-  set() {
-    throw new RuntimeError("WebAssembly.Table.set is not supported");
+  set(index, value) {
+    const position = Number(index);
+    if (this._tableId !== undefined) {
+      const ok = native.tableSet(this._tableId, position, value);
+      if (!ok) {
+        throw new RangeError("Table.set index out of bounds");
+      }
+      if (position < this._entries.length) {
+        this._entries[position] = null;
+      }
+      return undefined;
+    }
+    if (position >= this._entries.length) {
+      throw new RangeError("Table.set index out of bounds");
+    }
+    this._entries[position] = value;
+    return undefined;
   }
 
-  grow() {
-    throw new RuntimeError("WebAssembly.Table.grow is not supported");
+  grow(delta, value) {
+    const amount = Number(delta);
+    const previous = this._entries.length;
+    if (amount < 0 ||
+        (this._maximum !== undefined && previous + amount > this._maximum)) {
+      throw new RangeError("WebAssembly.Table.grow failed");
+    }
+    if (this._tableId !== undefined) {
+      const nativePrevious = native.tableGrow(this._tableId, amount, value);
+      if (nativePrevious < 0) {
+        throw new RangeError("WebAssembly.Table.grow failed");
+      }
+      for (let i = 0; i < amount; i++) {
+        this._entries.push(null);
+      }
+      return nativePrevious;
+    }
+    const init = value === undefined ? this._init : value;
+    for (let i = 0; i < amount; i++) {
+      this._entries.push(init === undefined ? null : init);
+    }
+    return previous;
   }
 }
 
@@ -419,7 +493,13 @@ class Instance {
           entries.push(tableInfo.functionNames[segment.functions[f]] || null);
         }
       }
-      this._tables[exported.name] = new Table(this, entries);
+      const tableId = native.tableForExport !== undefined
+        ? native.tableForExport(this._id, exported.name) : null;
+      this._tables[exported.name] = new Table({
+        _wasmTableId: tableId !== null && tableId !== undefined ? tableId : undefined,
+        element: "anyfunc",
+        entries: entries,
+      }, this);
     }
     if (typeof console !== "undefined" && console.error) {
           }

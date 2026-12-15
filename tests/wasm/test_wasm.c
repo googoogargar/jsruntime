@@ -75,6 +75,8 @@ static const char *const main_source =
     "    for (const descriptor of exportDescriptors) { exportKinds[descriptor.name] = descriptor.kind; }\n"
     "    check('Module.exports', exportKinds.add === 'function' && exportKinds.memory === 'memory');\n"
     "    check('streaming compile', typeof WebAssembly.compileStreaming === 'function' && typeof WebAssembly.instantiateStreaming === 'function');\n"
+    "    const standaloneTable = new WebAssembly.Table({ element: 'externref', initial: 1 });\n"
+    "    check('standalone table', standaloneTable.length === 1 && standaloneTable.grow(2) === 1 && standaloneTable.length === 3);\n"
     "    const refBytes = Uint8Array.from(atob('AGFzbQEAAAABCgJgAW8Bf2AAAX8CCQEDZW52AWYAAAMCAQEHBQEBZwABCgYBBABBKgs='), (c) => c.charCodeAt(0));\n"
     "    const refInstance = new WebAssembly.Instance(new WebAssembly.Module(refBytes), { env: { f: (x) => (x === null ? 0 : 1) } });\n"
     "    check('externref import', refInstance.exports.g() === 42);\n"
