@@ -163,6 +163,28 @@ class ZlibTransform extends Transform {
         },
       })
     );
+    this._settings = settings;
+    this._chunks = chunks;
+    this._operation = operation;
+    this._flushed = false;
+  }
+
+  flush() {
+    if (this._chunks.length === 0) {
+      return this;
+    }
+    try {
+      const input = Buffer.concat(this._chunks);
+      this._chunks.length = 0;
+      const output = syncOperation(this._operation, input, this._settings || {});
+      if (output.length > 0) {
+        this.push(output);
+      }
+      this._flushed = true;
+    } catch (error) {
+      this.emit("error", error);
+    }
+    return this;
   }
 }
 

@@ -199,6 +199,8 @@ static const char *const main_source =
     "    check('dynamic import node: builtin', typeof builtinNs.basename === 'function');\n"
     "    const bareBuiltinNs = await import('path');\n"
     "    check('dynamic import bare builtin', typeof bareBuiltinNs.join === 'function');\n"
+    "    const bareReNs = await import('./esm_reexport.mjs');\n"
+    "    check('dynamic import bare re-export', bareReNs.reValue === 41 && bareReNs.extra === 're');\n"
     "    const depNs = await import('./esm_dep.mjs');\n"
     "    check('dynamic import relative ESM', depNs.value === 40);\n"
     "    const fileNs = await import('file://' + require('node:path').join(__dirname, 'esm_dep.mjs'));\n"
@@ -247,6 +249,21 @@ int main(void) {
   write_text(tla_dep_path, tla_dep_source);
   write_text(tla_main_path, tla_main_source);
   char cjs_dynamic_path[4096];
+  char reexport_path[4096];
+  char dep_dir[4096];
+  char dep_pkg[4096];
+  char dep_index[4096];
+  snprintf(reexport_path, sizeof(reexport_path), "%s/esm_reexport.mjs", directory);
+  char node_modules_dir[4096];
+  snprintf(node_modules_dir, sizeof(node_modules_dir), "%s/node_modules", directory);
+  mkdir(node_modules_dir, 0777);
+  snprintf(dep_dir, sizeof(dep_dir), "%s/node_modules/esm-dep", directory);
+  snprintf(dep_pkg, sizeof(dep_pkg), "%s/package.json", dep_dir);
+  snprintf(dep_index, sizeof(dep_index), "%s/index.mjs", dep_dir);
+  mkdir(dep_dir, 0777);
+  write_text(dep_pkg, "{\"name\":\"esm-dep\",\"type\":\"module\",\"main\":\"index.mjs\"}\n");
+  write_text(dep_index, "export const reValue = 41;\n");
+  write_text(reexport_path, "export { reValue } from 'esm-dep';\nexport const extra = 're';\n");
   snprintf(cjs_dynamic_path, sizeof(cjs_dynamic_path), "%s/cjs_dynamic.js", directory);
   write_text(cjs_dynamic_path, cjs_dynamic_source);
   char cjs_import_path[4096];

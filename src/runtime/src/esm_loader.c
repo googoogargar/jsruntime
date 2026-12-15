@@ -154,6 +154,12 @@ static char *module_normalize(JSContext *ctx, const char *base_name,
   }
   char *owned_base = NULL;
   base_name = dynamic_base(ctx, base_name, &owned_base);
+  {
+    JSValue globals = JS_GetGlobalObject(ctx);
+    JSValue base_value = JS_NewString(ctx, base_name != NULL ? base_name : "");
+    JS_SetPropertyStr(ctx, globals, "__jsrt_esm_current_base", base_value);
+    JS_FreeValue(ctx, globals);
+  }
   if (strncmp(name, "node:", 5) == 0) {
     return js_strdup_ctx(ctx, name);
   }
@@ -166,6 +172,29 @@ static char *module_normalize(JSContext *ctx, const char *base_name,
     free(resolved);
     free(owned_base);
     return copy;
+  }
+  {
+    JSValue globals = JS_GetGlobalObject(ctx);
+    JSValue spec = JS_NewString(ctx, name);
+    JSValue base_value = JS_NewString(ctx, base_name != NULL ? base_name : "");
+    JSValue resolved = call_hidden(ctx, "__jsrt_esm_resolve", 2,
+                                   (JSValueConst[]){spec, base_value});
+    JS_FreeValue(ctx, spec);
+    JS_FreeValue(ctx, base_value);
+    JS_FreeValue(ctx, globals);
+    if (JS_IsString(resolved)) {
+      const char *text = JS_ToCString(ctx, resolved);
+      if (text != NULL && strcmp(text, name) != 0) {
+        char *copy = js_strdup_ctx(ctx, text);
+        JS_FreeCString(ctx, text);
+        JS_FreeValue(ctx, resolved);
+        return copy;
+      }
+      if (text != NULL) {
+        JS_FreeCString(ctx, text);
+      }
+    }
+    JS_FreeValue(ctx, resolved);
   }
   {
     char base_directory[PATH_MAX];
@@ -873,13 +902,23 @@ static JSModuleDef *module_loader(JSContext *ctx, const char *module_name,
         strncmp(name, "file://", 7) != 0) {
       JSValue spec = JS_NewString(ctx, name);
       char *fallback_base = NULL;
-      const char *base_path = dynamic_base(ctx, NULL, &fallback_base);
-      JSValue base = JS_NewString(ctx, base_path);
+      JSValue globals = JS_GetGlobalObject(ctx);
+      JSValue base_value = JS_GetPropertyStr(ctx, globals,
+                                             "__jsrt_esm_current_base");
+      const char *base_path = JS_IsString(base_value)
+        ? JS_ToCString(ctx, base_value) : NULL;
+      JS_FreeValue(ctx, base_value);
+      JS_FreeValue(ctx, globals);
+      const char *borrowed_base = base_path;
+      JSValue base = JS_NewString(ctx, base_path != NULL ? base_path : "");
       JSValue resolved = call_hidden(ctx, "__jsrt_esm_resolve", 2,
                                      (JSValueConst[]){spec, base});
       JS_FreeValue(ctx, spec);
       JS_FreeValue(ctx, base);
       free(fallback_base);
+      if (base_path != NULL) {
+        JS_FreeCString(ctx, borrowed_base);
+      }
       if (JS_IsString(resolved)) {
         const char *text = JS_ToCString(ctx, resolved);
         if (text != NULL && strcmp(text, name) != 0) {
