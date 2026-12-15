@@ -10,7 +10,7 @@ LLM AGENTS ARE PROHIBITED FROM MODIFYING IT WITHOUT AUTHORIZATION
 
 仓库结构：monorepo，所有非npm管理的第三方依赖以submodule形式添加在3rdParty路径之下，检出至最新发布分支。每个子项目源码分别占据一个独立路径。无论是第三方依赖还是子项目，其构建系统置于lib/<名称>下，产物输出到build/<名称>下，产物路径遵循标准的bin include lib结构
 
-c/cpp依赖：sqlite，llhttp，nghttp2，ada-url，wasm3，zstd，brotli。ada-url和sqlite直接引入原始仓库，在本地进行amalgamation，而不是直接下载amalgamation产物
+c/cpp依赖：sqlite，llhttp，nghttp2，ada-url，WAMR，zstd，brotli。ada-url和sqlite直接引入原始仓库，在本地进行amalgamation，而不是直接下载amalgamation产物
 
 需要额外链接的系统库：libpthread，libz
 
@@ -28,7 +28,7 @@ java依赖：okhttp5，构建时连同依赖打包为单jar
 
 napi子项目：提供napi原生模块加载的能力，仅实现napi接口与uv接口（以通用线程池虚拟），不实现旧式v8接口
 
-wasm子项目：集成wasm运行时，实现web标准的WebAssembly接口面，禁用jit
+wasm子项目：集成WAMR运行时，实现web标准的WebAssembly接口面，禁用jit
 
 以下模块（注：各自为一个子项目）严格对照nodejs行为实现：assert，async context，async hooks，buffer，domain，events，module，stream/iter，path，punycode，querystrings，stream，string decoder，timers，url，utils，vm，web streams api
 
