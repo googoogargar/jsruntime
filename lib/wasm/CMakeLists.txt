@@ -1,4 +1,4 @@
-# node:wasm builtin module: wasm3 interpreter + WebAssembly JS API.
+# node:wasm builtin module: WAMR interpreter + WebAssembly JS API.
 #
 # Products (build/wasm/):
 #   lib/libjsrt_wasm.a
@@ -17,8 +17,9 @@ target_include_directories(jsrt_wasm PUBLIC
   "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/modules/module>"
   "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime>"
   "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/internal>"
-  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/include>")
-target_link_libraries(jsrt_wasm PUBLIC jsrt::module jsrt::wasm3)
+  "$<BUILD_INTERFACE:${RUNTIME_ROOT_DIR}/src/runtime/include>"
+)
+target_link_libraries(jsrt_wasm PUBLIC jsrt::module jsrt::wamr)
 jsrt_c_options(jsrt_wasm)
 jsrt_precompile_depends(jsrt_wasm)
 

@@ -18,7 +18,7 @@ PINS=(
   "llhttp|https://github.com/nodejs/llhttp.git|tag|release/v9.5.0|ef74aca5c673d6f682214a63ec9f5d23aff977f4"
   "nghttp2|https://github.com/nghttp2/nghttp2.git|tag|v1.71.0|80dcb8140af050fac91a7e6af4fc6dd013404bd1"
   "ada|https://github.com/ada-url/ada.git|tag|v4.1.1|75f282df6bdc87dcb8c1e0b25065915cbe1b4a28"
-  "wasm3|https://github.com/wasm3/wasm3.git|tag|v0.9.1-beta.1|ac3c1dd1386e83be7de548211efd02805eb1dcee"
+  "wamr|https://github.com/bytecodealliance/wasm-micro-runtime.git|tag|WAMR-2.4.6|0fa421193212b3fb45c7f59ec53662cc2851fcc7"
   "zstd|https://github.com/facebook/zstd.git|tag|v1.6.0|916e8e70b33317d469a41ee837e47317807815c8"
   "brotli|https://github.com/google/brotli.git|tag|v1.2.1|db24a98aed38a16de78cc05ca15cdd8dc2a0d92d"
   "node-api-headers|https://github.com/nodejs/node-api-headers.git|tag|v1.9.0|8d0ef96a771d67f79b5436604d8c697ea70b618e"

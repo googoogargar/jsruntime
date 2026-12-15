@@ -1,9 +1,10 @@
 /*
- * node:wasm C side — WebAssembly through the wasm3 interpreter (no JIT).
+ * node:wasm C side — WebAssembly through the WAMR interpreter (no JIT).
  *
- * Modules are validated/instantiated by parsing with wasm3. Function exports
- * are exposed as JavaScript functions with scalar arguments/results, and the
- * module's linear memory is exposed through an external ArrayBuffer view.
+ * Modules are loaded and instantiated with the WAMR C API. Host functions and
+ * globals are linked from JavaScript import objects before instantiation.
+ * Exported functions accept/return scalar values and externrefs; linear memory
+ * is exposed as an ArrayBuffer view.
  */
 #define _GNU_SOURCE
 #include "wasm/module.h"
@@ -17,27 +18,72 @@
 #include "context.h"
 #include "internal/builtin_module.h"
 #include "quickjs.h"
-#include "wasm3.h"
+#include "wasm_c_api.h"
 
 extern const uint8_t jsrt_wasm_qbc[];
 extern const uint32_t jsrt_wasm_qbc_size;
 
+typedef struct wasm_context_state {
+  jsrt_context_t *context;
+  wasm_engine_t *engine;
+  wasm_store_t *store;
+  struct wasm_context_state *next;
+} wasm_context_state_t;
+
+static wasm_context_state_t *contexts;
+
+typedef struct wasm_ref_box {
+  JSContext *ctx;
+  JSValue value;
+} wasm_ref_box_t;
+
+typedef struct wasm_ref_holder {
+  wasm_context_state_t *state;
+  wasm_ref_t *ref;
+  struct wasm_ref_holder *next;
+} wasm_ref_holder_t;
+
+static wasm_ref_holder_t *ref_holders;
+
 typedef struct {
   uint64_t id;
-  IM3Environment env;
-  IM3Runtime runtime;
-  IM3Module module;
-  uint8_t *wasm_bytes; /* wasm3 keeps pointers into the source bytes */
-  size_t wasm_len;
+  wasm_context_state_t *state;
+  wasm_module_t *module;
+  wasm_instance_t *instance;
+  wasm_extern_vec_t exports;
+  wasm_extern_vec_t externs;
+  char **export_names;
+  uint32_t export_kinds; /* bitmask: 1<<index records a non-function export */
+  uint32_t export_count;
+  char **import_global_names;
+  wasm_global_t **import_globals;
+  uint32_t import_global_count;
   jsrt_context_t *context;
-} wasm_instance_t;
+} wasm_record_t;
 
-static wasm_instance_t **instances;
+typedef struct {
+  wasm_context_state_t *state;
+  JSValue callback;
+  wasm_valkind_t *result_kinds;
+  uint32_t result_count;
+} wasm_host_binding_t;
+
+static wasm_record_t **instances;
 static size_t instance_count;
 static size_t instance_cap;
 static uint64_t next_id;
 
-static wasm_instance_t *find_instance(uint64_t id) {
+static wasm_context_state_t *state_for(jsrt_context_t *context) {
+  for (wasm_context_state_t *state = contexts; state != NULL;
+       state = state->next) {
+    if (state->context == context) {
+      return state;
+    }
+  }
+  return NULL;
+}
+
+static wasm_record_t *find_instance(uint64_t id) {
   for (size_t i = 0; i < instance_count; i++) {
     if (instances[i]->id == id) {
       return instances[i];
@@ -46,7 +92,7 @@ static wasm_instance_t *find_instance(uint64_t id) {
   return NULL;
 }
 
-static void remove_instance(wasm_instance_t *instance) {
+static void remove_instance(wasm_record_t *instance) {
   for (size_t i = 0; i < instance_count; i++) {
     if (instances[i] != instance) {
       continue;
@@ -56,7 +102,8 @@ static void remove_instance(wasm_instance_t *instance) {
   }
 }
 
-static JSValue wasm_error(JSContext *ctx, const char *code, const char *message) {
+static JSValue wasm_error(JSContext *ctx, const char *code,
+                          const char *message) {
   JSValue error = JS_NewError(ctx);
   if (JS_IsException(error)) {
     return error;
@@ -65,6 +112,8 @@ static JSValue wasm_error(JSContext *ctx, const char *code, const char *message)
                             JS_NewString(ctx, message != NULL ? message : "wasm error"),
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_DefinePropertyValueStr(ctx, error, "code", JS_NewString(ctx, code),
+                            JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(ctx, error, "name", JS_NewString(ctx, code),
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   return JS_Throw(ctx, error);
 }
@@ -107,6 +156,270 @@ static int bytes_from_value(JSContext *ctx, JSValueConst value, uint8_t **out,
   return 0;
 }
 
+static void set_binary(wasm_byte_vec_t *binary, uint8_t *bytes, size_t length) {
+  binary->size = length;
+  binary->data = bytes;
+  binary->num_elems = length;
+  binary->size_of_elem = 1;
+  binary->lock = NULL;
+}
+
+static char *name_copy(const wasm_name_t *name) {
+  size_t length = name != NULL ? name->num_elems : 0;
+  char *out = malloc(length + 1);
+  if (out == NULL) {
+    return NULL;
+  }
+  if (length > 0) {
+    memcpy(out, name->data, length);
+  }
+  out[length] = '\0';
+  return out;
+}
+
+static JSValue value_from_wasm(JSContext *ctx, const wasm_val_t *value);
+
+static void ref_box_finalizer(void *data) {
+  wasm_ref_box_t *box = data;
+  if (box == NULL) {
+    return;
+  }
+  JS_FreeValue(box->ctx, box->value);
+  free(box);
+}
+
+static wasm_ref_t *ref_from_value(wasm_context_state_t *state,
+                                  JSValueConst value) {
+  if (JS_IsNull(value) || JS_IsUndefined(value)) {
+    return NULL;
+  }
+  wasm_foreign_t *foreign = wasm_foreign_new(state->store);
+  if (foreign == NULL) {
+    return NULL;
+  }
+  wasm_ref_t *ref = wasm_foreign_as_ref(foreign);
+  if (ref == NULL) {
+    return NULL;
+  }
+  wasm_ref_box_t *box = malloc(sizeof(*box));
+  if (box == NULL) {
+    wasm_ref_delete(ref);
+    return NULL;
+  }
+  box->ctx = jsrt_context_js(state->context);
+  box->value = JS_DupValue(box->ctx, value);
+  wasm_ref_set_host_info_with_finalizer(ref, box, ref_box_finalizer);
+  wasm_ref_holder_t *holder = calloc(1, sizeof(*holder));
+  if (holder != NULL) {
+    holder->state = state;
+    holder->ref = ref;
+    holder->next = ref_holders;
+    ref_holders = holder;
+  }
+  return ref;
+}
+
+static bool value_to_wasm(JSContext *ctx, wasm_context_state_t *state,
+                          JSValueConst value, wasm_valkind_t kind,
+                          wasm_val_t *out) {
+  memset(out, 0, sizeof(*out));
+  out->kind = kind;
+  switch (kind) {
+    case WASM_I32: {
+      int32_t number = 0;
+      if (JS_ToInt32(ctx, &number, value) < 0) {
+        return false;
+      }
+      out->of.i32 = number;
+      return true;
+    }
+    case WASM_I64: {
+      int64_t number = 0;
+      if (JS_ToBigInt64(ctx, &number, value) < 0) {
+        return false;
+      }
+      out->of.i64 = number;
+      return true;
+    }
+    case WASM_F32: {
+      double number = 0;
+      if (JS_ToFloat64(ctx, &number, value) < 0) {
+        return false;
+      }
+      out->of.f32 = (float)number;
+      return true;
+    }
+    case WASM_F64: {
+      double number = 0;
+      if (JS_ToFloat64(ctx, &number, value) < 0) {
+        return false;
+      }
+      out->of.f64 = number;
+      return true;
+    }
+    case WASM_EXTERNREF:
+    case WASM_FUNCREF: {
+      out->of.ref = ref_from_value(state, value);
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+static JSValue value_from_wasm(JSContext *ctx, const wasm_val_t *value) {
+  switch (value->kind) {
+    case WASM_I32:
+      return JS_NewInt32(ctx, value->of.i32);
+    case WASM_I64:
+      return JS_NewBigInt64(ctx, value->of.i64);
+    case WASM_F32:
+      return JS_NewFloat64(ctx, value->of.f32);
+    case WASM_F64:
+      return JS_NewFloat64(ctx, value->of.f64);
+    case WASM_EXTERNREF:
+    case WASM_FUNCREF: {
+      if (value->of.ref == NULL) {
+        return JS_NULL;
+      }
+      wasm_ref_box_t *box = wasm_ref_get_host_info(value->of.ref);
+      if (box == NULL || box->ctx != ctx) {
+        return JS_NULL;
+      }
+      return JS_DupValue(ctx, box->value);
+    }
+    default:
+      return JS_UNDEFINED;
+  }
+}
+
+static JSValue wasm_module_error(JSContext *ctx, wasm_store_t *store,
+                                 wasm_trap_t *trap, const char *fallback) {
+  char message[256];
+  snprintf(message, sizeof(message), "%s", fallback);
+  if (trap != NULL) {
+    wasm_name_t text = {0};
+    wasm_trap_message(trap, &text);
+    if (text.data != NULL && text.num_elems > 0) {
+      size_t length = text.num_elems < sizeof(message) - 1
+                          ? text.num_elems : sizeof(message) - 1;
+      memcpy(message, text.data, length);
+      message[length] = '\0';
+    }
+    wasm_byte_vec_delete(&text);
+    wasm_trap_delete(trap);
+  }
+  return wasm_error(ctx, "ERR_WASM_RUNTIME", message);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Host function imports                                                     */
+/* ------------------------------------------------------------------------- */
+
+static wasm_trap_t *host_callback(void *env, const wasm_val_vec_t *args,
+                                  wasm_val_vec_t *results) {
+  wasm_host_binding_t *binding = env;
+  if (binding == NULL) {
+    return NULL;
+  }
+  JSContext *ctx = jsrt_context_js(binding->state->context);
+  JSValue argv[32];
+  int argc = args != NULL && args->num_elems < 32
+                 ? (int)args->num_elems : 0;
+  for (int i = 0; i < argc; i++) {
+    argv[i] = value_from_wasm(ctx, &args->data[i]);
+  }
+  JSValue result = JS_Call(ctx, binding->callback, JS_UNDEFINED, argc, argv);
+  for (int i = 0; i < argc; i++) {
+    JS_FreeValue(ctx, argv[i]);
+  }
+  wasm_trap_t *trap = NULL;
+  if (JS_IsException(result)) {
+    JSValue exception = JS_GetException(ctx);
+    const char *text = JS_ToCString(ctx, exception);
+    wasm_name_t message = {0};
+    wasm_name_new_from_string(&message, text != NULL ? text : "host function threw");
+    trap = wasm_trap_new(binding->state->store, &message);
+    wasm_byte_vec_delete(&message);
+    if (text != NULL) {
+      JS_FreeCString(ctx, text);
+    }
+    JS_FreeValue(ctx, exception);
+    JS_FreeValue(ctx, result);
+    return trap;
+  }
+  if (results != NULL && results->size > 0) {
+    JSValue values[4];
+    uint32_t count = results->size < 4 ? (uint32_t)results->size : 4;
+    if (count == 1) {
+      values[0] = result;
+    } else {
+      for (uint32_t i = 0; i < count; i++) {
+        values[i] = JS_GetPropertyUint32(ctx, result, i);
+      }
+      JS_FreeValue(ctx, result);
+    }
+    for (uint32_t i = 0; i < count; i++) {
+      wasm_valkind_t kind = binding->result_kinds != NULL && i < binding->result_count
+                                ? binding->result_kinds[i] : WASM_I32;
+      if (!value_to_wasm(ctx, binding->state, values[i], kind,
+                         &results->data[i])) {
+        memset(&results->data[i], 0, sizeof(wasm_val_t));
+        results->data[i].kind = kind;
+      }
+      JS_FreeValue(ctx, values[i]);
+    }
+    results->num_elems = count;
+  } else {
+    JS_FreeValue(ctx, result);
+  }
+  return NULL;
+}
+
+static void host_binding_finalizer(void *data) {
+  wasm_host_binding_t *binding = data;
+  if (binding == NULL) {
+    return;
+  }
+  JS_FreeValue(jsrt_context_js(binding->state->context), binding->callback);
+  free(binding->result_kinds);
+  free(binding);
+}
+
+static JSValue lookup_import(JSContext *ctx, JSValueConst imports,
+                             const char *module_name, const char *field_name) {
+  JSValue namespace = JS_GetPropertyStr(ctx, imports, module_name);
+  if (JS_IsException(namespace)) {
+    return namespace;
+  }
+  JSValue value = JS_UNDEFINED;
+  if (JS_IsObject(namespace)) {
+    value = JS_GetPropertyStr(ctx, namespace, field_name);
+  }
+  JS_FreeValue(ctx, namespace);
+  return value;
+}
+
+static uint32_t global_type_id(wasm_valkind_t kind) {
+  switch (kind) {
+    case WASM_I32: return 1;
+    case WASM_I64: return 2;
+    case WASM_F32: return 3;
+    case WASM_F64: return 4;
+    default: return 0;
+  }
+}
+
+static wasm_valkind_t global_kind(uint32_t type) {
+  switch (type) {
+    case 1: return WASM_I32;
+    case 2: return WASM_I64;
+    case 3: return WASM_F32;
+    case 4: return WASM_F64;
+    default: return WASM_I32;
+  }
+}
+
 /* ------------------------------------------------------------------------- */
 /* Validation / instantiation                                                */
 /* ------------------------------------------------------------------------- */
@@ -114,7 +427,8 @@ static int bytes_from_value(JSContext *ctx, JSValueConst value, uint8_t **out,
 static JSValue native_validate(JSContext *ctx, JSValueConst this_val, int argc,
                                JSValueConst *argv) {
   (void)this_val;
-  if (argc < 1) {
+  wasm_context_state_t *state = state_for(jsrt_context_owner(ctx));
+  if (state == NULL || argc < 1) {
     return JS_FALSE;
   }
   uint8_t *bytes = NULL;
@@ -122,18 +436,9 @@ static JSValue native_validate(JSContext *ctx, JSValueConst this_val, int argc,
   if (bytes_from_value(ctx, argv[0], &bytes, &length) != 0) {
     return JS_ThrowTypeError(ctx, "WebAssembly bytes must be a Buffer or typed array");
   }
-  IM3Environment env = m3_NewEnvironment();
-  if (env == NULL) {
-    free(bytes);
-    return JS_ThrowOutOfMemory(ctx);
-  }
-  IM3Module module = NULL;
-  M3Result result = m3_ParseModule(env, &module, bytes, (uint32_t)length);
-  bool valid = result == m3Err_none;
-  if (module != NULL) {
-    m3_FreeModule(module);
-  }
-  m3_FreeEnvironment(env);
+  wasm_byte_vec_t binary;
+  set_binary(&binary, bytes, length);
+  bool valid = wasm_module_validate(state->store, &binary);
   free(bytes);
   return JS_NewBool(ctx, valid);
 }
@@ -141,70 +446,242 @@ static JSValue native_validate(JSContext *ctx, JSValueConst this_val, int argc,
 static JSValue native_instantiate(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
+  wasm_context_state_t *state = state_for(jsrt_context_owner(ctx));
+  if (state == NULL) {
+    return wasm_error(ctx, "ERR_WASM_RUNTIME", "WebAssembly runtime unavailable");
+  }
   if (argc < 1) {
     return JS_ThrowTypeError(ctx, "instantiate requires module bytes");
   }
+  JSValueConst imports_object = argc >= 2 ? argv[1] : JS_UNDEFINED;
   uint8_t *bytes = NULL;
   size_t length = 0;
   if (bytes_from_value(ctx, argv[0], &bytes, &length) != 0) {
     return JS_ThrowTypeError(ctx, "WebAssembly bytes must be a Buffer or typed array");
   }
-  IM3Environment env = m3_NewEnvironment();
-  if (env == NULL) {
-    free(bytes);
+  wasm_byte_vec_t binary;
+  set_binary(&binary, bytes, length);
+  wasm_module_t *module = wasm_module_new(state->store, &binary);
+  free(bytes);
+  if (module == NULL) {
+    return wasm_error(ctx, "ERR_WASM_COMPILE",
+                      "WebAssembly.Module(): Compilation failed");
+  }
+
+  wasm_importtype_vec_t declared = {0};
+  wasm_module_imports(module, &declared);
+  wasm_extern_t **external = declared.num_elems != 0
+      ? calloc(declared.num_elems, sizeof(*external)) : NULL;
+  if (declared.num_elems != 0 && external == NULL) {
+    wasm_importtype_vec_delete(&declared);
+    wasm_module_delete(module);
     return JS_ThrowOutOfMemory(ctx);
   }
-  IM3Runtime runtime = m3_NewRuntime(env, 64 * 1024, NULL);
-  if (runtime == NULL) {
-    m3_FreeEnvironment(env);
-    free(bytes);
-    return JS_ThrowOutOfMemory(ctx);
+  char **import_names = declared.num_elems != 0
+      ? calloc(declared.num_elems, sizeof(*import_names)) : NULL;
+  wasm_global_t **import_globals = declared.num_elems != 0
+      ? calloc(declared.num_elems, sizeof(*import_globals)) : NULL;
+  uint32_t import_count = 0;
+  for (uint32_t i = 0; i < declared.num_elems; i++) {
+    wasm_importtype_t *entry = declared.data[i];
+    const wasm_externtype_t *type = wasm_importtype_type(entry);
+    if (type == NULL) {
+      continue;
+    }
+    char *module_name = name_copy(wasm_importtype_module(entry));
+    char *field_name = name_copy(wasm_importtype_name(entry));
+    if (module_name == NULL || field_name == NULL) {
+      free(module_name);
+      free(field_name);
+      wasm_error(ctx, "ERR_WASM_LINK", "invalid WebAssembly import name");
+      goto import_failed;
+    }
+    JSValue host = lookup_import(ctx, imports_object, module_name, field_name);
+    if (JS_IsException(host)) {
+      JS_FreeValue(ctx, host);
+      free(module_name);
+      free(field_name);
+      wasm_error(ctx, "ERR_WASM_LINK", "invalid WebAssembly import object");
+      goto import_failed;
+    }
+    wasm_externkind_t kind = wasm_externtype_kind(type);
+    if (kind == WASM_EXTERN_FUNC) {
+      if (!JS_IsFunction(ctx, host)) {
+        JS_FreeValue(ctx, host);
+        char message[256];
+        snprintf(message, sizeof(message), "Missing import %s.%s",
+                 module_name, field_name);
+        wasm_error(ctx, "ERR_WASM_LINK", message);
+        free(module_name);
+        free(field_name);
+        goto import_failed;
+      }
+      const wasm_functype_t *declared_type =
+          wasm_externtype_as_functype_const(type);
+      wasm_functype_t *functype = wasm_functype_copy(declared_type);
+      if (functype == NULL) {
+        JS_FreeValue(ctx, host);
+        free(module_name);
+        free(field_name);
+        wasm_error(ctx, "ERR_WASM_LINK", "invalid import signature");
+        goto import_failed;
+      }
+      const wasm_valtype_vec_t *results = wasm_functype_results(functype);
+      wasm_host_binding_t *binding = calloc(1, sizeof(*binding));
+      if (binding == NULL) {
+        wasm_functype_delete(functype);
+        JS_FreeValue(ctx, host);
+        free(module_name);
+        free(field_name);
+        JS_ThrowOutOfMemory(ctx);
+        goto import_failed;
+      }
+      binding->state = state;
+      binding->callback = JS_DupValue(ctx, host);
+      binding->result_count = results != NULL ? (uint32_t)results->num_elems : 0;
+      binding->result_kinds = binding->result_count != 0
+          ? calloc(binding->result_count, sizeof(wasm_valkind_t)) : NULL;
+      for (uint32_t r = 0; r < binding->result_count; r++) {
+        binding->result_kinds[r] = wasm_valtype_kind(results->data[r]);
+      }
+      wasm_func_t *function = wasm_func_new_with_env(
+          state->store, functype, host_callback, binding,
+          host_binding_finalizer);
+      wasm_functype_delete(functype);
+      JS_FreeValue(ctx, host);
+      if (function == NULL) {
+        host_binding_finalizer(binding);
+        free(module_name);
+        free(field_name);
+        wasm_error(ctx, "ERR_WASM_LINK", "unable to create host function");
+        goto import_failed;
+      }
+      external[import_count] = wasm_func_as_extern(function);
+      import_names[import_count] = NULL;
+      import_count++;
+    } else if (kind == WASM_EXTERN_GLOBAL) {
+      JSValue descriptor = JS_GetPropertyStr(ctx, host, "value");
+      const wasm_globaltype_t *globaltype =
+          wasm_externtype_as_globaltype_const(type);
+      wasm_valkind_t kind_id = wasm_valtype_kind(
+          wasm_globaltype_content(globaltype));
+      wasm_val_t initial;
+      if (JS_IsException(descriptor) ||
+          !value_to_wasm(ctx, state, descriptor, kind_id, &initial)) {
+        JS_FreeValue(ctx, descriptor);
+        JS_FreeValue(ctx, host);
+        free(module_name);
+        free(field_name);
+        wasm_error(ctx, "ERR_WASM_LINK", "invalid global import value");
+        goto import_failed;
+      }
+      JS_FreeValue(ctx, descriptor);
+      JS_FreeValue(ctx, host);
+      wasm_valtype_t *valtype = wasm_valtype_copy(
+          wasm_globaltype_content(globaltype));
+      wasm_globaltype_t *owned_type = wasm_globaltype_new(
+          valtype, wasm_globaltype_mutability(globaltype));
+      wasm_global_t *global = wasm_global_new(state->store, owned_type, &initial);
+      wasm_globaltype_delete(owned_type);
+      if (global == NULL) {
+        free(module_name);
+        free(field_name);
+        wasm_error(ctx, "ERR_WASM_LINK", "unable to create host global");
+        goto import_failed;
+      }
+      external[import_count] = wasm_global_as_extern(global);
+      import_names[import_count] = field_name;
+      field_name = NULL;
+      import_globals[import_count] = global;
+      import_count++;
+    } else {
+      JS_FreeValue(ctx, host);
+      free(module_name);
+      free(field_name);
+      wasm_error(ctx, "ERR_WASM_LINK",
+                 "Unsupported WebAssembly import kind");
+      goto import_failed;
+    }
+    free(module_name);
+    free(field_name);
   }
-  IM3Module module = NULL;
-  M3Result result = m3_ParseModule(env, &module, bytes, (uint32_t)length);
-  if (result != m3Err_none) {
-    free(bytes);
-    m3_FreeRuntime(runtime);
-    m3_FreeEnvironment(env);
-    return wasm_error(ctx, "CompileError", result);
+  wasm_importtype_vec_delete(&declared);
+
+  wasm_extern_vec_t externs;
+  if (import_count != 0) {
+    wasm_extern_vec_new(&externs, import_count, external);
+  } else {
+    wasm_extern_vec_new_empty(&externs);
   }
-  result = m3_LoadModule(runtime, module);
-  if (result != m3Err_none) {
-    m3_FreeModule(module);
-    free(bytes);
-    m3_FreeRuntime(runtime);
-    m3_FreeEnvironment(env);
-    return wasm_error(ctx, "LinkError", result);
+  free(external);
+
+  wasm_trap_t *trap = NULL;
+  wasm_instance_t *instance = wasm_instance_new_with_args(
+      state->store, module, &externs, &trap, 1024 * 1024, 1024 * 1024);
+  if (instance == NULL) {
+    wasm_module_error(ctx, state->store, trap, "WebAssembly instantiation failed");
+    goto instance_failed;
   }
   if (instance_count == instance_cap) {
     size_t cap = instance_cap != 0 ? instance_cap * 2 : 8;
-    wasm_instance_t **grown = realloc(instances, cap * sizeof(*grown));
+    wasm_record_t **grown = realloc(instances, cap * sizeof(*grown));
     if (grown == NULL) {
-      m3_FreeRuntime(runtime);
-      m3_FreeEnvironment(env);
+      wasm_instance_delete(instance);
+      wasm_module_delete(module);
+      wasm_extern_vec_delete(&externs);
       return JS_ThrowOutOfMemory(ctx);
     }
     instances = grown;
     instance_cap = cap;
   }
-  wasm_instance_t *instance = calloc(1, sizeof(*instance));
-  if (instance == NULL) {
-    m3_FreeRuntime(runtime);
-    m3_FreeEnvironment(env);
+  wasm_record_t *record = calloc(1, sizeof(*record));
+  if (record == NULL) {
+    wasm_instance_delete(instance);
+    wasm_module_delete(module);
+    wasm_extern_vec_delete(&externs);
     return JS_ThrowOutOfMemory(ctx);
   }
-  instance->id = ++next_id;
-  instance->env = env;
-  instance->runtime = runtime;
-  instance->module = module;
-  instance->wasm_bytes = bytes;
-  instance->wasm_len = length;
-  instance->context = jsrt_context_owner(ctx);
-  instances[instance_count++] = instance;
-  return JS_NewInt64(ctx, (int64_t)instance->id);
+  wasm_instance_exports(instance, &record->exports);
+  wasm_exporttype_vec_t export_types = {0};
+  wasm_module_exports(module, &export_types);
+  record->export_count = export_types.num_elems < record->exports.num_elems
+      ? (uint32_t)export_types.num_elems : (uint32_t)record->exports.num_elems;
+  record->export_names = record->export_count != 0
+      ? calloc(record->export_count, sizeof(*record->export_names)) : NULL;
+  for (uint32_t i = 0; i < record->export_count; i++) {
+    record->export_names[i] = name_copy(
+        wasm_exporttype_name(export_types.data[i]));
+    wasm_externkind_t kind = wasm_extern_kind(record->exports.data[i]);
+    if (kind != WASM_EXTERN_FUNC) {
+      record->export_kinds |= 1u << i;
+    }
+  }
+  wasm_exporttype_vec_delete(&export_types);
+  record->import_global_names = import_names;
+  record->import_globals = import_globals;
+  record->import_global_count = import_names != NULL ? import_count : 0;
+  record->id = ++next_id;
+  record->state = state;
+  record->module = module;
+  record->instance = instance;
+  record->externs = externs;
+  record->context = jsrt_context_owner(ctx);
+  instances[instance_count++] = record;
+  return JS_NewInt64(ctx, (int64_t)record->id);
+
+instance_failed:
+import_failed:
+  for (uint32_t i = 0; i < import_count; i++) {
+    free(import_names != NULL ? import_names[i] : NULL);
+  }
+  free(import_names);
+  free(import_globals);
+  free(external);
+  wasm_module_delete(module);
+  return JS_EXCEPTION;
 }
 
-static wasm_instance_t *instance_from(JSContext *ctx, JSValueConst value) {
+static wasm_record_t *instance_from(JSContext *ctx, JSValueConst value) {
   int64_t id = 0;
   if (JS_ToInt64(ctx, &id, value) < 0) {
     return NULL;
@@ -212,10 +689,37 @@ static wasm_instance_t *instance_from(JSContext *ctx, JSValueConst value) {
   return find_instance((uint64_t)id);
 }
 
+static wasm_global_t *find_global(wasm_record_t *instance, const char *name) {
+  for (uint32_t i = 0; i < instance->import_global_count; i++) {
+    if (instance->import_global_names[i] != NULL &&
+        strcmp(instance->import_global_names[i], name) == 0) {
+      return instance->import_globals[i];
+    }
+  }
+  for (uint32_t i = 0; i < instance->export_count; i++) {
+    if (instance->export_names[i] != NULL &&
+        strcmp(instance->export_names[i], name) == 0 &&
+        wasm_extern_kind(instance->exports.data[i]) == WASM_EXTERN_GLOBAL) {
+      return wasm_extern_as_global(instance->exports.data[i]);
+    }
+  }
+  return NULL;
+}
+
+static uint32_t find_export(wasm_record_t *instance, const char *name) {
+  for (uint32_t i = 0; i < instance->export_count; i++) {
+    if (instance->export_names[i] != NULL &&
+        strcmp(instance->export_names[i], name) == 0) {
+      return i;
+    }
+  }
+  return UINT32_MAX;
+}
+
 static JSValue native_get_global(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
-  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
   }
@@ -223,104 +727,58 @@ static JSValue native_get_global(JSContext *ctx, JSValueConst this_val, int argc
   if (name == NULL) {
     return JS_EXCEPTION;
   }
-  IM3Global global = m3_FindGlobal(instance->module, name);
+  wasm_global_t *global = find_global(instance, name);
   JS_FreeCString(ctx, name);
   if (global == NULL) {
     return JS_ThrowTypeError(ctx, "unknown WebAssembly global");
   }
-  M3TaggedValue value;
-  memset(&value, 0, sizeof(value));
-  if (m3_GetGlobal(global, &value) != m3Err_none) {
-    return JS_ThrowTypeError(ctx, "unable to read the WebAssembly global");
-  }
-  M3TaggedValue probe = value;
-  bool mutable = m3_SetGlobal(global, &probe) == m3Err_none;
+  wasm_val_t value = {0};
+  wasm_global_get(global, &value);
+  wasm_globaltype_t *type = wasm_global_type(global);
   JSValue object = JS_NewObject(ctx);
-  JS_SetPropertyStr(ctx, object, "type", JS_NewInt32(ctx, (int32_t)value.type));
-  JS_SetPropertyStr(ctx, object, "mutable", JS_NewBool(ctx, mutable));
-  JSValue js_value = JS_UNDEFINED;
-  switch (value.type) {
-    case c_m3Type_i32:
-      js_value = JS_NewInt32(ctx, (int32_t)value.value.i32);
-      break;
-    case c_m3Type_i64:
-      js_value = JS_NewBigInt64(ctx, (int64_t)value.value.i64);
-      break;
-    case c_m3Type_f32:
-      js_value = JS_NewFloat64(ctx, (double)value.value.f32);
-      break;
-    case c_m3Type_f64:
-      js_value = JS_NewFloat64(ctx, value.value.f64);
-      break;
-    default:
-      js_value = JS_UNDEFINED;
-      break;
-  }
-  JS_SetPropertyStr(ctx, object, "value", js_value);
+  JS_SetPropertyStr(ctx, object, "type",
+                    JS_NewInt32(ctx, (int32_t)global_type_id(value.kind)));
+  JS_SetPropertyStr(ctx, object, "mutable",
+                    JS_NewBool(ctx, type != NULL &&
+                               wasm_globaltype_mutability(type) == WASM_VAR));
+  wasm_globaltype_delete(type);
+  JS_SetPropertyStr(ctx, object, "value", value_from_wasm(ctx, &value));
   return object;
 }
 
 static JSValue native_set_global(JSContext *ctx, JSValueConst this_val, int argc,
                                  JSValueConst *argv) {
   (void)this_val;
-  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
   }
   const char *name = argc >= 2 ? JS_ToCString(ctx, argv[1]) : NULL;
-  int32_t type = argc >= 3 ? 0 : 0;
-  if (argc >= 3) {
-    JS_ToInt32(ctx, &type, argv[2]);
-  }
   if (name == NULL) {
     return JS_EXCEPTION;
   }
-  IM3Global global = m3_FindGlobal(instance->module, name);
+  wasm_global_t *global = find_global(instance, name);
   JS_FreeCString(ctx, name);
   if (global == NULL) {
     return JS_ThrowTypeError(ctx, "unknown WebAssembly global");
   }
-  M3TaggedValue value;
-  memset(&value, 0, sizeof(value));
-  value.type = (M3ValueType)type;
-  switch (value.type) {
-    case c_m3Type_i32: {
-      int32_t number = 0;
-      JS_ToInt32(ctx, &number, argv[3]);
-      value.value.i32 = (uint32_t)number;
-      break;
-    }
-    case c_m3Type_i64: {
-      int64_t number = 0;
-      JS_ToBigInt64(ctx, &number, argv[3]);
-      value.value.i64 = (uint64_t)number;
-      break;
-    }
-    case c_m3Type_f32: {
-      double number = 0;
-      JS_ToFloat64(ctx, &number, argv[3]);
-      value.value.f32 = (float)number;
-      break;
-    }
-    case c_m3Type_f64: {
-      double number = 0;
-      JS_ToFloat64(ctx, &number, argv[3]);
-      value.value.f64 = number;
-      break;
-    }
-    default:
-      return JS_ThrowTypeError(ctx, "unsupported WebAssembly global type");
+  int32_t numeric = 0;
+  if (argc >= 3) {
+    JS_ToInt32(ctx, &numeric, argv[2]);
   }
-  if (m3_SetGlobal(global, &value) != m3Err_none) {
-    return JS_ThrowTypeError(ctx, "unable to set the WebAssembly global");
+  wasm_val_t value;
+  if (argc < 4 || !value_to_wasm(ctx, instance->state, argv[3],
+                                 global_kind((uint32_t)numeric), &value)) {
+    return JS_ThrowTypeError(ctx, "unsupported WebAssembly global type");
   }
+  wasm_global_set(global, &value);
   return JS_UNDEFINED;
 }
 
 static JSValue native_export_kind(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
-  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
   }
@@ -328,250 +786,59 @@ static JSValue native_export_kind(JSContext *ctx, JSValueConst this_val, int arg
   if (name == NULL) {
     return JS_EXCEPTION;
   }
-  IM3Function function = NULL;
-  const char *kind = NULL;
-  if (m3_FindFunctionIn(&function, instance->module, name) == m3Err_none) {
-    kind = "function";
-  } else {
-    uint32_t memory_index = 0;
-    if (m3_FindExportedMemory(instance->module, name, &memory_index) == m3Err_none) {
-      kind = "memory";
-    } else if (m3_FindGlobal(instance->module, name) != NULL) {
-      kind = "global";
-    }
-  }
+  uint32_t index = find_export(instance, name);
   JS_FreeCString(ctx, name);
-  return kind != NULL ? JS_NewString(ctx, kind) : JS_NewString(ctx, "");
+  if (index == UINT32_MAX) {
+    return JS_NewString(ctx, "");
+  }
+  wasm_externkind_t kind = wasm_extern_kind(instance->exports.data[index]);
+  const char *text = "";
+  switch (kind) {
+    case WASM_EXTERN_FUNC: text = "function"; break;
+    case WASM_EXTERN_MEMORY: text = "memory"; break;
+    case WASM_EXTERN_GLOBAL: text = "global"; break;
+    case WASM_EXTERN_TABLE: text = "table"; break;
+    default: break;
+  }
+  return JS_NewString(ctx, text);
 }
 
 static JSValue native_memory_buffer(JSContext *ctx, JSValueConst this_val,
                                     int argc, JSValueConst *argv) {
   (void)this_val;
-  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
   }
-  size_t size = 0;
-  uint8_t *memory = m3_GetMemory(instance->module, &size, 0);
-  if (memory == NULL) {
-    return JS_NULL;
+  for (uint32_t i = 0; i < instance->exports.num_elems; i++) {
+    if (wasm_extern_kind(instance->exports.data[i]) == WASM_EXTERN_MEMORY) {
+      wasm_memory_t *memory = wasm_extern_as_memory(instance->exports.data[i]);
+      uint8_t *base = wasm_memory_data(memory);
+      size_t size = (size_t)wasm_memory_size(memory) * 65536;
+      if (base == NULL) {
+        return JS_NULL;
+      }
+      return JS_NewArrayBuffer(ctx, base, size, NULL, NULL, false);
+    }
   }
-  return JS_NewArrayBuffer(ctx, memory, size, NULL, NULL, false);
+  return JS_NULL;
 }
 
 static JSValue native_memory_size(JSContext *ctx, JSValueConst this_val, int argc,
                                   JSValueConst *argv) {
   (void)this_val;
-  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
   }
-  return JS_NewInt64(ctx, (int64_t)m3_GetMemorySize(instance->module, 0));
-}
-
-/* ------------------------------------------------------------------------- */
-/* Host function imports                                                     */
-/* ------------------------------------------------------------------------- */
-
-typedef struct wasm_import_binding {
-  jsrt_context_t *context;
-  JSValue callback;
-  char *signature;
-  struct wasm_import_binding *next;
-} wasm_import_binding;
-
-static wasm_import_binding *import_bindings;
-
-static const void *wasm_import_call(IM3Runtime runtime, IM3ImportContext ctx,
-                                    uint64_t *sp, void *mem) {
-  (void)runtime;
-  (void)mem;
-  wasm_import_binding *binding = (wasm_import_binding *)ctx->userdata;
-  if (binding == NULL) {
-    return "host import is gone";
-  }
-  JSContext *js = jsrt_context_js(binding->context);
-  uint64_t *return_slot = sp;
-  uint64_t *arguments = sp + 1;
-  const char *signature = binding->signature;
-  char return_type = signature[0];
-  const char *cursor = strchr(signature, '(');
-  if (cursor == NULL) {
-    cursor = "";
-  } else {
-    cursor++;
-  }
-  JSValue argv[16];
-  int argc = 0;
-  while (*cursor != '\0' && *cursor != ')' && argc < 16) {
-    switch (*cursor) {
-      case 'i':
-        argv[argc] = JS_NewInt32(js, *(int32_t *)&arguments[argc]);
-        break;
-      case 'I':
-        argv[argc] = JS_NewBigInt64(js, *(int64_t *)&arguments[argc]);
-        break;
-      case 'f':
-        argv[argc] = JS_NewFloat64(js, *(float *)&arguments[argc]);
-        break;
-      case 'F':
-        argv[argc] = JS_NewFloat64(js, *(double *)&arguments[argc]);
-        break;
-      default:
-        argv[argc] = JS_UNDEFINED;
-        break;
-    }
-    argc++;
-    cursor++;
-  }
-  JSValue result = JS_Call(js, binding->callback, JS_UNDEFINED, argc, argv);
-  for (int i = 0; i < argc; i++) {
-    JS_FreeValue(js, argv[i]);
-  }
-  if (JS_IsException(result)) {
-    JS_FreeValue(js, JS_GetException(js));
-    return "host function threw";
-  }
-  if (return_type != 'v') {
-    switch (return_type) {
-      case 'i': {
-        int32_t value = 0;
-        JS_ToInt32(js, &value, result);
-        *(int32_t *)return_slot = value;
-        break;
-      }
-      case 'I': {
-        int64_t value = 0;
-        JS_ToBigInt64(js, &value, result);
-        *(int64_t *)return_slot = value;
-        break;
-      }
-      case 'f': {
-        double value = 0;
-        JS_ToFloat64(js, &value, result);
-        *(float *)return_slot = (float)value;
-        break;
-      }
-      case 'F': {
-        double value = 0;
-        JS_ToFloat64(js, &value, result);
-        *(double *)return_slot = value;
-        break;
-      }
-      default:
-        break;
+  for (uint32_t i = 0; i < instance->exports.num_elems; i++) {
+    if (wasm_extern_kind(instance->exports.data[i]) == WASM_EXTERN_MEMORY) {
+      wasm_memory_t *memory = wasm_extern_as_memory(instance->exports.data[i]);
+      return JS_NewInt64(ctx, (int64_t)wasm_memory_size(memory) * 65536);
     }
   }
-  JS_FreeValue(js, result);
-  return NULL;
+  return JS_NewInt64(ctx, 0);
 }
-
-static JSValue native_link_global(JSContext *ctx, JSValueConst this_val,
-                                  int argc, JSValueConst *argv) {
-  (void)this_val;
-  if (argc < 5) {
-    return JS_ThrowTypeError(
-        ctx, "linkGlobal requires (instance, module, name, type, value)");
-  }
-  wasm_instance_t *instance = instance_from(ctx, argv[0]);
-  if (instance == NULL) {
-    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
-  }
-  const char *module_name = JS_ToCString(ctx, argv[1]);
-  const char *field_name = JS_ToCString(ctx, argv[2]);
-  const char *type_name = JS_ToCString(ctx, argv[3]);
-  if (module_name == NULL || field_name == NULL || type_name == NULL) {
-    if (module_name != NULL) JS_FreeCString(ctx, module_name);
-    if (field_name != NULL) JS_FreeCString(ctx, field_name);
-    if (type_name != NULL) JS_FreeCString(ctx, type_name);
-    return JS_ThrowTypeError(ctx, "invalid global import");
-  }
-  M3TaggedValue tagged;
-  memset(&tagged, 0, sizeof(tagged));
-  switch (type_name[0]) {
-    case 'i':
-      tagged.type = c_m3Type_i32;
-      JS_ToInt32(ctx, (int32_t *)&tagged.value.i32, argv[4]);
-      break;
-    case 'I':
-      tagged.type = c_m3Type_i64;
-      JS_ToBigInt64(ctx, (int64_t *)&tagged.value.i64, argv[4]);
-      break;
-    case 'f': {
-      double value = 0;
-      JS_ToFloat64(ctx, &value, argv[4]);
-      tagged.type = c_m3Type_f32;
-      tagged.value.f32 = (float)value;
-      break;
-    }
-    case 'F':
-      tagged.type = c_m3Type_f64;
-      JS_ToFloat64(ctx, &tagged.value.f64, argv[4]);
-      break;
-    default:
-      JS_FreeCString(ctx, module_name);
-      JS_FreeCString(ctx, field_name);
-      JS_FreeCString(ctx, type_name);
-      return JS_ThrowTypeError(ctx, "unsupported global type");
-  }
-  M3Result result = m3_LinkGlobal(instance->module, module_name, field_name,
-                                  &tagged);
-  JS_FreeCString(ctx, module_name);
-  JS_FreeCString(ctx, field_name);
-  JS_FreeCString(ctx, type_name);
-  if (result != m3Err_none) {
-    return wasm_error(ctx, "LinkError", result);
-  }
-  return JS_UNDEFINED;
-}
-
-static JSValue native_link_import(JSContext *ctx, JSValueConst this_val,
-                                  int argc, JSValueConst *argv) {
-  (void)this_val;
-  if (argc < 5) {
-    return JS_ThrowTypeError(
-        ctx, "linkImport requires (instance, module, name, signature, callback)");
-  }
-  wasm_instance_t *instance = instance_from(ctx, argv[0]);
-  if (instance == NULL) {
-    return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
-  }
-  const char *module_name = JS_ToCString(ctx, argv[1]);
-  const char *field_name = JS_ToCString(ctx, argv[2]);
-  const char *signature = JS_ToCString(ctx, argv[3]);
-  if (module_name == NULL || field_name == NULL || signature == NULL ||
-      !JS_IsFunction(ctx, argv[4])) {
-    if (module_name != NULL) JS_FreeCString(ctx, module_name);
-    if (field_name != NULL) JS_FreeCString(ctx, field_name);
-    if (signature != NULL) JS_FreeCString(ctx, signature);
-    return JS_ThrowTypeError(ctx, "invalid import binding");
-  }
-  wasm_import_binding *binding = calloc(1, sizeof(*binding));
-  if (binding == NULL) {
-    JS_FreeCString(ctx, module_name);
-    JS_FreeCString(ctx, field_name);
-    JS_FreeCString(ctx, signature);
-    return JS_ThrowOutOfMemory(ctx);
-  }
-  binding->context = jsrt_context_owner(ctx);
-  binding->callback = JS_DupValue(ctx, argv[4]);
-  binding->signature = strdup(signature);
-  binding->next = import_bindings;
-  import_bindings = binding;
-  M3Result result = m3_LinkRawFunctionEx(instance->module, module_name, field_name,
-                                         signature, wasm_import_call, binding);
-  JS_FreeCString(ctx, module_name);
-  JS_FreeCString(ctx, field_name);
-  JS_FreeCString(ctx, signature);
-  if (result != m3Err_none) {
-    return wasm_error(ctx, "LinkError", result);
-  }
-  return JS_UNDEFINED;
-}
-
-/* ------------------------------------------------------------------------- */
-/* Function calls                                                            */
-/* ------------------------------------------------------------------------- */
 
 static JSValue invoke_export(JSContext *ctx, JSValueConst this_val, int argc,
                              JSValueConst *argv, int magic, JSValue *func_data) {
@@ -579,7 +846,7 @@ static JSValue invoke_export(JSContext *ctx, JSValueConst this_val, int argc,
   (void)magic;
   int64_t instance_id = 0;
   JS_ToInt64(ctx, &instance_id, func_data[0]);
-  wasm_instance_t *instance = find_instance((uint64_t)instance_id);
+  wasm_record_t *instance = find_instance((uint64_t)instance_id);
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "WebAssembly instance has been destroyed");
   }
@@ -587,119 +854,85 @@ static JSValue invoke_export(JSContext *ctx, JSValueConst this_val, int argc,
   if (name == NULL) {
     return JS_EXCEPTION;
   }
-  IM3Function function = NULL;
-  M3Result result = m3_FindFunctionIn(&function, instance->module, name);
+  uint32_t index = find_export(instance, name);
   JS_FreeCString(ctx, name);
-  if (result != m3Err_none) {
-    return wasm_error(ctx, "LinkError", result);
+  if (index == UINT32_MAX ||
+      wasm_extern_kind(instance->exports.data[index]) != WASM_EXTERN_FUNC) {
+    return wasm_error(ctx, "ERR_WASM_LINK", "unknown WebAssembly function export");
   }
-  uint32_t arg_count = m3_GetArgCount(function);
-  if ((uint32_t)argc != arg_count) {
-    return wasm_error(ctx, "LinkError", "argument count mismatch");
+  wasm_func_t *function = wasm_extern_as_func(instance->exports.data[index]);
+  wasm_functype_t *type = wasm_func_type(function);
+  if (type == NULL) {
+    return wasm_error(ctx, "ERR_WASM_LINK", "unavailable WebAssembly function export");
   }
-  uint64_t *storage = calloc(arg_count != 0 ? arg_count : 1, sizeof(uint64_t));
-  const void **arg_ptrs = calloc(arg_count != 0 ? arg_count : 1, sizeof(void *));
-  if (storage == NULL || arg_ptrs == NULL) {
-    free(storage);
-    free(arg_ptrs);
+  const wasm_valtype_vec_t *params = wasm_functype_params(type);
+  const wasm_valtype_vec_t *results = wasm_functype_results(type);
+  uint32_t param_count = params != NULL ? (uint32_t)params->num_elems : 0;
+  uint32_t result_count = results != NULL ? (uint32_t)results->num_elems : 0;
+  if ((uint32_t)argc != param_count) {
+    wasm_functype_delete(type);
+    return wasm_error(ctx, "ERR_WASM_LINK", "argument count mismatch");
+  }
+  wasm_val_t *args = param_count != 0 ? calloc(param_count, sizeof(*args)) : NULL;
+  wasm_val_t *rets = result_count != 0 ? calloc(result_count, sizeof(*rets)) : NULL;
+  if ((param_count != 0 && args == NULL) ||
+      (result_count != 0 && rets == NULL)) {
+    free(args);
+    free(rets);
+    wasm_functype_delete(type);
     return JS_ThrowOutOfMemory(ctx);
   }
-  for (uint32_t i = 0; i < arg_count; i++) {
-    M3ValueType type = m3_GetArgType(function, i);
-    switch (type) {
-      case c_m3Type_i32: {
-        int32_t value = 0;
-        JS_ToInt32(ctx, &value, argv[i]);
-        *(int32_t *)&storage[i] = value;
-        break;
-      }
-      case c_m3Type_i64: {
-        int64_t value = 0;
-        JS_ToBigInt64(ctx, &value, argv[i]);
-        *(int64_t *)&storage[i] = value;
-        break;
-      }
-      case c_m3Type_f32: {
-        double value = 0;
-        JS_ToFloat64(ctx, &value, argv[i]);
-        *(float *)&storage[i] = (float)value;
-        break;
-      }
-      case c_m3Type_f64: {
-        double value = 0;
-        JS_ToFloat64(ctx, &value, argv[i]);
-        *(double *)&storage[i] = value;
-        break;
-      }
-      default:
-        free(storage);
-        free(arg_ptrs);
-        return wasm_error(ctx, "LinkError", "unsupported argument type");
+  for (uint32_t i = 0; i < param_count; i++) {
+    wasm_valkind_t kind = wasm_valtype_kind(params->data[i]);
+    if (!value_to_wasm(ctx, instance->state, argv[i], kind, &args[i])) {
+      free(args);
+      free(rets);
+      wasm_functype_delete(type);
+      return JS_ThrowTypeError(ctx, "invalid WebAssembly argument");
     }
-    arg_ptrs[i] = &storage[i];
   }
-  result = m3_Call(function, arg_count, arg_ptrs);
-  free(storage);
-  free(arg_ptrs);
-  if (result != m3Err_none) {
-    return wasm_error(ctx, "RuntimeError", result);
+  wasm_val_vec_t args_vec;
+  wasm_val_vec_t results_vec;
+  args_vec.size = param_count;
+  args_vec.data = args;
+  args_vec.num_elems = param_count;
+  args_vec.size_of_elem = sizeof(wasm_val_t);
+  args_vec.lock = NULL;
+  results_vec.size = result_count;
+  results_vec.data = rets;
+  results_vec.num_elems = 0;
+  results_vec.size_of_elem = sizeof(wasm_val_t);
+  results_vec.lock = NULL;
+  wasm_trap_t *trap = wasm_func_call(function, &args_vec, &results_vec);
+  wasm_functype_delete(type);
+  free(args);
+  if (trap != NULL) {
+    free(rets);
+    return wasm_module_error(ctx, instance->state->store, trap,
+                             "WebAssembly runtime error");
   }
-  uint32_t ret_count = m3_GetRetCount(function);
-  if (ret_count == 0) {
-    return JS_UNDEFINED;
-  }
-  uint64_t *results = calloc(ret_count, sizeof(uint64_t));
-  const void **ret_ptrs = calloc(ret_count, sizeof(void *));
-  if (results == NULL || ret_ptrs == NULL) {
-    free(results);
-    free(ret_ptrs);
-    return JS_ThrowOutOfMemory(ctx);
-  }
-  for (uint32_t i = 0; i < ret_count; i++) {
-    ret_ptrs[i] = &results[i];
-  }
-  result = m3_GetResults(function, ret_count, ret_ptrs);
-  if (result != m3Err_none) {
-    free(results);
-    free(ret_ptrs);
-    return wasm_error(ctx, "RuntimeError", result);
-  }
-  JSValue output;
-  if (ret_count == 1) {
-    switch (m3_GetRetType(function, 0)) {
-      case c_m3Type_i32:
-        output = JS_NewInt32(ctx, *(int32_t *)&results[0]);
-        break;
-      case c_m3Type_i64:
-        output = JS_NewBigInt64(ctx, *(int64_t *)&results[0]);
-        break;
-      case c_m3Type_f32:
-        output = JS_NewFloat64(ctx, *(float *)&results[0]);
-        break;
-      case c_m3Type_f64:
-        output = JS_NewFloat64(ctx, *(double *)&results[0]);
-        break;
-      default:
-        output = JS_UNDEFINED;
-        break;
-    }
-  } else {
+  JSValue output = JS_UNDEFINED;
+  if (result_count == 1) {
+    output = value_from_wasm(ctx, &rets[0]);
+  } else if (result_count > 1) {
     output = JS_NewArray(ctx);
-    for (uint32_t i = 0; i < ret_count; i++) {
-      JS_SetPropertyUint32(ctx, output, i, JS_UNDEFINED);
+    for (uint32_t i = 0; i < result_count; i++) {
+      JS_SetPropertyUint32(ctx, output, i, value_from_wasm(ctx, &rets[i]));
     }
   }
-  free(results);
-  free(ret_ptrs);
+  free(rets);
   return output;
 }
 
 static JSValue native_make_function(JSContext *ctx, JSValueConst this_val,
                                     int argc, JSValueConst *argv) {
   (void)this_val;
-  wasm_instance_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
+  wasm_record_t *instance = argc >= 1 ? instance_from(ctx, argv[0]) : NULL;
   if (instance == NULL) {
     return JS_ThrowTypeError(ctx, "invalid WebAssembly instance");
+  }
+  if (argc < 2) {
+    return JS_ThrowTypeError(ctx, "makeFunction requires a name");
   }
   JSValue data[2];
   data[0] = JS_NewInt64(ctx, (int64_t)instance->id);
@@ -712,34 +945,81 @@ static JSValue native_make_function(JSContext *ctx, JSValueConst this_val,
 
 static void wasm_cleanup(void *arg) {
   jsrt_context_t *context = arg;
-  wasm_import_binding **link = &import_bindings;
+  wasm_context_state_t **link = &contexts;
+  wasm_context_state_t *state = NULL;
   while (*link != NULL) {
-    wasm_import_binding *binding = *link;
-    if (binding->context == context) {
-      *link = binding->next;
-      JS_FreeValue(jsrt_context_js(context), binding->callback);
-      free(binding->signature);
-      free(binding);
-      continue;
+    if ((*link)->context == context) {
+      state = *link;
+      *link = state->next;
+      break;
     }
-    link = &binding->next;
+    link = &(*link)->next;
   }
   for (size_t i = instance_count; i > 0; i--) {
-    wasm_instance_t *instance = instances[i - 1];
+    wasm_record_t *instance = instances[i - 1];
     if (instance->context != context) {
       continue;
     }
     remove_instance(instance);
-    m3_FreeRuntime(instance->runtime);
-    m3_FreeEnvironment(instance->env);
-    free(instance->wasm_bytes);
+    wasm_extern_vec_delete(&instance->exports);
+    wasm_extern_vec_delete(&instance->externs);
+    wasm_instance_delete(instance->instance);
+    wasm_module_delete(instance->module);
+    for (uint32_t n = 0; n < instance->export_count; n++) {
+      free(instance->export_names[n]);
+    }
+    free(instance->export_names);
+    for (uint32_t n = 0; n < instance->import_global_count; n++) {
+      free(instance->import_global_names[n]);
+    }
+    free(instance->import_global_names);
+    free(instance->import_globals);
     free(instance);
+  }
+  wasm_ref_holder_t **holder = &ref_holders;
+  while (*holder != NULL) {
+    if (state != NULL && (*holder)->state == state) {
+      wasm_ref_holder_t *next = (*holder)->next;
+      wasm_ref_delete((*holder)->ref);
+      free(*holder);
+      *holder = next;
+      continue;
+    }
+    holder = &(*holder)->next;
+  }
+  if (state != NULL) {
+    if (state->store != NULL) {
+      wasm_store_delete(state->store);
+    }
+    if (state->engine != NULL) {
+      wasm_engine_delete(state->engine);
+    }
+    free(state);
   }
 }
 
 int jsrt_wasm_install(jsrt_context_t *context) {
   jsrt_context_add_cleanup(context, wasm_cleanup, context);
   JSContext *ctx = jsrt_context_js(context);
+  wasm_context_state_t *state = calloc(1, sizeof(*state));
+  if (state == NULL) {
+    return -1;
+  }
+  state->context = context;
+  state->engine = wasm_engine_new();
+  if (state->engine == NULL) {
+    free(state);
+    return -1;
+  }
+  state->store = wasm_store_new(state->engine);
+  if (state->store == NULL) {
+    wasm_engine_delete(state->engine);
+    free(state);
+    return -1;
+  }
+  state->next = contexts;
+  contexts = state;
+
   JSValue global = JS_GetGlobalObject(ctx);
   JSValue native = JS_NewObject(ctx);
   if (JS_IsException(native)) {
@@ -751,15 +1031,13 @@ int jsrt_wasm_install(jsrt_context_t *context) {
                             JS_NewCFunction(ctx, fn, name, length),          \
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE)
   DEFINE("validate", native_validate, 1);
-  DEFINE("instantiate", native_instantiate, 1);
+  DEFINE("instantiate", native_instantiate, 2);
   DEFINE("exportKind", native_export_kind, 2);
   DEFINE("getGlobal", native_get_global, 2);
   DEFINE("setGlobal", native_set_global, 4);
   DEFINE("makeFunction", native_make_function, 2);
   DEFINE("memoryBuffer", native_memory_buffer, 1);
   DEFINE("memorySize", native_memory_size, 1);
-  DEFINE("linkImport", native_link_import, 5);
-  DEFINE("linkGlobal", native_link_global, 5);
 #undef DEFINE
   JS_DefinePropertyValueStr(ctx, global, "__jsrt_wasm", native,
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);

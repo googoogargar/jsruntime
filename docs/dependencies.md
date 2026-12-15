@@ -12,7 +12,7 @@ and never modify the upstream sources.
 | llhttp | [nodejs/llhttp](https://github.com/nodejs/llhttp) | `release/v9.5.0` | `ef74aca5` | MIT | `lib/llhttp` |
 | nghttp2 | [nghttp2/nghttp2](https://github.com/nghttp2/nghttp2) | `v1.71.0` | `80dcb814` | MIT | `lib/nghttp2` |
 | ada-url | [ada-url/ada](https://github.com/ada-url/ada) | `v4.1.1` | `75f282df` | Apache-2.0 / MIT | `lib/ada` (local amalgamation) |
-| wasm3 | [wasm3/wasm3](https://github.com/wasm3/wasm3) | `v0.9.1-beta.1` | `ac3c1dd1` | MIT | `lib/wasm3` |
+| WAMR | [bytecodealliance/wasm-micro-runtime](https://github.com/bytecodealliance/wasm-micro-runtime) | `WAMR-2.4.6` | `0fa42119` | Apache-2.0 WITH LLVM-exception | `lib/wamr` |
 | zstd | [facebook/zstd](https://github.com/facebook/zstd) | `release` (v1.6.0) | `916e8e70` | BSD-3-Clause / GPL-2.0 | `lib/zstd` |
 | brotli | [google/brotli](https://github.com/google/brotli) | `v1.2.1` | `db24a98a` | MIT | `lib/brotli` |
 | node-api-headers | [nodejs/node-api-headers](https://github.com/nodejs/node-api-headers) | `v1.9.0` | `8d0ef96a` | MIT | staged into the SDK include dir |
@@ -46,7 +46,7 @@ and never modify the upstream sources.
 | node-api-headers | ✅ shipped | `node_api.h`, `node_api_types.h`, `js_native_api*.h` staged into `build/runtime/include` (N-API implementation itself lands with the `napi` subproject) |
 | llhttp | planned (networking milestone) | server-side HTTP parsing |
 | nghttp2 | planned (networking milestone) | HTTP/2 server |
-| wasm3 | planned (ecosystem milestone) | interpreter only, no JIT |
+| WAMR | planned (ecosystem milestone) | classic interpreter only, reference types, no JIT/AOT |
 | zstd | planned (platform services) | zlib/iter streams |
 | brotli | planned (platform services) | zlib/iter streams |
 
@@ -70,7 +70,7 @@ precompiles the result with `qjsc`. `node_modules/` is never committed.
 | zstd | ✅ built | vendored `lib/common|compress|decompress` sources, portable C (ZSTD_DISABLE_ASM) → `libjsrt_zstd.a` |
 | brotli | ✅ built | vendored `c/common|enc|dec` sources → `libjsrt_brotli.a`, linked into `node:zlib` |
 
-| wasm3 | ✅ built | vendored `source/m3_*.c` (WASI/uvwasi excluded), float enabled, interpreter only (no JIT) → `libjsrt_wasm3.a`, linked into `node:wasm` |
+| WAMR | ✅ built | vendored interpreter + reference types, no JIT/AOT/WASI; build-time stack-guard patch → `libjsrt_wamr.a`, linked into `node:wasm` |
 
 | node-api-headers | ✅ used | public headers for building N-API addons; the runtime implements the N-API subset and exports it for `.node` modules |
 

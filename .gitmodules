@@ -27,3 +27,6 @@
 [submodule "3rdParty/node-api-headers"]
 	path = 3rdParty/node-api-headers
 	url = https://github.com/nodejs/node-api-headers.git
+[submodule "3rdParty/wamr"]
+	path = 3rdParty/wamr
+	url = https://github.com/bytecodealliance/wasm-micro-runtime.git

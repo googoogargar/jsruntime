@@ -1,4 +1,4 @@
-// node:wasm — WebAssembly API on the wasm3 interpreter (no JIT).
+// node:wasm — WebAssembly API on the WAMR interpreter (no JIT).
 //
 // Exposes validate/compile/instantiate, Module/Instance, a Memory wrapper for
 // the module's linear memory and WebAssembly error classes. Function exports
@@ -401,8 +401,9 @@ class Instance {
       throw new TypeError('The "module" argument must be a WebAssembly.Module');
     }
     this._imports = imports !== undefined && imports !== null ? imports : {};
-    this._id = native.instantiate(module._bytes);
     this._linkImports(module._bytes);
+    this._id = native.instantiate(module._bytes, this._imports);
+    this._linkImportedGlobals(module._bytes);
     this._module = module;
     const self = this;
     this._tables = {};
@@ -444,59 +445,51 @@ class Instance {
     );
   }
 
-  _linkImports(bytes) {
+  _linkImportedGlobals(bytes) {
     const imports = parseWasmImports(bytes);
-    for (let i = 0; i < imports.length; i++) {
-      const entry = imports[i];
-      if (entry.kind === "global") {
+    for (const entry of imports) {
+      if (entry.kind !== "global") {
+        continue;
+      }
+      const namespace = this._imports[entry.module];
+      const global = namespace !== undefined && namespace !== null
+        ? namespace[entry.field] : undefined;
+      if (global instanceof Global && global._mutable && entry.mutable) {
+        global._instanceId = this._id;
+        global._name = entry.field;
+      }
+    }
+  }
+
+  _linkImports(bytes) {
+    /* Imports are linked by the native WAMR layer during instantiation. This
+     * method remains as a validation pass so missing imports still report the
+     * JavaScript LinkError type. */
+    const imports = parseWasmImports(bytes);
+    for (const entry of imports) {
+      if (entry.kind === "function") {
+        const namespace = this._imports[entry.module];
+        const callback = namespace !== undefined && namespace !== null
+          ? namespace[entry.field] : undefined;
+        if (typeof callback !== "function") {
+          throw new LinkError(
+            "Missing import " + entry.module + "." + entry.field
+          );
+        }
+      } else if (entry.kind === "global") {
         const namespace = this._imports[entry.module];
         const global = namespace !== undefined && namespace !== null
-          ? namespace[entry.field]
-          : undefined;
+          ? namespace[entry.field] : undefined;
         if (!(global instanceof Global)) {
           throw new LinkError(
             "Missing global import " + entry.module + "." + entry.field
           );
         }
-        native.linkGlobal(this._id, entry.module, entry.field,
-                          valueTypeChar(entry.valueType), global.value);
-        if (global._mutable && entry.mutable) {
-          global._instanceId = this._id;
-          global._name = entry.field;
-          global._linked = true;
-        }
-        continue;
-      }
-      if (entry.kind !== "function") {
+      } else {
         throw new LinkError(
           "Unsupported import kind for " + entry.module + "." + entry.field
         );
       }
-      const namespace = this._imports[entry.module];
-      const callback = namespace !== undefined && namespace !== null
-        ? namespace[entry.field]
-        : undefined;
-      if (typeof callback !== "function") {
-        throw new LinkError(
-          "Missing import " + entry.module + "." + entry.field
-        );
-      }
-      const results = entry.type.results;
-      const referenceTypes = entry.type.params.concat(results).filter(function (type) {
-        return type === 0x6f || type === 0x70;
-      });
-      if (referenceTypes.length > 0) {
-        const label = referenceTypes[0] === 0x6f ? "externref" : "funcref";
-        throw new LinkError(
-          label + " import is not supported by this runtime"
-        );
-      }
-      const signature =
-        (results.length > 0 ? valueTypeChar(results[0]) : "v") +
-        "(" +
-        entry.type.params.map(valueTypeChar).join("") +
-        ")";
-      native.linkImport(this._id, entry.module, entry.field, signature, callback);
     }
   }
 
