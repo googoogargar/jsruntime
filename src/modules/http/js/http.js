@@ -309,9 +309,13 @@ class ServerResponse extends Writable {
     if (this._headerSent) {
       return;
     }
+    /* Build the complete header, including implicit Transfer-Encoding and
+     * Connection, before exposing headersSent. Frameworks and Node itself
+     * ignore setHeader() once headersSent is true. */
+    const text = this._buildHeader();
     this._headerSent = true;
     this.headersSent = true;
-    this.socket.write(this._buildHeader());
+    this.socket.write(text);
   }
 
   flushHeaders() {
