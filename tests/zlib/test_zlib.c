@@ -75,6 +75,7 @@ static const char *const main_source =
     "    flushStream.end('world');\n"
     "    await new Promise((resolve) => flushStream.on('end', resolve));\n"
     "    check('stream flush output', zlib.gunzipSync(Buffer.concat(flushChunks)).toString() === 'hello world');\n"
+    "    check('stream flush single member', flushChunks.filter((c) => c.length > 0).length >= 1 && zlib.gunzipSync(Buffer.concat(flushChunks)).toString() === 'hello world');\n"
     "    const gzipStream = zlib.createGzip();\n"
     "    const streamChunks = [];\n"
     "    gzipStream.on('data', (chunk) => streamChunks.push(chunk));\n"

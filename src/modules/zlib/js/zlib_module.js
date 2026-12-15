@@ -170,20 +170,9 @@ class ZlibTransform extends Transform {
   }
 
   flush() {
-    if (this._chunks.length === 0) {
-      return this;
-    }
-    try {
-      const input = Buffer.concat(this._chunks);
-      this._chunks.length = 0;
-      const output = syncOperation(this._operation, input, this._settings || {});
-      if (output.length > 0) {
-        this.push(output);
-      }
-      this._flushed = true;
-    } catch (error) {
-      this.emit("error", error);
-    }
+    /* A one-shot compressor cannot emit a partial member without finalising
+     * the stream; emitting here would produce concatenated gzip members that
+     * browsers only decompress partially. Keep buffering until end(). */
     return this;
   }
 }
