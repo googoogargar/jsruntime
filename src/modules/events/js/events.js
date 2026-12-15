@@ -133,7 +133,9 @@ function onceWrapper(target, type, listener) {
 
 EventEmitter.prototype.once = function once(type, listener) {
   validateListener(listener);
-  return addListener(this, type, onceWrapper(this, type, listener), false);
+  /* Node's once() delegates to on() so subclasses/wrappers that override on()
+   * also see one-shot listeners (compression uses this to forward drain). */
+  return this.on(type, onceWrapper(this, type, listener));
 };
 
 EventEmitter.prototype.prependOnceListener = function prependOnceListener(
