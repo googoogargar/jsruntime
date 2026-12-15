@@ -69,6 +69,19 @@ list(REMOVE_ITEM WAMR_RUNTIME_LIB_SOURCE
 list(APPEND WAMR_RUNTIME_LIB_SOURCE
   "${WAMR_PATCH_DIR}/wasm_runtime_common.c")
 
+file(READ "${WAMR_SRC}/core/iwasm/common/wasm_memory.c" _wamr_memory_src)
+string(REPLACE "#include \"wasm_memory.h\""
+  "#include \"wasm_memory.h\"\nextern void jsrt_wasm_memory_grew(void *module_inst, void *memory_inst);"
+  _wamr_memory_src "${_wamr_memory_src}")
+string(REPLACE "    memory->cur_page_count = total_page_count;"
+  "    memory->cur_page_count = total_page_count;\n    jsrt_wasm_memory_grew((void *)module, (void *)memory);"
+  _wamr_memory_src "${_wamr_memory_src}")
+file(WRITE "${WAMR_PATCH_DIR}/wasm_memory.c" "${_wamr_memory_src}")
+list(REMOVE_ITEM WAMR_RUNTIME_LIB_SOURCE
+  "${WAMR_SRC}/core/iwasm/common/wasm_memory.c")
+list(APPEND WAMR_RUNTIME_LIB_SOURCE
+  "${WAMR_PATCH_DIR}/wasm_memory.c")
+
 add_library(jsrt_wamr STATIC ${WAMR_RUNTIME_LIB_SOURCE})
 set_target_properties(jsrt_wamr PROPERTIES OUTPUT_NAME jsrt_wamr)
 target_include_directories(jsrt_wamr PUBLIC

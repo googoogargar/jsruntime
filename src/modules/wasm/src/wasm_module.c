@@ -630,6 +630,23 @@ static JSValue native_table_grow(JSContext *ctx, JSValueConst this_val,
   return ok ? JS_NewInt64(ctx, (int64_t)previous) : JS_NewInt64(ctx, -1);
 }
 
+/* Called from the patched WAMR memory grow path so any growth, including
+ * the wasm memory.grow opcode, detaches JS views of the old buffer. */
+void jsrt_wasm_memory_grew(void *module_inst, void *memory_inst) {
+  (void)memory_inst;
+  for (size_t i = 0; i < instance_count; i++) {
+    wasm_record_t *record = instances[i];
+    if (record == NULL || record->instance == NULL ||
+        record->instance->inst_comm_rt != module_inst) {
+      continue;
+    }
+    JSContext *ctx = jsrt_context_js(record->context);
+    for (size_t b = 0; b < record->buffer_count; b++) {
+      JS_DetachArrayBuffer(ctx, record->buffers[b]);
+    }
+  }
+}
+
 static JSValue native_memory_grow(JSContext *ctx, JSValueConst this_val,
                                   int argc, JSValueConst *argv) {
   (void)this_val;
@@ -662,9 +679,6 @@ static JSValue native_memory_grow(JSContext *ctx, JSValueConst this_val,
           (wasm_module_inst_t)view->inst_comm_rt, (uint64_t)delta);
       if (!grown) {
         return JS_NewInt64(ctx, -1);
-      }
-      for (size_t i = 0; i < instance->buffer_count; i++) {
-        JS_DetachArrayBuffer(ctx, instance->buffers[i]);
       }
       return JS_NewInt64(ctx, (int64_t)previous);
     }
