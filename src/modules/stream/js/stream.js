@@ -231,6 +231,9 @@ class Readable extends Stream {
       }
     } else if (typeof chunk === "string") {
       chunk = state.objectMode ? chunk : Buffer.from(chunk, encoding || "utf8");
+    } else if (!state.objectMode && chunk instanceof Uint8Array &&
+               !Buffer.isBuffer(chunk)) {
+      chunk = Buffer.from(chunk);
     } else if (!state.objectMode && !(chunk instanceof Uint8Array)) {
       chunk = Buffer.from(chunk);
     }
