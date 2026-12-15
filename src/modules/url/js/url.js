@@ -693,6 +693,13 @@ function resolveObject(from, to) {
   return parse(resolve(from, to));
 }
 
+
+if (typeof URLSearchParams === "function") {
+  Object.defineProperty(URLSearchParams.prototype, Symbol.toStringTag, {
+    value: "URLSearchParams", configurable: true, enumerable: false,
+  });
+}
+
 module.exports = {
   URL: URL,
   URLSearchParams: URLSearchParams,

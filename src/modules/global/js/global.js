@@ -1539,4 +1539,18 @@ Object.defineProperty(globalThis, "global", {
   enumerable: false,
 });
 
+
+/* Web-standard classes expose Symbol.toStringTag for brand checks. */
+for (const [ctor, tag] of [
+  [Event, "Event"], [EventTarget, "EventTarget"], [Blob, "Blob"],
+  [File, "File"], [Headers, "Headers"], [FormData, "FormData"],
+  [Request, "Request"], [Response, "Response"],
+]) {
+  if (typeof ctor === "function") {
+    Object.defineProperty(ctor.prototype, Symbol.toStringTag, {
+      value: tag, configurable: true, enumerable: false,
+    });
+  }
+}
+
 module.exports = exported;

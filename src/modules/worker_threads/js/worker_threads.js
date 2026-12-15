@@ -480,6 +480,18 @@ if (typeof globalThis.Atomics === "undefined") {
   });
 }
 
+
+if (typeof MessagePort === "function") {
+  Object.defineProperty(MessagePort.prototype, Symbol.toStringTag, {
+    value: "MessagePort", configurable: true, enumerable: false,
+  });
+}
+if (typeof BroadcastChannel === "function") {
+  Object.defineProperty(BroadcastChannel.prototype, Symbol.toStringTag, {
+    value: "BroadcastChannel", configurable: true, enumerable: false,
+  });
+}
+
 module.exports = {
   isMainThread: isMainThread,
   threadId: threadId,
