@@ -14,9 +14,6 @@
 [submodule "3rdParty/ada"]
 	path = 3rdParty/ada
 	url = https://github.com/ada-url/ada.git
-[submodule "3rdParty/wasm3"]
-	path = 3rdParty/wasm3
-	url = https://github.com/wasm3/wasm3.git
 [submodule "3rdParty/zstd"]
 	path = 3rdParty/zstd
 	url = https://github.com/facebook/zstd.git

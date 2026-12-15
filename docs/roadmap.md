@@ -21,7 +21,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started · 🧪 stub/degraded
    OkHttp client bridge + single jar.
 6. **Platform services** — crypto/webcrypto/tls via JNI, dns, zlib/zlib-iter,
    sqlite, zstd/brotli.
-7. **Ecosystem** — napi + uv shim, wasm (wasm3, no JIT), vm, worker threads via
+7. **Ecosystem** — napi + uv shim, wasm (WAMR, no JIT), vm, worker threads via
    ShadowRealm, global, os/process, intl/temporal, degraded stubs.
 8. **Delivery** — full qbc embedding, JNI API finalisation, size/perf tuning,
    release packaging.
