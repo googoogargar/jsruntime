@@ -76,6 +76,9 @@ typedef struct {
   char **export_table_names;
   uint64_t *export_table_ids;
   uint32_t export_table_count;
+  JSValue *buffers;
+  size_t buffer_count;
+  size_t buffer_cap;
   jsrt_context_t *context;
 } wasm_record_t;
 
@@ -649,10 +652,19 @@ static JSValue native_memory_grow(JSContext *ctx, JSValueConst this_val,
         return JS_NewInt64(ctx, -1);
       }
       uint32_t previous = (uint32_t)wasm_memory_size(memory);
-      bool grown = wasm_enlarge_memory_with_idx((WASMModuleInstance *)view->inst_comm_rt,
-                                        (uint32_t)delta, view->memory_idx_rt);
+      WASMMemoryInstance *mem_inst = wasm_get_memory_with_idx(
+          (WASMModuleInstance *)view->inst_comm_rt, view->memory_idx_rt);
+      if (mem_inst != NULL && mem_inst->max_page_count <
+          mem_inst->cur_page_count + (uint32_t)delta) {
+        mem_inst->max_page_count = mem_inst->cur_page_count + (uint32_t)delta;
+      }
+      bool grown = wasm_runtime_enlarge_memory(
+          (wasm_module_inst_t)view->inst_comm_rt, (uint64_t)delta);
       if (!grown) {
         return JS_NewInt64(ctx, -1);
+      }
+      for (size_t i = 0; i < instance->buffer_count; i++) {
+        JS_DetachArrayBuffer(ctx, instance->buffers[i]);
       }
       return JS_NewInt64(ctx, (int64_t)previous);
     }
@@ -1093,7 +1105,19 @@ static JSValue native_memory_buffer(JSContext *ctx, JSValueConst this_val,
       if (base == NULL) {
         return JS_NULL;
       }
-      return JS_NewArrayBuffer(ctx, base, size, NULL, NULL, false);
+      JSValue buffer = JS_NewArrayBuffer(ctx, base, size, NULL, NULL, false);
+      if (instance->buffer_count == instance->buffer_cap) {
+        size_t cap = instance->buffer_cap != 0 ? instance->buffer_cap * 2 : 4;
+        JSValue *grown = realloc(instance->buffers, cap * sizeof(*grown));
+        if (grown != NULL) {
+          instance->buffers = grown;
+          instance->buffer_cap = cap;
+        }
+      }
+      if (instance->buffer_count < instance->buffer_cap) {
+        instance->buffers[instance->buffer_count++] = JS_DupValue(ctx, buffer);
+      }
+      return buffer;
     }
   }
   return JS_NULL;
@@ -1249,6 +1273,10 @@ static void wasm_cleanup(void *arg) {
     }
     free(instance->import_global_names);
     free(instance->import_globals);
+    for (size_t b = 0; b < instance->buffer_count; b++) {
+      JS_FreeValue(jsrt_context_js(context), instance->buffers[b]);
+    }
+    free(instance->buffers);
     free(instance->export_table_names);
     free(instance->export_table_ids);
     free(instance);
