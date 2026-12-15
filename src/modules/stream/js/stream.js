@@ -614,6 +614,7 @@ function initWritable(stream, options) {
     finished: false,
     needDrain: false,
     destroyed: false,
+    autoDestroy: options.autoDestroy !== false,
   };
   stream.writable = true;
   if (typeof options.write === "function") {
@@ -683,6 +684,12 @@ function flushWritable(stream) {
         stream.emit("finish");
         if (state.destroyed) {
           stream.emit("close");
+        } else if (state.autoDestroy &&
+                   (stream._readableState === undefined ||
+                    stream._readableState.ended)) {
+          nextTick(function () {
+            stream.destroy();
+          });
         }
       };
       if (typeof stream._final === "function") {
