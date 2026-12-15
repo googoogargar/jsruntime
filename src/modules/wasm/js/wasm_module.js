@@ -482,6 +482,15 @@ class Instance {
         );
       }
       const results = entry.type.results;
+      const referenceTypes = entry.type.params.concat(results).filter(function (type) {
+        return type === 0x6f || type === 0x70;
+      });
+      if (referenceTypes.length > 0) {
+        const label = referenceTypes[0] === 0x6f ? "externref" : "funcref";
+        throw new LinkError(
+          label + " import is not supported by this runtime"
+        );
+      }
       const signature =
         (results.length > 0 ? valueTypeChar(results[0]) : "v") +
         "(" +
