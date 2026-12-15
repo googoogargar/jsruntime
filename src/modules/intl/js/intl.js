@@ -215,6 +215,33 @@ class Locale {
     }
     return undefined;
   }
+  get baseName() {
+    const parts = this._tag.split("-");
+    const out = [];
+    for (const part of parts) {
+      if (part.length === 1 || (part.indexOf("-u-") !== -1)) {
+        break;
+      }
+      if (/^[A-Za-z]{2,8}$|^[0-9]{3}$/.test(part) && !/^[A-Za-z]{5,8}$/.test(part)) {
+        out.push(part);
+      } else if (/^[A-Za-z]{4}$/.test(part) && out.length > 0) {
+        out.push(part);
+      }
+    }
+    if (out.length === 0) {
+      out.push(parts[0]);
+    }
+    return out.join("-");
+  }
+  maximize() {
+    const base = this.baseName;
+    return new Locale(base, this._options);
+  }
+  minimize() {
+    const base = this.baseName;
+    const parts = base.split("-");
+    return new Locale(parts[0], this._options);
+  }
   static supportedLocalesOf(locales) {
     return localeList(locales);
   }

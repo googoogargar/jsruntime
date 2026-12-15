@@ -69,7 +69,7 @@ static const char *const main_source =
     "let abortEvent = null;\n"
     "controller.signal.addEventListener('abort', (event) => { abortEvent = event; });\n"
     "controller.abort('because');\n"
-    "check('Intl callable', typeof Intl.Collator('en').compare === 'function' && typeof Intl.NumberFormat('en').format === 'function' && typeof Intl.DateTimeFormat('en').format === 'function');\n"
+    "check('Intl callable', typeof Intl.Collator('en').compare === 'function' && typeof Intl.NumberFormat('en').format === 'function' && new Intl.Locale('zh-Hans-CN').baseName === 'zh-Hans-CN' && new Intl.Locale('zh-Hans-CN').minimize().toString() === 'zh' && typeof Intl.DateTimeFormat('en').format === 'function');\n"
     "check('AbortSignal toStringTag', Object.prototype.toString.call(controller.signal) === '[object AbortSignal]' && controller.signal[Symbol.toStringTag] === 'AbortSignal');\n"
     "check('AbortController', controller.signal.aborted === true && controller.signal.reason === 'because' && abortEvent !== null);\n"
     "let thrownReason = null;\n"
