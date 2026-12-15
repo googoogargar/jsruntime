@@ -60,6 +60,7 @@ static const char *const main_source =
     "wrappedResponse.flushHeaders();\n"
     "check('flushHeaders routes through writeHead', wrappedResponse.getHeader('x-wrapped') === 'yes');\n"
     "check('implicit headers before headersSent', guardedResponse.headersSent === true && guardedResponse.getHeader('transfer-encoding') === 'chunked' && guardedResponse.getHeader('connection') === 'close');\n"
+    "check('response highWaterMark', guardedResponse.writableHighWaterMark >= 65536);\n"
     "let invalidName = null;\n"
     "try { new http.ServerResponse({ headers: {}, keepAlive: false }).setHeader('bad name', 'x'); } catch (error) { invalidName = error; }\n"
     "check('setHeader validation', invalidName !== null && invalidName.code === 'ERR_INVALID_HTTP_TOKEN');\n"

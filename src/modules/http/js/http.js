@@ -141,6 +141,12 @@ class ServerResponse extends Writable {
     this._keepAlive = request !== null && request.keepAlive === true;
     this.finished = false;
     this.headersSent = false;
+    /* Next-style render pipelines await drain after every false return from
+     * write(); a small highWaterMark causes them to stall on mobile-sized
+     * responses. Use a generous buffer for server responses. */
+    if (this._writableState !== undefined) {
+      this._writableState.highWaterMark = 1024 * 1024;
+    }
   }
 
   setHeader(name, value) {
