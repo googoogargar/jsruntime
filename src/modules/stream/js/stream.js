@@ -332,6 +332,12 @@ class Readable extends Stream {
         return null;
       }
       pull();
+      /* A synchronous _read() may have pushed data immediately. Node returns
+       * that chunk from this read() rather than forcing another tick. */
+      if (state.buffer.length !== 0) {
+        return this._consumeBytes(n === undefined || n === 0
+          ? state.length : n);
+      }
       return null;
     }
     let chunk;
