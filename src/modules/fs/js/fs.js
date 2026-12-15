@@ -20,6 +20,8 @@ const constants = {
   W_OK: W_OK,
   X_OK: X_OK,
   COPYFILE_EXCL: 1,
+  COPYFILE_FICLONE: 2,
+  COPYFILE_FICLONE_FORCE: 4,
   O_RDONLY: 0,
   O_WRONLY: 1,
   O_RDWR: 2,
@@ -2044,6 +2046,23 @@ module.exports = {
   fchmod: fchmod,
   ftruncateSync: ftruncateSync,
   ftruncate: ftruncate,
+  futimesSync: function futimesSync(fd, atime, mtime) {
+    return native.futimesSync(Number(fd), timeSeconds(atime), timeSeconds(mtime));
+  },
+  futimes: function futimes(fd, atime, mtime, callback) {
+    if (typeof atime === "function") {
+      callback = atime;
+      atime = Date.now();
+      mtime = atime;
+    }
+    if (typeof mtime === "function") {
+      callback = mtime;
+      mtime = atime;
+    }
+    requireCallback(callback);
+    settle(native.futimes(Number(fd), timeSeconds(atime), timeSeconds(mtime)),
+           (value) => value, callback);
+  },
   createReadStream: createReadStream,
   createWriteStream: createWriteStream,
   watch: watch,
