@@ -153,6 +153,10 @@ class EventTarget {
 }
 
 class AbortSignal extends EventTarget {
+  get [Symbol.toStringTag]() {
+    return "AbortSignal";
+  }
+
   constructor() {
     super();
     this.aborted = false;

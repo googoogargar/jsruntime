@@ -63,6 +63,7 @@ class Collator {
     this._numeric = opts.numeric === true;
     this._ignorePunctuation = opts.ignorePunctuation === true;
     this._base = this._sensitivity === "base";
+    this.compare = this.compare.bind(this);
   }
   compare(left, right) {
     return native.compare(String(left), String(right), this._locale, this._base);
@@ -92,6 +93,7 @@ class NumberFormat {
     this._min = opts.minimumFractionDigits === undefined ? -1 : Number(opts.minimumFractionDigits);
     this._max = opts.maximumFractionDigits === undefined ? -1 : Number(opts.maximumFractionDigits);
     this._grouping = opts.useGrouping !== false;
+    this.format = this.format.bind(this);
   }
   format(value) {
     return native.formatNumber(
@@ -153,6 +155,7 @@ class DateTimeFormat {
       this._fields = "year:numeric,month:numeric,day:numeric";
     }
     this._hour12 = opts.hour12;
+    this.format = this.format.bind(this);
   }
   format(date) {
     const milliseconds = date === undefined ? Date.now() : date instanceof Date ? date.getTime() : Number(date);
@@ -420,10 +423,18 @@ function transcode(source, fromEncoding, toEncoding) {
   );
 }
 
+
+function intlCallable(Ctor) {
+  const proxy = new Proxy(Ctor, {
+    apply: function (target, thisArg, args) { return new target(...args); },
+  });
+  return proxy;
+}
+
 const Intl = {
-  Collator: Collator,
-  NumberFormat: NumberFormat,
-  DateTimeFormat: DateTimeFormat,
+  Collator: intlCallable(Collator),
+  NumberFormat: intlCallable(NumberFormat),
+  DateTimeFormat: intlCallable(DateTimeFormat),
   Locale: Locale,
   PluralRules: PluralRules,
   RelativeTimeFormat: RelativeTimeFormat,

@@ -1142,8 +1142,11 @@ function duplexPair(options) {
 
 Stream.Readable.from = function from(iterable, options) {
   options = options || {};
-  /* Node treats a string as a single chunk, not as an iterator of characters. */
-  const source = typeof iterable === "string" ? [iterable] : iterable;
+  /* Node treats strings and buffers/typed arrays as a single chunk, not as
+   * an iterator of characters/bytes. */
+  const source = typeof iterable === "string" ||
+    ArrayBuffer.isView(iterable) || iterable instanceof ArrayBuffer
+    ? [iterable] : iterable;
   const iterator = source !== null && typeof source === "object" &&
     typeof source[Symbol.asyncIterator] === "function"
     ? source[Symbol.asyncIterator]()
