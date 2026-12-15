@@ -435,12 +435,12 @@ const Intl = {
   Collator: intlCallable(Collator),
   NumberFormat: intlCallable(NumberFormat),
   DateTimeFormat: intlCallable(DateTimeFormat),
-  Locale: Locale,
-  PluralRules: PluralRules,
-  RelativeTimeFormat: RelativeTimeFormat,
-  ListFormat: ListFormat,
-  DisplayNames: DisplayNames,
-  Segmenter: Segmenter,
+  Locale: intlCallable(Locale),
+  PluralRules: intlCallable(PluralRules),
+  RelativeTimeFormat: intlCallable(RelativeTimeFormat),
+  ListFormat: intlCallable(ListFormat),
+  DisplayNames: intlCallable(DisplayNames),
+  Segmenter: intlCallable(Segmenter),
   getCanonicalLocales: getCanonicalLocales,
 };
 
