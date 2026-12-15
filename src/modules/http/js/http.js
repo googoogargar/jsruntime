@@ -319,6 +319,11 @@ class ServerResponse extends Writable {
   }
 
   flushHeaders() {
+    /* Node's flushHeaders routes through writeHead so middleware wrapping
+     * writeHead (e.g. on-headers/compression) can set implicit headers. */
+    if (!this._headerSent && typeof this.writeHead === "function") {
+      this.writeHead(this.statusCode);
+    }
     this._sendHeader();
     return this;
   }
