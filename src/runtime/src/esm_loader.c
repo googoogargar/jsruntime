@@ -36,7 +36,6 @@ static size_t preloaded_count;
 static char **scanned_files;
 static size_t scanned_count;
 static bool scan_evaluating;
-static bool cycle_detected;
 static char **scanning_files;
 static size_t scanning_count;
 
@@ -58,6 +57,15 @@ typedef struct {
   char *filename;
   JSValue namespace_value;
 } esm_cache_entry;
+
+typedef struct {
+  uint64_t context;
+  char *filename;
+  JSModuleDef *module;
+} esm_module_entry;
+
+static esm_module_entry *module_entries;
+static size_t module_entry_count;
 
 static esm_cache_entry *cache_entries;
 static size_t cache_count;
@@ -431,19 +439,21 @@ static bool already_scanned(const char *filename) {
   return false;
 }
 
+static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
+                              const char *filename, int depth);
+
 static void preload_resolved(jsrt_context_t *context, JSContext *ctx,
-                             const char *resolved) {
+                             const char *resolved, int depth) {
   JSValue name_value = JS_NewString(ctx, resolved);
   JSValue is_module = call_hidden(ctx, "__jsrt_esm_is_module", 1, &name_value);
   JS_FreeValue(ctx, name_value);
   bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
   JS_FreeValue(ctx, is_module);
   if (module_file) {
-    bool previous_scanning = scan_evaluating;
-    scan_evaluating = true;
-    JSValue r = jsrt_esm_load(context, resolved);
-    scan_evaluating = previous_scanning;
-    JS_FreeValue(ctx, r);
+    /* Scan nested ESM imports for builtins without compiling/evaluating them
+     * here; QuickJS links and evaluates the whole graph once at the top level.
+     * Evaluating here creates a second module instance for cyclic graphs. */
+    scan_module_graph(context, ctx, resolved, depth + 1);
   } else {
     JSValue path_value = JS_NewString(ctx, resolved);
     JSValue exports = call_hidden(ctx, "__jsrt_esm_require", 1, &path_value);
@@ -466,7 +476,8 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
   }
   for (size_t i = 0; i < scanning_count; i++) {
     if (strcmp(scanning_files[i], filename) == 0) {
-      cycle_detected = true;
+      /* Cyclic imports are valid ESM: stop scanning this branch and let
+       * QuickJS link/evaluate the graph with live bindings. */
       return;
     }
   }
@@ -511,7 +522,7 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
             JS_FreeValue(ctx, name_value);
             bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
             JS_FreeValue(ctx, is_module);
-            preload_resolved(context, ctx, resolved);
+            preload_resolved(context, ctx, resolved, depth);
             free(resolved);
           }
         } else {
@@ -525,7 +536,7 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
             const char *resolved = JS_ToCString(ctx, resolved_value);
             if (resolved != NULL) {
               record_alias(context, filename, spec, resolved);
-              preload_resolved(context, ctx, resolved);
+              preload_resolved(context, ctx, resolved, depth);
               JS_FreeCString(ctx, resolved);
             }
           }
@@ -704,6 +715,39 @@ static char *module_path_from_specifier(const char *specifier) {
   return NULL;
 }
 
+static void register_module(JSContext *ctx, const char *filename,
+                            JSModuleDef *module) {
+  uint64_t context = (uint64_t)(uintptr_t)jsrt_context_owner(ctx);
+  for (size_t i = 0; i < module_entry_count; i++) {
+    if (module_entries[i].context == context &&
+        strcmp(module_entries[i].filename, filename) == 0) {
+      module_entries[i].module = module;
+      return;
+    }
+  }
+  esm_module_entry *grown = realloc(module_entries,
+      (module_entry_count + 1) * sizeof(*grown));
+  if (grown == NULL) {
+    return;
+  }
+  module_entries = grown;
+  module_entries[module_entry_count].context = context;
+  module_entries[module_entry_count].filename = strdup(filename);
+  module_entries[module_entry_count].module = module;
+  module_entry_count++;
+}
+
+static JSModuleDef *cached_module(JSContext *ctx, const char *filename) {
+  uint64_t context = (uint64_t)(uintptr_t)jsrt_context_owner(ctx);
+  for (size_t i = 0; i < module_entry_count; i++) {
+    if (module_entries[i].context == context &&
+        strcmp(module_entries[i].filename, filename) == 0) {
+      return module_entries[i].module;
+    }
+  }
+  return NULL;
+}
+
 /* Load a file (ESM or CJS) for a dynamic import. ESM files are compiled by
  * QuickJS; CJS exports are wrapped as a module namespace like builtins. */
 static JSModuleDef *load_dynamic_file(JSContext *ctx, const char *specifier) {
@@ -717,6 +761,12 @@ static JSModuleDef *load_dynamic_file(JSContext *ctx, const char *specifier) {
   bool module_file = !JS_IsException(is_module) && JS_ToBool(ctx, is_module) != 0;
   JS_FreeValue(ctx, is_module);
   if (module_file) {
+    JSModuleDef *cached = cached_module(ctx, path);
+    if (cached != NULL) {
+      free(path);
+      JS_FreeValue(ctx, path_value);
+      return cached;
+    }
     size_t length = 0;
     char *source = read_file_text(path, &length);
     free(path);
@@ -733,6 +783,7 @@ static JSModuleDef *load_dynamic_file(JSContext *ctx, const char *specifier) {
     }
     JSModuleDef *module = JS_VALUE_GET_PTR(compiled);
     JS_FreeValue(ctx, compiled);
+    register_module(ctx, path, module);
     return module;
   }
   JSValue exports = call_hidden(ctx, "__jsrt_esm_require", 1, &path_value);
@@ -1038,20 +1089,7 @@ JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {
       return JS_EXCEPTION;
     }
   }
-  if (!scan_evaluating) {
-    cycle_detected = false;
-  }
   scan_module_graph(context, ctx, filename, 0);
-  if (cycle_detected) {
-    free(source);
-    JSValue error = JS_NewError(ctx);
-    JS_SetPropertyStr(ctx, error, "message",
-                      JS_NewString(ctx,
-                          "ES module cycles are not supported by this runtime yet"));
-    JS_SetPropertyStr(ctx, error, "code",
-                      JS_NewString(ctx, "ERR_ESM_CYCLE_NOT_SUPPORTED"));
-    return JS_Throw(ctx, error);
-  }
   JSValue compiled = JS_Eval(ctx, source, length, filename,
                              JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
   free(source);
@@ -1059,6 +1097,7 @@ JSValue jsrt_esm_load(jsrt_context_t *context, const char *filename) {
     return compiled;
   }
   JSModuleDef *entry_module = JS_VALUE_GET_PTR(compiled);
+  register_module(ctx, filename, entry_module);
   JSValue meta = JS_GetImportMeta(ctx, entry_module);
   if (!JS_IsException(meta) && JS_IsObject(meta)) {
     char url[PATH_MAX + 8];
