@@ -249,6 +249,28 @@ function syncBuiltinESMExports() {
   return undefined;
 }
 
+/* Node-style CommonJS source evaluation. Libraries such as jsonpath load a
+ * dependency's source, rewrite it, and compile it into a fresh Module. */
+Module.prototype._compile = function _compile(source, filename) {
+  const path = require("node:path");
+  const text = String(source).replace(/^#![^\n]*/, "");
+  this.filename = String(filename);
+  this.path = path.dirname(this.filename);
+  this.paths = Module._nodeModulePaths(this.path);
+  const wrapper = new Function(
+    "exports", "require", "module", "__filename", "__dirname",
+    text + "\n//# sourceURL=" + this.filename
+  );
+  const moduleRequire = createRequire(this.filename);
+  moduleRequire.cache = Module._cache;
+  moduleRequire.main = Module.main;
+  const result = wrapper.call(
+    this.exports, this.exports, moduleRequire, this, this.filename, this.path
+  );
+  this.loaded = true;
+  return result;
+};
+
 Module.prototype.load = function load(id) {
   this.exports = this.require(id);
   this.loaded = true;
