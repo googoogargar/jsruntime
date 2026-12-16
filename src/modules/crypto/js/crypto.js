@@ -226,6 +226,24 @@ function pemFromJwk(jwk, privateKey) {
   throw error;
 }
 
+function assertPemKey(pem, kind) {
+  const text = String(pem);
+  const label = kind === "private"
+    ? "(?:RSA |EC |DSA |ENCRYPTED )?PRIVATE KEY"
+    : "(?:(?:RSA |EC |DSA )?PUBLIC KEY|CERTIFICATE)";
+  const pattern = new RegExp(
+    "^-----BEGIN " + label + "-----[\\r\\n]+([A-Za-z0-9+/=\\r\\n]+)" +
+    "[\\r\\n]+-----END "
+  );
+  const match = text.match(pattern);
+  if (match === null || match.length < 2 || match[1].replace(/[\s=]/g, "").length === 0) {
+    const error = new Error("error:1E08010C:DECODER routines::unsupported");
+    error.code = "ERR_CRYPTO_INVALID_KEY";
+    throw error;
+  }
+  return text;
+}
+
 function createPrivateKey(key) {
   if (key instanceof KeyObject) {
     return key;
@@ -234,7 +252,9 @@ function createPrivateKey(key) {
       key.key !== undefined) {
     return new KeyObject("private", { pem: pemFromJwk(key.key, true) });
   }
-  return new KeyObject("private", { pem: keyPem(key) });
+  return new KeyObject("private", {
+    pem: assertPemKey(keyPem(key), "private"),
+  });
 }
 
 function createPublicKey(key) {
@@ -245,7 +265,9 @@ function createPublicKey(key) {
       key.key !== undefined) {
     return new KeyObject("public", { pem: pemFromJwk(key.key, false) });
   }
-  return new KeyObject("public", { pem: keyPem(key) });
+  return new KeyObject("public", {
+    pem: assertPemKey(keyPem(key), "public"),
+  });
 }
 
 class Hash {
