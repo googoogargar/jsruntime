@@ -573,7 +573,13 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       const base = isAbsolute(request)
         ? canonicalizePath(request)
         : join(dirname(canonicalizePath(parentFilename)), request);
-      const found = loadAsFile(base) || loadAsDirectory(base, 0);
+      /* A trailing slash forces directory resolution: require('./dir/') must
+       * not fall back to a sibling dir.js file. */
+      const directoryOnly = request.slice(-1) === "/" ||
+        (isAbsolute(request) ? false : request.slice(-1) === "/");
+      const found = directoryOnly
+        ? loadAsDirectory(base, 0)
+        : loadAsFile(base) || loadAsDirectory(base, 0);
       if (found === null) {
         throw notFound(request, parentFilename);
       }

@@ -43,6 +43,10 @@ function encodeString(value) {
 }
 
 function parse(input, separator, equals, options) {
+  /* Node's querystring.parse() treats null/undefined as an empty query. */
+  if (input === null || input === undefined) {
+    return Object.create(null);
+  }
   if (typeof input !== "string") {
     const error = new TypeError('The "str" argument must be of type string');
     error.code = "ERR_INVALID_ARG_TYPE";

@@ -60,6 +60,7 @@ static const char *const main_source =
     "check('sd text()', base64Decoder.text(Buffer.from('hi')) === 'aGk=');\n"
     "\n"
     "/* querystring */\n"
+    "check('qs parse empty input', Object.keys(qs.parse(null)).length === 0 && Object.keys(qs.parse(undefined)).length === 0 && Object.getPrototypeOf(qs.parse(null)) === null);\n"
     "check('qs parse basic', JSON.stringify(qs.parse('a=1&b=2')) === '{\"a\":\"1\",\"b\":\"2\"}');\n"
     "check('qs duplicate keys', JSON.stringify(qs.parse('a=1&a=2')) === '{\"a\":[\"1\",\"2\"]}');\n"
     "check('qs plus decoding', qs.parse('a=hello+world').a === 'hello world');\n"

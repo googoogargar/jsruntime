@@ -142,6 +142,7 @@ static const char *const main_source =
     "globalThis.__moduleResults = results;\n"
     "const check = (name, cond) => results.push((cond ? 'ok - ' : 'not ok - ') + name);\n"
     "const cycleNs = require('./cyc_a.mjs');\n"
+    "check('relative require trailing slash', require('./scripts/') === 'DIR-INDEX' && require('./scripts') === 'FILE');\n"
     "check('esm cycle loads', cycleNs.a === 'a' && cycleNs.getB() === 'b' && require('./cyc_b.mjs').getA() === 'a');\n"
     "const cycleB = require('./cyc_b.mjs');\n"
     "check('esm cycle live bindings', cycleNs.getB() === 'b' && cycleB.getA() === 'a');\n"
@@ -273,6 +274,15 @@ int main(void) {
   write_text(dep_pkg, "{\"name\":\"esm-dep\",\"type\":\"module\",\"main\":\"index.mjs\"}\n");
   write_text(dep_index, "export const reValue = 41;\n");
   write_text(reexport_path, "export { reValue } from 'esm-dep';\nexport const extra = 're';\n");
+  char scripts_dir[4096];
+  char scripts_file[4096];
+  char scripts_index[4096];
+  snprintf(scripts_dir, sizeof(scripts_dir), "%s/scripts", directory);
+  mkdir(scripts_dir, 0777);
+  snprintf(scripts_file, sizeof(scripts_file), "%s/scripts.js", directory);
+  snprintf(scripts_index, sizeof(scripts_index), "%s/scripts/index.js", directory);
+  write_text(scripts_file, "module.exports = 'FILE';\n");
+  write_text(scripts_index, "module.exports = 'DIR-INDEX';\n");
   snprintf(cjs_dynamic_path, sizeof(cjs_dynamic_path), "%s/cjs_dynamic.js", directory);
   write_text(cjs_dynamic_path, cjs_dynamic_source);
   char cjs_import_path[4096];

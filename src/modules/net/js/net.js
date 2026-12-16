@@ -329,13 +329,38 @@ class Socket extends Duplex {
       this._connectAbortSignal = signal;
     }
     dns.promises
-      .lookup(host, { family: options.family || 0 })
-      .then(function (address) {
-        const family = familyOf(address);
-        const handle = native.create(family, SOCK_STREAM);
-        return native.connect(handle, address, port).then(function () {
-          return handle;
-        });
+      .lookup(host, {
+        family: options.family || 0,
+        all: options.autoSelectFamily !== false,
+      })
+      .then(function (addresses) {
+        const candidates = Array.isArray(addresses) ? addresses : [addresses];
+        if (candidates.length === 0) {
+          throw new Error("getaddrinfo ENOTFOUND");
+        }
+        /* Node tries every resolved address when a host has both IPv6 and
+         * IPv4 records; a server bound only to IPv4 must still be reachable
+         * via 'localhost'. */
+        const attempt = function (index, lastError) {
+          if (index >= candidates.length) {
+            throw lastError !== undefined ? lastError : new Error("connect ECONNREFUSED");
+          }
+          const entry = candidates[index];
+          const address = typeof entry === "string" ? entry : entry.address;
+          const family = familyOf(address);
+          const handle = native.create(family, SOCK_STREAM);
+          return native.connect(handle, address, port).then(
+            function () { return handle; },
+            function (error) {
+              try { native.close(handle); } catch (ignored) {}
+              if (options.autoSelectFamily === false) {
+                throw error;
+              }
+              return attempt(index + 1, error);
+            }
+          );
+        };
+        return attempt(0);
       })
       .then(
         function (handle) {
