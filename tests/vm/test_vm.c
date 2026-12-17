@@ -79,7 +79,7 @@ static const char *const main_source =
     "    const selfContext = vm.createContext(selfSandbox);\n"
     "    Object.defineProperty(selfSandbox, 'self', { value: selfSandbox, enumerable: true });\n"
     "    vm.runInContext('self.__listeners = {}; self.__listeners.error = 1;', selfContext);\n"
-    "    vm.runInContext('Object.defineProperty(self, "X", { value: 1, configurable: false, enumerable: false, writable: true });', selfContext);\n"
+    "    vm.runInContext('Object.defineProperty(self, \"X\", { value: 1, configurable: false, enumerable: false, writable: true });', selfContext);\n"
     "    check('sandbox proxy defineProperty', vm.runInContext('typeof self.X', selfContext) === 'number' && selfSandbox.X === 1);\n"
     "    check('sandbox self alias live', vm.runInContext('typeof self.__listeners', selfContext) === 'object' && selfSandbox.__listeners.error === 1);\n"
     "    check('sandbox function visible in realm', vm.runInContext('typeof external', sandbox) === 'function' && vm.runInContext('external(21)', sandbox) === 42);\n"
