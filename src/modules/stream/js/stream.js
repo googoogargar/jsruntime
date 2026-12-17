@@ -743,7 +743,7 @@ function writableEnd(stream, chunk, encoding, callback) {
     callback = encoding;
     encoding = undefined;
   }
-  if (chunk !== undefined) {
+  if (chunk !== undefined && chunk !== null) {
     writableWrite(stream, chunk, encoding);
   }
   if (state.ended) {
