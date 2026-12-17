@@ -143,6 +143,10 @@ static JSValue export_function_result(JSContext *ctx, JSValueConst realm_object,
 
 static JSValue vm_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
                            JSValueConst *argv, int magic, JSValue *func_data);
+static vm_ref_t *vm_get_ref(JSContext *ctx, JSValueConst realm_object,
+                            int64_t id);
+static JSValue make_out_object_proxy(JSContext *ctx,
+                                     JSValueConst realm_object, int64_t id);
 
 static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
                                    vm_realm_t *realm, JSValueConst function) {
@@ -497,9 +501,23 @@ static JSValue vm_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
   for (int i = 0; i < argc; i++) {
     args[i] = convert_value(owner_ctx, ctx, argv[i]);
   }
-  JSValue result = JS_IsObject(this_val)
+  JSValue receiver = JS_UNDEFINED;
+  if (!JS_IsFunction(ctx, this_val) && JS_IsObject(this_val)) {
+    JSValue marker = JS_GetPropertyStr(ctx, this_val, "__jsrt_vm_ref_id");
+    int64_t object_id = -1;
+    if (!JS_IsUndefined(marker)) {
+      JS_ToInt64(ctx, &object_id, marker);
+    }
+    JS_FreeValue(ctx, marker);
+    if (object_id >= 0) {
+      vm_ref_t *object_ref = vm_get_ref(ctx, func_data[1], object_id);
+      if (object_ref != NULL) receiver = JS_DupValue(owner_ctx, object_ref->value);
+    }
+  }
+  JSValue result = JS_IsFunction(ctx, this_val)
       ? JS_CallConstructor(owner_ctx, ref->value, argc, args)
-      : JS_Call(owner_ctx, ref->value, JS_UNDEFINED, argc, args);
+      : JS_Call(owner_ctx, ref->value, receiver, argc, args);
+  JS_FreeValue(owner_ctx, receiver);
   for (int i = 0; i < argc; i++) JS_FreeValue(owner_ctx, args[i]);
   if (args != NULL) js_free(ctx, args);
   if (JS_IsException(result)) {
@@ -769,7 +787,10 @@ static JSValue vm_proxy_set(JSContext *ctx, JSValueConst this_val, int argc,
   if (key == NULL) return JS_FALSE;
   JSContext *owner_ctx = jsrt_context_js(((vm_realm_t *)JS_GetOpaque2(
       ctx, func_data[1], g_realm_class_id))->owner);
-  JSValue value = convert_value(owner_ctx, ctx, argv[2]);
+  JSValue value = JS_IsFunction(ctx, argv[2])
+      ? make_argument_proxy(owner_ctx, func_data[1],
+          JS_GetOpaque2(ctx, func_data[1], g_realm_class_id), argv[2])
+      : convert_value(owner_ctx, ctx, argv[2]);
   int result = JS_SetPropertyStr(owner_ctx, ref->value, key, value);
   JS_FreeCString(ctx, key);
   return result < 0 ? JS_FALSE : JS_TRUE;
@@ -786,6 +807,86 @@ static JSValue make_object_proxy(JSContext *ctx, JSValueConst realm_object,
       JS_NewCFunctionData(ctx, vm_proxy_set, 2, 0, 2, data));
   JS_SetPropertyStr(ctx, handler, "defineProperty",
       JS_NewCFunctionData(ctx, vm_proxy_define, 3, 0, 2, data));
+  JS_FreeValue(ctx, data[0]);
+  JS_FreeValue(ctx, data[1]);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue ctor = JS_GetPropertyStr(ctx, global, "Proxy");
+  JSValue args[2] = { target, handler };
+  JSValue proxy = JS_CallConstructor(ctx, ctor, 2, args);
+  if (!JS_IsException(proxy)) {
+    JS_DefinePropertyValueStr(ctx, proxy, "__jsrt_vm_ref_id", JS_NewInt64(ctx, id),
+                              JS_PROP_CONFIGURABLE);
+  }
+  JS_FreeValue(ctx, ctor);
+  JS_FreeValue(ctx, global);
+  return proxy;
+}
+
+static JSValue vm_out_proxy_get(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  vm_realm_t *realm = get_realm(ctx, func_data[0]);
+  int64_t id = 0;
+  JS_ToInt64(ctx, &id, func_data[1]);
+  if (realm == NULL || realm->realm == NULL || id < 0 ||
+      (size_t)id >= realm->out_ref_count || argc < 2) {
+    return JS_UNDEFINED;
+  }
+  JSValue owned_key = JS_UNDEFINED;
+  const char *key = proxy_key(ctx, argv[1], &owned_key);
+  if (key == NULL) return JS_UNDEFINED;
+  JSValue value = JS_GetPropertyStr(realm->realm, realm->out_refs[id].value, key);
+  JS_FreeCString(ctx, key);
+  JS_FreeValue(ctx, owned_key);
+  if (JS_IsException(value)) {
+    JS_FreeValue(realm->realm, JS_GetException(realm->realm));
+    return JS_UNDEFINED;
+  }
+  JSValue result = JS_IsFunction(realm->realm, value)
+      ? export_function_result(ctx, func_data[0], realm, realm->realm, value)
+      : convert_value(ctx, realm->realm, value);
+  if (JS_IsFunction(realm->realm, value)) {
+    JSValue info = result;
+    result = JS_GetPropertyStr(ctx, info, "value");
+    JS_FreeValue(ctx, info);
+  }
+  JS_FreeValue(realm->realm, value);
+  return result;
+}
+
+static JSValue vm_out_proxy_set(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  vm_realm_t *realm = get_realm(ctx, func_data[0]);
+  int64_t id = 0;
+  JS_ToInt64(ctx, &id, func_data[1]);
+  if (realm == NULL || realm->realm == NULL || id < 0 ||
+      (size_t)id >= realm->out_ref_count || argc < 3) {
+    return JS_FALSE;
+  }
+  JSValue owned_key = JS_UNDEFINED;
+  const char *key = proxy_key(ctx, argv[1], &owned_key);
+  if (key == NULL) return JS_FALSE;
+  JSValue value = JS_IsFunction(ctx, argv[2])
+      ? make_argument_proxy(ctx, func_data[0], realm, argv[2])
+      : convert_value(realm->realm, ctx, argv[2]);
+  int result = JS_SetPropertyStr(realm->realm, realm->out_refs[id].value, key, value);
+  JS_FreeCString(ctx, key);
+  JS_FreeValue(ctx, owned_key);
+  return result < 0 ? JS_FALSE : JS_TRUE;
+}
+
+static JSValue make_out_object_proxy(JSContext *ctx, JSValueConst realm_object,
+                                     int64_t id) {
+  JSValue target = JS_NewObject(ctx);
+  JSValue handler = JS_NewObject(ctx);
+  JSValue data[2] = { JS_DupValue(ctx, realm_object), JS_NewInt64(ctx, id) };
+  JS_SetPropertyStr(ctx, handler, "get",
+      JS_NewCFunctionData(ctx, vm_out_proxy_get, 1, 0, 2, data));
+  JS_SetPropertyStr(ctx, handler, "set",
+      JS_NewCFunctionData(ctx, vm_out_proxy_set, 2, 0, 2, data));
   JS_FreeValue(ctx, data[0]);
   JS_FreeValue(ctx, data[1]);
   JSValue global = JS_GetGlobalObject(ctx);
