@@ -58,9 +58,27 @@ function copyInto(realm, sandbox) {
       native.setGlobal(realm, key, value);
       continue;
     }
+    if (typeof value === "function") {
+      /* Functions reflected from the realm are call-through proxies; copying
+       * them back would replace the realm original with a recursive wrapper. */
+      if (value.__jsrt_vm_reflected === true) {
+        continue;
+      }
+      native.setGlobalCallable(realm, key, value);
+      continue;
+    }
     let json;
     try {
-      json = JSON.stringify(value);
+      const seen = new WeakSet();
+      json = JSON.stringify(value, function (k, v) {
+        if (v !== null && typeof v === "object") {
+          if (seen.has(v)) {
+            return null;
+          }
+          seen.add(v);
+        }
+        return v;
+      });
     } catch (ignored) {
       continue; /* non-serialisable sandbox values are skipped */
     }
@@ -93,6 +111,9 @@ function copyOut(realm, sandbox, baseline) {
         return callRealmFunction(realm, name, Array.prototype.slice.call(arguments), true);
       };
       Object.defineProperty(reflected, "name", { value: name, configurable: true });
+      Object.defineProperty(reflected, "__jsrt_vm_reflected", {
+        value: true, configurable: true, enumerable: false,
+      });
       Object.defineProperty(constructed, "name", { value: name, configurable: true });
       sandbox[key] = new Proxy(reflected, {
         construct: function (target, args) {
