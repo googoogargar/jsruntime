@@ -407,6 +407,10 @@ class ServerResponse extends Writable {
           : chunk;
       this.setHeader("Content-Length", buffer.length);
     }
+    /* Node flushes headers synchronously when end() is called. Capture the
+     * status/headers here: frameworks may restore an earlier statusCode after
+     * end() returns (Next restores originalStatus after a 304 response). */
+    this._sendHeader();
     return super.end(chunk, encoding, callback);
   }
 
