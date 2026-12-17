@@ -623,6 +623,42 @@ static JSValue native_set_global_callable(JSContext *ctx, JSValueConst this_val,
   JS_FreeValue(ctx, data[1]);
   if (JS_IsException(wrapper)) return wrapper;
   JS_SetConstructorBit(realm->realm, wrapper, 1);
+  /* Copy static properties of sandbox functions into the realm wrapper so
+   * non-enumerable Web globals (Symbol.for, Object.keys, ...) remain usable
+   * when integrated runtimes define them on the sandbox object. */
+  JSPropertyEnum *properties = NULL;
+  uint32_t count = 0;
+  if (JS_GetOwnPropertyNames(ctx, &properties, &count, argv[2],
+                              JS_GPN_STRING_MASK) == 0) {
+    for (uint32_t i = 0; i < count; i++) {
+      const char *key = JS_AtomToCString(ctx, properties[i].atom);
+      if (key == NULL || strcmp(key, "name") == 0 || strcmp(key, "length") == 0 ||
+          strcmp(key, "prototype") == 0 || strcmp(key, "caller") == 0 ||
+          strcmp(key, "arguments") == 0) {
+        if (key != NULL) JS_FreeCString(ctx, key);
+        JS_FreeAtom(ctx, properties[i].atom);
+        continue;
+      }
+      JSValue field = JS_GetProperty(ctx, argv[2], properties[i].atom);
+      if (!JS_IsException(field)) {
+        JSValue converted = JS_IsFunction(ctx, field)
+            ? make_argument_proxy(ctx, argv[0], realm, field)
+            : convert_value(realm->realm, ctx, field);
+        JSAtom target_atom = JS_NewAtom(realm->realm, key);
+        JS_DefineProperty(realm->realm, wrapper, target_atom, converted,
+                          JS_UNDEFINED, JS_UNDEFINED,
+                          JS_PROP_HAS_VALUE | JS_PROP_WRITABLE |
+                          JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE);
+        JS_FreeAtom(realm->realm, target_atom);
+      } else {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+      }
+      JS_FreeValue(ctx, field);
+      JS_FreeCString(ctx, key);
+      JS_FreeAtom(ctx, properties[i].atom);
+    }
+    js_free(ctx, properties);
+  }
   JSValue global = JS_GetGlobalObject(realm->realm);
   const char *property_name = JS_ToCString(ctx, argv[1]);
   JS_SetPropertyStr(realm->realm, global,
