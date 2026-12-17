@@ -173,6 +173,8 @@ static vm_ref_t *vm_get_ref(JSContext *ctx, JSValueConst realm_object,
                             int64_t id);
 static JSValue make_out_object_proxy(JSContext *ctx,
                                      JSValueConst realm_object, int64_t id);
+static JSValue vm_store_function_ref(JSContext *ctx, JSValueConst realm_object,
+                                     vm_realm_t *realm, JSValueConst function);
 
 static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
                                    vm_realm_t *realm, JSValueConst function) {
@@ -804,6 +806,24 @@ static JSValue vm_proxy_get(JSContext *ctx, JSValueConst this_val, int argc,
     JS_FreeValue(owner_ctx, exception);
     return JS_UNDEFINED;
   }
+  if (JS_IsObject(value)) {
+    JSValue marker = JS_GetPropertyStr(owner_ctx, value, "__jsrt_vm_fn_ref");
+    if (JS_IsUndefined(marker)) {
+      JS_FreeValue(owner_ctx, marker);
+      marker = JS_GetPropertyStr(owner_ctx, value, "__jsrt_vm_obj_ref");
+    }
+    if (!JS_IsUndefined(marker)) {
+      int64_t stored = -1;
+      JS_ToInt64(owner_ctx, &stored, marker);
+      JS_FreeValue(owner_ctx, marker);
+      vm_realm_t *realm = JS_GetOpaque2(ctx, func_data[1], g_realm_class_id);
+      if (realm != NULL && stored >= 0 && (size_t)stored < realm->ref_count) {
+        JSValue original = JS_DupValue(ctx, realm->refs[stored].value);
+        JS_FreeValue(owner_ctx, value);
+        return original;
+      }
+    }
+  }
   if (JS_IsFunction(owner_ctx, value)) {
     JSValue proxy = make_argument_proxy(ctx, func_data[1],
         JS_GetOpaque2(ctx, func_data[1], g_realm_class_id), value);
@@ -829,6 +849,19 @@ static JSValue vm_proxy_get(JSContext *ctx, JSValueConst this_val, int argc,
   return result;
 }
 
+static JSValue vm_store_function_ref(JSContext *ctx, JSValueConst realm_object,
+                                     vm_realm_t *realm, JSValueConst function) {
+  (void)realm_object;
+  size_t id = realm->ref_count;
+  vm_ref_t *grown = realloc(realm->refs, (realm->ref_count + 1) * sizeof(*grown));
+  if (grown == NULL) return JS_ThrowOutOfMemory(ctx);
+  realm->refs = grown;
+  realm->refs[id].name = NULL;
+  realm->refs[id].value = JS_DupValue(ctx, function);
+  realm->ref_count++;
+  return JS_NewInt64(ctx, (int64_t)id);
+}
+
 static JSValue vm_proxy_set(JSContext *ctx, JSValueConst this_val, int argc,
                             JSValueConst *argv, int magic, JSValue *func_data) {
   (void)this_val;
@@ -842,10 +875,38 @@ static JSValue vm_proxy_set(JSContext *ctx, JSValueConst this_val, int argc,
   if (key == NULL) return JS_FALSE;
   JSContext *owner_ctx = jsrt_context_js(((vm_realm_t *)JS_GetOpaque2(
       ctx, func_data[1], g_realm_class_id))->owner);
-  JSValue value = JS_IsFunction(ctx, argv[2])
-      ? make_argument_proxy(owner_ctx, func_data[1],
-          JS_GetOpaque2(ctx, func_data[1], g_realm_class_id), argv[2])
-      : convert_value(owner_ctx, ctx, argv[2]);
+  JSValue value = JS_UNDEFINED;
+  JSValue proxy_id = JS_GetPropertyStr(ctx, argv[2], "__jsrt_vm_ref_id");
+  int64_t source_id = -1;
+  if (!JS_IsUndefined(proxy_id)) JS_ToInt64(ctx, &source_id, proxy_id);
+  JS_FreeValue(ctx, proxy_id);
+  vm_ref_t *source_ref = source_id >= 0
+      ? vm_get_ref(ctx, func_data[1], source_id) : NULL;
+  vm_realm_t *realm = JS_GetOpaque2(ctx, func_data[1], g_realm_class_id);
+  JSValue stored_id = JS_UNDEFINED;
+  if (source_ref != NULL) {
+    value = JS_DupValue(owner_ctx, source_ref->value);
+  } else if (JS_IsFunction(ctx, argv[2])) {
+    stored_id = vm_store_function_ref(ctx, func_data[1], realm, argv[2]);
+    value = make_argument_proxy(owner_ctx, func_data[1], realm, argv[2]);
+  } else if (JS_IsArray(ctx, argv[2])) {
+    size_t object_id = realm->ref_count;
+    vm_ref_t *grown = realloc(realm->refs, (realm->ref_count + 1) * sizeof(*grown));
+    if (grown == NULL) return JS_FALSE;
+    realm->refs = grown;
+    realm->refs[object_id].name = NULL;
+    realm->refs[object_id].value = JS_DupValue(ctx, argv[2]);
+    realm->ref_count++;
+    stored_id = JS_NewInt64(owner_ctx, (int64_t)object_id);
+    value = convert_value(owner_ctx, ctx, argv[2]);
+  } else {
+    value = convert_value(owner_ctx, ctx, argv[2]);
+  }
+  if (!JS_IsUndefined(stored_id)) {
+    JS_DefinePropertyValueStr(owner_ctx, value,
+        JS_IsFunction(ctx, argv[2]) ? "__jsrt_vm_fn_ref" : "__jsrt_vm_obj_ref",
+        stored_id, JS_PROP_CONFIGURABLE);
+  }
   int result = JS_SetPropertyStr(owner_ctx, ref->value, key, value);
   JS_FreeCString(ctx, key);
   return result < 0 ? JS_FALSE : JS_TRUE;
@@ -1184,7 +1245,26 @@ static JSValue native_snapshot_object(JSContext *ctx, JSValueConst this_val,
   JSValue global = JS_GetGlobalObject(realm_ctx);
   JSValue source = JS_GetPropertyStr(realm_ctx, global, name);
   JS_FreeValue(realm_ctx, global);
-  JSValue result = JS_NewObject(ctx);
+  JSValue proxy_id = JS_GetPropertyStr(realm_ctx, source, "__jsrt_vm_ref_id");
+  if (!JS_IsUndefined(proxy_id)) {
+    int64_t source_id = -1;
+    JS_ToInt64(realm_ctx, &source_id, proxy_id);
+    JS_FreeValue(realm_ctx, proxy_id);
+    if (source_id >= 0 && (size_t)source_id < realm->ref_count) {
+      JSValue original = JS_DupValue(ctx, realm->refs[source_id].value);
+      JS_FreeValue(realm_ctx, source);
+      return original;
+    }
+  } else {
+    JS_FreeValue(realm_ctx, proxy_id);
+  }
+  bool source_is_array = JS_IsArray(realm_ctx, source);
+  if (!source_is_array && JS_IsObject(source)) {
+    JSValue length = JS_GetPropertyStr(realm_ctx, source, "length");
+    if (JS_IsNumber(length)) source_is_array = true;
+    JS_FreeValue(realm_ctx, length);
+  }
+  JSValue result = source_is_array ? JS_NewArray(ctx) : JS_NewObject(ctx);
   JSPropertyEnum *properties = NULL;
   uint32_t count = 0;
   if (JS_IsObject(source) &&

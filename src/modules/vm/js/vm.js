@@ -11,6 +11,8 @@ const native = globalThis.__jsrt_vm;
 
 const kRealm = "__jsrt_vm_realm";
 const kBaseline = "__jsrt_vm_baseline";
+const kOwned = "__jsrt_vm_owned";
+const kExported = "__jsrt_vm_exported";
 
 function isPrimitive(value) {
   return value === null || (typeof value !== "object" && typeof value !== "function");
@@ -52,10 +54,18 @@ function realmOf(sandbox) {
 }
 
 function copyInto(realm, sandbox) {
+  const owned = sandbox[kOwned] || {};
+  const exported = sandbox[kExported] || {};
   const keys = Object.keys(sandbox);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     const value = sandbox[key];
+    if (hasOwn(owned, key)) {
+      if (value === exported[key]) {
+        continue; /* created in the realm; keep the realm object live */
+      }
+      delete owned[key]; /* externally overwritten: sync into the realm */
+    }
     if (isPrimitive(value)) {
       native.setGlobal(realm, key, value);
       continue;
@@ -80,6 +90,12 @@ function callRealmFunction(realm, name, args, construct) {
 }
 
 function copyOut(realm, sandbox, baseline) {
+  const owned = sandbox[kOwned] || {};
+  const exported = sandbox[kExported] || {};
+  const record = function (key) {
+    owned[key] = true;
+    exported[key] = sandbox[key];
+  };
   const snapshot = native.snapshot(realm);
   const keys = Object.keys(snapshot);
   for (let i = 0; i < keys.length; i++) {
@@ -91,12 +107,21 @@ function copyOut(realm, sandbox, baseline) {
         key === kRealm || key === kBaseline) {
       continue;
     }
+    const entry = snapshot[key];
+    if (entry !== null && typeof entry === "object" && entry.kind === "json") {
+      const descriptor = Object.prototype.hasOwnProperty.call(sandbox, key)
+        ? Object.getOwnPropertyDescriptor(sandbox, key) : undefined;
+      if (key !== "self" && (descriptor === undefined || descriptor.writable !== false)) {
+        sandbox[key] = native.snapshotObject(realm, key);
+        record(key);
+      }
+      continue;
+    }
     const existing = Object.prototype.hasOwnProperty.call(sandbox, key)
       ? sandbox[key] : undefined;
     if (existing !== null && typeof existing === "object") {
       continue; /* live proxy keeps the sandbox object in sync */
     }
-    const entry = snapshot[key];
     if (entry !== null && typeof entry === "object" && entry.kind === "function") {
       const name = entry.value;
       const reflected = function () {
@@ -135,6 +160,7 @@ function copyOut(realm, sandbox, baseline) {
     } else {
       sandbox[key] = importValue(entry);
     }
+    if (!hasOwn(owned, key)) record(key);
   }
 }
 
@@ -157,6 +183,12 @@ function createContext(sandbox) {
     throw new Error("Failed to create a vm context");
   }
   const baseline = native.snapshot(realm);
+  Object.defineProperty(sandbox, kOwned, {
+    value: {}, configurable: true, enumerable: false, writable: true,
+  });
+  Object.defineProperty(sandbox, kExported, {
+    value: {}, configurable: true, enumerable: false, writable: true,
+  });
   Object.defineProperty(sandbox, kRealm, {
     value: realm,
     configurable: true,
