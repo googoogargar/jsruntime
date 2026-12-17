@@ -105,7 +105,9 @@ function copyOut(realm, sandbox, baseline) {
     const key = keys[i];
     const sandboxDescriptor = Object.prototype.hasOwnProperty.call(sandbox, key)
       ? Object.getOwnPropertyDescriptor(sandbox, key) : undefined;
-    if (sandboxDescriptor !== undefined && sandboxDescriptor.writable === false) {
+    if (sandboxDescriptor !== undefined &&
+        ((!sandboxDescriptor.get && sandboxDescriptor.writable === false) ||
+         (sandboxDescriptor.get && !sandboxDescriptor.set))) {
       continue;
     }
     const entryForSkip = snapshot[key];
@@ -119,7 +121,10 @@ function copyOut(realm, sandbox, baseline) {
     if (entry !== null && typeof entry === "object" && entry.kind === "json") {
       const descriptor = Object.prototype.hasOwnProperty.call(sandbox, key)
         ? Object.getOwnPropertyDescriptor(sandbox, key) : undefined;
-      if (key !== "self" && (descriptor === undefined || descriptor.writable !== false)) {
+      if (key !== "self" &&
+          (descriptor === undefined ||
+           ((!descriptor.get && descriptor.writable !== false) ||
+            (descriptor.get && descriptor.set)))) {
         sandbox[key] = native.snapshotObject(realm, key);
         record(key);
       }
