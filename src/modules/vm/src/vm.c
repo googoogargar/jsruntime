@@ -557,6 +557,81 @@ static JSValue native_set_global_callable(JSContext *ctx, JSValueConst this_val,
   return JS_UNDEFINED;
 }
 
+static vm_ref_t *vm_get_ref(JSContext *ctx, JSValueConst realm_object,
+                            int64_t id);
+static const char *proxy_key(JSContext *ctx, JSValueConst value,
+                             JSValue *owned);
+static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
+                                   vm_realm_t *realm, JSValueConst function);
+
+static JSValue vm_proxy_define(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  int64_t id = 0;
+  JS_ToInt64(ctx, &id, func_data[0]);
+  vm_ref_t *ref = vm_get_ref(ctx, func_data[1], id);
+  if (ref == NULL || argc < 3 || !JS_IsObject(argv[2])) return JS_FALSE;
+  JSValue owned_key = JS_UNDEFINED;
+  const char *key = proxy_key(ctx, argv[1], &owned_key);
+  if (key == NULL) return JS_FALSE;
+  JSContext *owner_ctx = jsrt_context_js(((vm_realm_t *)JS_GetOpaque2(
+      ctx, func_data[1], g_realm_class_id))->owner);
+  int flags = 0;
+  JSValue value = JS_UNDEFINED;
+  JSValue getter = JS_UNDEFINED;
+  JSValue setter = JS_UNDEFINED;
+  static const struct { const char *name; int has; int bit; } boolean_flags[] = {
+      { "configurable", JS_PROP_HAS_CONFIGURABLE, JS_PROP_CONFIGURABLE },
+      { "enumerable", JS_PROP_HAS_ENUMERABLE, JS_PROP_ENUMERABLE },
+      { "writable", JS_PROP_HAS_WRITABLE, JS_PROP_WRITABLE },
+  };
+  for (size_t i = 0; i < sizeof(boolean_flags) / sizeof(boolean_flags[0]); i++) {
+    JSValue field = JS_GetPropertyStr(ctx, argv[2], boolean_flags[i].name);
+    if (!JS_IsUndefined(field)) {
+      flags |= boolean_flags[i].has;
+      if (JS_ToBool(ctx, field)) flags |= boolean_flags[i].bit;
+    }
+    JS_FreeValue(ctx, field);
+  }
+  JSValue field = JS_GetPropertyStr(ctx, argv[2], "value");
+  if (!JS_IsUndefined(field)) {
+    flags |= JS_PROP_HAS_VALUE;
+    value = convert_value(owner_ctx, ctx, field);
+  }
+  JS_FreeValue(ctx, field);
+  field = JS_GetPropertyStr(ctx, argv[2], "get");
+  if (JS_IsFunction(ctx, field)) {
+    flags |= JS_PROP_HAS_GET;
+    getter = make_argument_proxy(ctx, func_data[1],
+        JS_GetOpaque2(ctx, func_data[1], g_realm_class_id), field);
+  }
+  JS_FreeValue(ctx, field);
+  field = JS_GetPropertyStr(ctx, argv[2], "set");
+  if (JS_IsFunction(ctx, field)) {
+    flags |= JS_PROP_HAS_SET;
+    setter = make_argument_proxy(ctx, func_data[1],
+        JS_GetOpaque2(ctx, func_data[1], g_realm_class_id), field);
+  }
+  JS_FreeValue(ctx, field);
+  JSAtom atom = JS_NewAtom(ctx, key);
+  /* Keep the proxy target descriptor consistent so QuickJS accepts the trap
+   * result; the authoritative value still lives on the sandbox object. */
+  JSAtom target_atom = JS_NewAtom(ctx, key);
+  JS_DefineProperty(ctx, argv[0], target_atom, value, getter, setter, flags);
+  JS_FreeAtom(ctx, target_atom);
+  int result = JS_DefineProperty(owner_ctx, ref->value,
+                                 JS_NewAtom(owner_ctx, key), value, getter,
+                                 setter, flags);
+  JS_FreeAtom(owner_ctx, atom);
+  JS_FreeValue(owner_ctx, value);
+  JS_FreeValue(owner_ctx, getter);
+  JS_FreeValue(owner_ctx, setter);
+  JS_FreeCString(ctx, key);
+  JS_FreeValue(ctx, owned_key);
+  return result < 0 ? JS_FALSE : JS_TRUE;
+}
+
 static JSValue make_object_proxy(JSContext *ctx, JSValueConst realm_object,
                                  int64_t id);
 
@@ -664,6 +739,8 @@ static JSValue make_object_proxy(JSContext *ctx, JSValueConst realm_object,
       JS_NewCFunctionData(ctx, vm_proxy_get, 1, 0, 2, data));
   JS_SetPropertyStr(ctx, handler, "set",
       JS_NewCFunctionData(ctx, vm_proxy_set, 2, 0, 2, data));
+  JS_SetPropertyStr(ctx, handler, "defineProperty",
+      JS_NewCFunctionData(ctx, vm_proxy_define, 3, 0, 2, data));
   JS_FreeValue(ctx, data[0]);
   JS_FreeValue(ctx, data[1]);
   JSValue global = JS_GetGlobalObject(ctx);
