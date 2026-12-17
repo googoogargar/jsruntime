@@ -115,20 +115,23 @@ function copyOut(realm, sandbox, baseline) {
           return callRealmFunction(realm, name, args, true);
         },
         get: function (target, property) {
-          const value = native.realmFnGet(realm, name, String(property));
+          const value = native.realmFnGet(realm, name, property);
           if (value !== undefined) {
             return value;
           }
           return Reflect.get(target, property);
         },
         set: function (target, property, value) {
-          if (native.realmFnSet(realm, name, String(property), value)) {
+          if (native.realmFnSet(realm, name, property, value)) {
             return true;
           }
           return Reflect.set(target, property, value);
         },
       });
       sandbox[key]._construct = constructed;
+    } else if (entry !== null && typeof entry === "object" &&
+               entry.kind === "json") {
+      sandbox[key] = native.snapshotObject(realm, key);
     } else {
       sandbox[key] = importValue(entry);
     }

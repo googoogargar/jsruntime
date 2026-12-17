@@ -470,6 +470,15 @@ static JSValue convert_value(JSContext *target_ctx, JSContext *source_ctx,
     if (text != NULL) JS_FreeCString(source_ctx, text);
     return copy;
   }
+  if (JS_IsSymbol(value)) {
+    JSValue description = JS_GetPropertyStr(source_ctx, value, "description");
+    const char *text = JS_ToCString(source_ctx, description);
+    JSValue copy = JS_NewSymbol(target_ctx,
+                                text != NULL ? text : "", 0);
+    if (text != NULL) JS_FreeCString(source_ctx, text);
+    JS_FreeValue(source_ctx, description);
+    return copy;
+  }
   JSValue json = JS_JSONStringify(source_ctx, value, JS_UNDEFINED, JS_UNDEFINED);
   if (JS_IsException(json) || JS_IsUndefined(json)) {
     if (!JS_IsException(json)) JS_FreeValue(source_ctx, json);
@@ -1060,28 +1069,33 @@ static JSValue native_realm_fn_get(JSContext *ctx, JSValueConst this_val,
   vm_realm_t *realm = get_realm(ctx, argv[0]);
   if (realm == NULL || realm->realm == NULL) return JS_UNDEFINED;
   const char *name = JS_ToCString(ctx, argv[1]);
-  const char *key = JS_ToCString(ctx, argv[2]);
-  if (name == NULL || key == NULL) {
-    if (name != NULL) JS_FreeCString(ctx, name);
-    if (key != NULL) JS_FreeCString(ctx, key);
-    return JS_UNDEFINED;
-  }
+  if (name == NULL) return JS_UNDEFINED;
   JSValue global = JS_GetGlobalObject(realm->realm);
   JSValue fn = JS_GetPropertyStr(realm->realm, global, name);
   JS_FreeValue(realm->realm, global);
   JSValue value = JS_UNDEFINED;
   if (JS_IsObject(fn)) {
-    value = JS_GetPropertyStr(realm->realm, fn, key);
+    JSAtom atom = JS_ValueToAtom(realm->realm, argv[2]);
+    if (atom != JS_ATOM_NULL) {
+      value = JS_GetProperty(realm->realm, fn, atom);
+      JS_FreeAtom(realm->realm, atom);
+    }
     if (JS_IsException(value)) {
       JS_FreeValue(realm->realm, JS_GetException(realm->realm));
       value = JS_UNDEFINED;
     }
   }
-  JSValue converted = convert_value(ctx, realm->realm, value);
+  JSValue converted = JS_IsFunction(realm->realm, value)
+      ? export_function_result(ctx, argv[0], realm, realm->realm, value)
+      : convert_value(ctx, realm->realm, value);
+  if (JS_IsFunction(realm->realm, value)) {
+    JSValue info = converted;
+    converted = JS_GetPropertyStr(ctx, info, "value");
+    JS_FreeValue(ctx, info);
+  }
   JS_FreeValue(realm->realm, value);
   JS_FreeValue(realm->realm, fn);
   JS_FreeCString(ctx, name);
-  JS_FreeCString(ctx, key);
   return converted;
 }
 
@@ -1092,12 +1106,7 @@ static JSValue native_realm_fn_set(JSContext *ctx, JSValueConst this_val,
   vm_realm_t *realm = get_realm(ctx, argv[0]);
   if (realm == NULL || realm->realm == NULL) return JS_FALSE;
   const char *name = JS_ToCString(ctx, argv[1]);
-  const char *key = JS_ToCString(ctx, argv[2]);
-  if (name == NULL || key == NULL) {
-    if (name != NULL) JS_FreeCString(ctx, name);
-    if (key != NULL) JS_FreeCString(ctx, key);
-    return JS_FALSE;
-  }
+  if (name == NULL) return JS_FALSE;
   JSValue global = JS_GetGlobalObject(realm->realm);
   JSValue fn = JS_GetPropertyStr(realm->realm, global, name);
   JS_FreeValue(realm->realm, global);
@@ -1105,11 +1114,69 @@ static JSValue native_realm_fn_set(JSContext *ctx, JSValueConst this_val,
       ? make_argument_proxy(ctx, argv[0], realm, argv[3])
       : convert_value(realm->realm, ctx, argv[3]);
   int result = -1;
-  if (JS_IsObject(fn)) result = JS_SetPropertyStr(realm->realm, fn, key, value);
+  if (JS_IsObject(fn)) {
+    JSAtom atom = JS_ValueToAtom(realm->realm, argv[2]);
+    if (atom != JS_ATOM_NULL) {
+      result = JS_SetProperty(realm->realm, fn, atom, value);
+      JS_FreeAtom(realm->realm, atom);
+    }
+  }
   JS_FreeValue(realm->realm, fn);
   JS_FreeCString(ctx, name);
-  JS_FreeCString(ctx, key);
   return result < 0 ? JS_FALSE : JS_TRUE;
+}
+
+static JSValue native_snapshot_object(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 2) return JS_ThrowTypeError(ctx, "snapshotObject requires (realm, name)");
+  vm_realm_t *realm = get_realm(ctx, argv[0]);
+  if (realm == NULL || realm->realm == NULL) return JS_ThrowTypeError(ctx, "invalid vm realm");
+  const char *name = JS_ToCString(ctx, argv[1]);
+  if (name == NULL) return JS_EXCEPTION;
+  JSContext *realm_ctx = realm->realm;
+  JSValue global = JS_GetGlobalObject(realm_ctx);
+  JSValue source = JS_GetPropertyStr(realm_ctx, global, name);
+  JS_FreeValue(realm_ctx, global);
+  JSValue result = JS_NewObject(ctx);
+  JSPropertyEnum *properties = NULL;
+  uint32_t count = 0;
+  if (JS_IsObject(source) &&
+      JS_GetOwnPropertyNames(realm_ctx, &properties, &count, source,
+                             JS_GPN_STRING_MASK) == 0) {
+    for (uint32_t i = 0; i < count; i++) {
+      const char *key = JS_AtomToCString(realm_ctx, properties[i].atom);
+      if (key == NULL) {
+        JS_FreeAtom(realm_ctx, properties[i].atom);
+        continue;
+      }
+      JSValue value = JS_GetProperty(realm_ctx, source, properties[i].atom);
+      if (!JS_IsException(value)) {
+        JSValue converted = JS_IsFunction(realm_ctx, value)
+            ? export_function_result(ctx, argv[0], realm, realm_ctx, value)
+            : convert_value(ctx, realm_ctx, value);
+        if (JS_IsFunction(realm_ctx, value)) {
+          JSValue info = converted;
+          converted = JS_GetPropertyStr(ctx, info, "value");
+          JS_FreeValue(ctx, info);
+        }
+        JSAtom target_atom = JS_NewAtom(ctx, key);
+        JS_DefinePropertyValue(ctx, result, target_atom, converted,
+                               JS_PROP_WRITABLE | JS_PROP_ENUMERABLE |
+                               JS_PROP_CONFIGURABLE);
+        JS_FreeAtom(ctx, target_atom);
+      } else {
+        JS_FreeValue(realm_ctx, JS_GetException(realm_ctx));
+      }
+      JS_FreeValue(realm_ctx, value);
+      JS_FreeCString(realm_ctx, key);
+      JS_FreeAtom(realm_ctx, properties[i].atom);
+    }
+    js_free(realm_ctx, properties);
+  }
+  JS_FreeValue(realm_ctx, source);
+  JS_FreeCString(ctx, name);
+  return result;
 }
 
 static JSValue native_snapshot(JSContext *ctx, JSValueConst this_val, int argc,
@@ -1182,6 +1249,10 @@ int jsrt_vm_install(jsrt_context_t *context) {
   JS_DefinePropertyValueStr(
       ctx, native, "setGlobalJson",
       JS_NewCFunction(ctx, native_set_global_json, "setGlobalJson", 3),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "snapshotObject",
+      JS_NewCFunction(ctx, native_snapshot_object, "snapshotObject", 2),
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_DefinePropertyValueStr(
       ctx, native, "snapshot",
