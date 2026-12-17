@@ -131,6 +131,15 @@ static char *js_strdup_ctx(JSContext *ctx, const char *text) {
 
 static JSValue call_hidden(JSContext *ctx, const char *function_name,
                            int argc, JSValueConst *argv);
+static JSValue import_conditions(JSContext *ctx) {
+  JSValue array = JS_NewArray(ctx);
+  const char *names[] = {"import", "node", "default"};
+  for (int i = 0; i < 3; i++) {
+    JS_SetPropertyUint32(ctx, array, (uint32_t)i, JS_NewString(ctx, names[i]));
+  }
+  return array;
+}
+
 
 static const char *dynamic_base(JSContext *ctx, const char *base_name,
                                 char **owned) {
@@ -185,8 +194,10 @@ static char *module_normalize(JSContext *ctx, const char *base_name,
     JSValue globals = JS_GetGlobalObject(ctx);
     JSValue spec = JS_NewString(ctx, name);
     JSValue base_value = JS_NewString(ctx, base_name != NULL ? base_name : "");
-    JSValue resolved = call_hidden(ctx, "__jsrt_esm_resolve", 2,
-                                   (JSValueConst[]){spec, base_value});
+    JSValue conditions = import_conditions(ctx);
+    JSValue resolved = call_hidden(ctx, "__jsrt_esm_resolve", 3,
+                                   (JSValueConst[]){spec, base_value, conditions});
+    JS_FreeValue(ctx, conditions);
     JS_FreeValue(ctx, spec);
     JS_FreeValue(ctx, base_value);
     JS_FreeValue(ctx, globals);
@@ -395,8 +406,10 @@ static JSValue import_meta_resolve(JSContext *ctx, JSValueConst this_val,
   }
   JSValue specifier = JS_DupValue(ctx, argv[0]);
   JSValue parent = JS_DupValue(ctx, func_data[0]);
-  JSValue result = call_hidden(ctx, "__jsrt_esm_resolve", 2,
-                               (JSValueConst[]){specifier, parent});
+  JSValue conditions = import_conditions(ctx);
+  JSValue result = call_hidden(ctx, "__jsrt_esm_resolve", 3,
+                               (JSValueConst[]){specifier, parent, conditions});
+  JS_FreeValue(ctx, conditions);
   JS_FreeValue(ctx, specifier);
   JS_FreeValue(ctx, parent);
   if (JS_IsException(result)) {
@@ -528,8 +541,10 @@ static void scan_module_graph(jsrt_context_t *context, JSContext *ctx,
         } else {
           JSValue spec_value = JS_NewString(ctx, spec);
           JSValue base_value = JS_NewString(ctx, filename);
-          JSValue resolved_value = call_hidden(ctx, "__jsrt_esm_resolve", 2,
-                                               (JSValueConst[]){spec_value, base_value});
+          JSValue conditions = import_conditions(ctx);
+          JSValue resolved_value = call_hidden(ctx, "__jsrt_esm_resolve", 3,
+                                               (JSValueConst[]){spec_value, base_value, conditions});
+          JS_FreeValue(ctx, conditions);
           JS_FreeValue(ctx, spec_value);
           JS_FreeValue(ctx, base_value);
           if (JS_IsString(resolved_value)) {

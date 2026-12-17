@@ -251,14 +251,15 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     enumerable: false,
   });
   Object.defineProperty(globalThis, "__jsrt_esm_resolve", {
-    value: function (request, parentFilename) {
+    value: function (request, parentFilename, conditions) {
       try {
         const transformed = applyResolveTransforms(String(request),
                                                    String(parentFilename));
         if (isBuiltin(transformed)) {
           return transformed;
         }
-        return resolveRequest(transformed, String(parentFilename));
+        return resolveRequest(transformed, String(parentFilename),
+                              conditions || ["import", "node", "default"]);
       } catch (error) {
         return null;
       }
@@ -351,13 +352,14 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
   }
 
 
-  function resolveExportsTarget(value, patternMatch) {
+  function resolveExportsTarget(value, patternMatch, conditions) {
+    conditions = conditions || ["require", "node", "default"];
     if (typeof value === "string") {
       return patternMatch === null ? value : value.split("*").join(patternMatch);
     }
     if (Array.isArray(value)) {
       for (let i = 0; i < value.length; i++) {
-        const resolved = resolveExportsTarget(value[i], patternMatch);
+        const resolved = resolveExportsTarget(value[i], patternMatch, conditions);
         if (resolved !== null) {
           return resolved;
         }
@@ -365,10 +367,10 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       return null;
     }
     if (value !== null && typeof value === "object") {
-      const conditions = ["require", "node", "default"];
       for (let i = 0; i < conditions.length; i++) {
         if (value[conditions[i]] !== undefined) {
-          const resolved = resolveExportsTarget(value[conditions[i]], patternMatch);
+          const resolved = resolveExportsTarget(
+            value[conditions[i]], patternMatch, conditions);
           if (resolved !== null) {
             return resolved;
           }
@@ -378,14 +380,14 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return null;
   }
 
-  function resolvePackageExports(packageDirectory, subpath, manifest) {
+  function resolvePackageExports(packageDirectory, subpath, manifest, conditions) {
     const exportsField = manifest.exports;
     if (exportsField === undefined || exportsField === null) {
       return null;
     }
     const key = subpath === "" ? "." : "./" + subpath;
     if (typeof exportsField === "string" || Array.isArray(exportsField)) {
-      return key === "." ? resolveExportsTarget(exportsField, null) : null;
+      return key === "." ? resolveExportsTarget(exportsField, null, conditions) : null;
     }
     if (typeof exportsField !== "object") {
       return null;
@@ -399,10 +401,10 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
       }
     }
     if (!hasSubpaths) {
-      return key === "." ? resolveExportsTarget(exportsField, null) : null;
+      return key === "." ? resolveExportsTarget(exportsField, null, conditions) : null;
     }
     if (exportsField[key] !== undefined) {
-      return resolveExportsTarget(exportsField[key], null);
+      return resolveExportsTarget(exportsField[key], null, conditions);
     }
     for (let i = 0; i < keys.length; i++) {
       const pattern = keys[i];
@@ -416,7 +418,8 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
           key.slice(0, prefix.length) === prefix &&
           key.slice(key.length - suffix.length) === suffix) {
         const match = key.slice(prefix.length, key.length - suffix.length);
-        const resolved = resolveExportsTarget(exportsField[pattern], match);
+        const resolved = resolveExportsTarget(
+          exportsField[pattern], match, conditions);
         if (resolved !== null) {
           return resolved;
         }
@@ -425,7 +428,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return null;
   }
 
-  function resolveBareWithExports(request, parentFilename) {
+  function resolveBareWithExports(request, parentFilename, conditions) {
     let packageName = request;
     let subpath = "";
     if (request.slice(0, 1) === "@") {
@@ -455,7 +458,8 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
             manifest = null;
           }
           if (manifest !== null && manifest.exports !== undefined) {
-            const target = resolvePackageExports(packageDirectory, subpath, manifest);
+            const target = resolvePackageExports(
+              packageDirectory, subpath, manifest, conditions);
             if (target !== null) {
               const resolved = join(packageDirectory, target);
               return loadAsFile(resolved) || loadAsDirectory(resolved, 0);
@@ -561,7 +565,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     return text.replace(/^\/data\/user\/[^/]+\//, "/data/data/");
   }
 
-  function resolveRequest(request, parentFilename) {
+  function resolveRequest(request, parentFilename, conditions) {
     if (isBuiltin(request)) {
       return request;
     }
@@ -595,7 +599,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
         "Package import specifier '" + request + "' is not defined"
       );
     }
-    const exported = resolveBareWithExports(request, parentFilename);
+    const exported = resolveBareWithExports(request, parentFilename, conditions);
     if (exported !== null) {
       return exported;
     }

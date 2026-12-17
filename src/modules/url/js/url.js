@@ -613,7 +613,8 @@ function parse(input, parseQueryString, slashesDenoteHost) {
     ? null
     : result.pathname + (result.search !== null ? result.search : "");
   if (result.search === null) {
-    result.query = null;
+    result.query = parseQueryString === true
+      ? require("node:querystring").parse("") : null;
   } else if (parseQueryString === true) {
     result.query = require("node:querystring").parse(result.search.slice(1));
   } else {

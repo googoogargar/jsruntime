@@ -211,6 +211,8 @@ static const char *const main_source =
     "    u8Stream.push(new Uint8Array([49, 58, 34, 36]));\n"
     "    const u8Chunk = u8Stream.read();\n"
     "    check('Uint8Array chunk normalized to Buffer', Buffer.isBuffer(u8Chunk) && u8Chunk.toString('utf-8').slice(0, 2) === '1:');\n"
+    "    const condPkg = await import('cond-pkg');\n"
+    "    check('esm import condition', condPkg.default() === 'import');\n"
     "    const depNs = await import('./esm_dep.mjs');\n"
     "    check('dynamic import relative ESM', depNs.value === 40);\n"
     "    const fileNs = await import('file://' + require('node:path').join(__dirname, 'esm_dep.mjs'));\n"
@@ -274,6 +276,21 @@ int main(void) {
   write_text(dep_pkg, "{\"name\":\"esm-dep\",\"type\":\"module\",\"main\":\"index.mjs\"}\n");
   write_text(dep_index, "export const reValue = 41;\n");
   write_text(reexport_path, "export { reValue } from 'esm-dep';\nexport const extra = 're';\n");
+  char cond_dir[4096];
+  char cond_pkg[4096];
+  char cond_import[4096];
+  char cond_default[4096];
+  char node_modules_dir2[4096];
+  snprintf(node_modules_dir2, sizeof(node_modules_dir2), "%s/node_modules", directory);
+  mkdir(node_modules_dir2, 0777);
+  snprintf(cond_dir, sizeof(cond_dir), "%s/node_modules/cond-pkg", directory);
+  mkdir(cond_dir, 0777);
+  snprintf(cond_pkg, sizeof(cond_pkg), "%s/package.json", cond_dir);
+  snprintf(cond_import, sizeof(cond_import), "%s/import.mjs", cond_dir);
+  snprintf(cond_default, sizeof(cond_default), "%s/default.cjs", cond_dir);
+  write_text(cond_pkg, "{\"name\":\"cond-pkg\",\"exports\":{\".\":{\"import\":\"./import.mjs\",\"default\":\"./default.cjs\"}}}\n");
+  write_text(cond_import, "export default function fromImport() { return 'import'; }\n");
+  write_text(cond_default, "module.exports = { __esModule: true, default: function fromDefault() { return 'default'; } };\n");
   char scripts_dir[4096];
   char scripts_file[4096];
   char scripts_index[4096];
