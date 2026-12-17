@@ -127,6 +127,7 @@ static const char *const tla_main_source =
 
 static const char *const pkg_module_source =
     "export const fromPackage = 'module';\n"
+    "export const injector = new (class { get() { return `module.exports.default`; } })();\n"
     "export default 9;\n";
 
 static const char *const cjs_module_source =
@@ -179,6 +180,7 @@ static const char *const main_source =
     "check('import.meta.resolve', typeof esm.resolvedDep === 'string' && esm.resolvedDep.indexOf('file://') === 0 && esm.resolvedDep.indexOf('esm_dep.mjs') !== -1);\n"
     "const pkg = require('./esm_pkg/pkg.js');\n"
     "check('package type=module', pkg.fromPackage === 'module' && pkg.default === 9);\n"
+    "check('package ESM with CJS-shaped string', pkg.injector.get() === 'module.exports.default' && typeof pkg.fromPackage === 'string');\n"
     "const bareEsm = require('./bare_import.mjs');\n"
     "check('esm bare package import', bareEsm.total === 14);\n"
     "const importedInternal = require('#internal');\n"

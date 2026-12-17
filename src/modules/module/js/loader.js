@@ -217,15 +217,6 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
 
   function isEsmFile(filename) {
     const suffix4 = filename.slice(-4);
-    if (filename.slice(-3) === ".js") {
-      const source = native.readFile(filename);
-      if (source !== null &&
-          /\b(module\.exports|exports\.|require\s*\()/.test(source)) {
-        /* Node's syntax detection loads CommonJS-shaped .js files as CJS even
-         * when the nearest package.json declares type: module. */
-        return false;
-      }
-    }
     if (suffix4 === ".mjs") {
       return true;
     }
