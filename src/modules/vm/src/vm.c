@@ -120,6 +120,32 @@ static JSValue make_error_with_code(JSContext *ctx, const char *code,
 }
 
 static JSValue vm_realm_error(JSContext *ctx, JSContext *realm_ctx);
+/* Proxy apply trap: QuickJS passes (target, thisArg, argumentsList), so
+ * unwrap the argument array before forwarding to the realm call. */
+static JSValue vm_out_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv, int magic, JSValue *func_data);
+
+static JSValue vm_out_ref_apply(JSContext *ctx, JSValueConst this_val, int argc,
+                                JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  if (argc < 3 || !JS_IsArray(ctx, argv[2])) return JS_UNDEFINED;
+  JSValue length_value = JS_GetPropertyStr(ctx, argv[2], "length");
+  int count = 0;
+  JS_ToInt32(ctx, &count, length_value);
+  JS_FreeValue(ctx, length_value);
+  JSValueConst *args = count > 0 ? js_malloc(ctx, sizeof(*args) * (size_t)count) : NULL;
+  if (count > 0 && args == NULL) return JS_ThrowOutOfMemory(ctx);
+  for (int i = 0; i < count; i++) {
+    JSValue item = JS_GetPropertyUint32(ctx, argv[2], (uint32_t)i);
+    ((JSValue *)args)[i] = item;
+  }
+  JSValue result = vm_out_ref_call(ctx, JS_UNDEFINED, count, args, 0, func_data);
+  for (int i = 0; i < count; i++) JS_FreeValue(ctx, ((JSValue *)args)[i]);
+  if (args != NULL) js_free(ctx, args);
+  return result;
+}
+
 static JSValue make_realm_function_proxy(JSContext *ctx,
                                          JSValueConst realm_object,
                                          int64_t id);
@@ -167,7 +193,6 @@ static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
 
 static JSValue vm_out_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
                                JSValueConst *argv, int magic, JSValue *func_data) {
-  (void)magic;
   vm_realm_t *realm = get_realm(ctx, func_data[0]);
   int64_t id = 0;
   JS_ToInt64(ctx, &id, func_data[1]);
@@ -178,14 +203,26 @@ static JSValue vm_out_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
   JSContext *realm_ctx = realm->realm;
   JSValue *args = argc > 0 ? js_malloc(ctx, sizeof(*args) * (size_t)argc) : NULL;
   if (argc > 0 && args == NULL) return JS_ThrowOutOfMemory(ctx);
-  for (int i = 0; i < argc; i++) args[i] = convert_value(realm_ctx, ctx, argv[i]);
-  JSValue result = JS_IsObject(this_val)
+  for (int i = 0; i < argc; i++) {
+    args[i] = JS_IsFunction(ctx, argv[i])
+        ? make_argument_proxy(ctx, func_data[0], realm, argv[i])
+        : convert_value(realm_ctx, ctx, argv[i]);
+  }
+  (void)this_val;
+  JSValue result = magic != 0
       ? JS_CallConstructor(realm_ctx, realm->out_refs[id].value, argc, args)
       : JS_Call(realm_ctx, realm->out_refs[id].value, JS_UNDEFINED, argc, args);
   for (int i = 0; i < argc; i++) JS_FreeValue(realm_ctx, args[i]);
   if (args != NULL) js_free(ctx, args);
   if (JS_IsException(result)) return vm_realm_error(ctx, realm_ctx);
-  JSValue converted = convert_value(ctx, realm_ctx, result);
+  JSValue converted = JS_IsFunction(realm_ctx, result)
+      ? export_function_result(ctx, func_data[0], realm, realm_ctx, result)
+      : convert_value(ctx, realm_ctx, result);
+  if (JS_IsFunction(realm_ctx, result)) {
+    JSValue info = converted;
+    converted = JS_GetPropertyStr(ctx, info, "value");
+    JS_FreeValue(ctx, info);
+  }
   JS_FreeValue(realm_ctx, result);
   return converted;
 }
@@ -194,10 +231,19 @@ static JSValue make_realm_function_proxy(JSContext *ctx,
                                          JSValueConst realm_object,
                                          int64_t id) {
   JSValue data[2] = { JS_DupValue(ctx, realm_object), JS_NewInt64(ctx, id) };
-  JSValue proxy = JS_NewCFunctionData(ctx, vm_out_ref_call, 0, 0, 2, data);
+  JSValue construct = JS_NewCFunctionData(ctx, vm_out_ref_call, 0, 1, 2, data);
+  JSValue handler = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, handler, "apply",
+      JS_NewCFunctionData(ctx, vm_out_ref_apply, 0, 0, 2, data));
   JS_FreeValue(ctx, data[0]);
   JS_FreeValue(ctx, data[1]);
-  JS_SetConstructorBit(ctx, proxy, 1);
+  JS_SetConstructorBit(ctx, construct, 1);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue ctor = JS_GetPropertyStr(ctx, global, "Proxy");
+  JSValue args[2] = { construct, handler };
+  JSValue proxy = JS_CallConstructor(ctx, ctor, 2, args);
+  JS_FreeValue(ctx, ctor);
+  JS_FreeValue(ctx, global);
   return proxy;
 }
 

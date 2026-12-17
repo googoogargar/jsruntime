@@ -85,6 +85,7 @@ static const char *const main_source =
     "    vm.runInContext('self.funcValue = function () { return 7; };', selfContext);\n"
     "    vm.runInContext('globalThis.Error = new Proxy(Error, {});', selfContext);\n"
     "    vm.runInContext('globalThis.S = Symbol; globalThis.J = JSON;', selfContext);\n"
+    "    check('static functions callable', String(selfSandbox.S.for('x')) === 'Symbol(x)' && selfSandbox.J.parse('{\"a\":1}').a === 1);\n"
     "    check('reflected function statics', typeof selfSandbox.S === 'function' && typeof selfSandbox.S.for === 'function' && typeof selfSandbox.S.iterator === 'symbol' && typeof selfSandbox.J.parse === 'function' && typeof selfSandbox.J.stringify === 'function');\n"
     "    check('proxy builtin reflected', typeof selfSandbox.Error === 'function' && vm.runInContext('typeof Error', selfContext) === 'function');\n"
     "    selfSandbox.Error.prepareStackTrace = function () { return 'x'; };\n"
