@@ -1466,6 +1466,84 @@ async function fetch(input, init) {
   return performFetch(request, 0);
 }
 
+class CryptoKey {
+  constructor(type, extractable, algorithm, usages) {
+    this.type = type === undefined ? "secret" : String(type);
+    this.extractable = extractable === true;
+    this.algorithm = algorithm !== undefined && algorithm !== null
+      ? algorithm : { name: "" };
+    this.usages = Array.isArray(usages) ? usages.slice() : [];
+  }
+  get [Symbol.toStringTag]() { return "CryptoKey"; }
+}
+
+class SubtleCrypto {
+  constructor() {
+    this._impl = null;
+  }
+  _get() {
+    if (this._impl === null) {
+      this._impl = require("node:webcrypto").subtle;
+    }
+    return this._impl;
+  }
+  encrypt(...args) { return this._get().encrypt(...args); }
+  decrypt(...args) { return this._get().decrypt(...args); }
+  sign(...args) { return this._get().sign(...args); }
+  verify(...args) { return this._get().verify(...args); }
+  digest(...args) { return this._get().digest(...args); }
+  generateKey(...args) { return this._get().generateKey(...args); }
+  importKey(...args) { return this._get().importKey(...args); }
+  exportKey(...args) { return this._get().exportKey(...args); }
+  deriveKey(...args) { return this._get().deriveKey(...args); }
+  deriveBits(...args) { return this._get().deriveBits(...args); }
+}
+
+class URLPattern {
+  constructor(input, baseURL) {
+    let pattern = input;
+    if (input !== null && typeof input === "object") {
+      pattern = input.pathname !== undefined ? input.pathname : input.path;
+    }
+    this.input = pattern === undefined || pattern === null ? "*" : String(pattern);
+    this.protocol = "*";
+    this.hostname = "*";
+    this.pathname = this.input;
+    this.search = "*";
+    this.hash = "*";
+    this.baseURL = baseURL === undefined ? undefined : String(baseURL);
+  }
+  _regexp() {
+    let source = "";
+    for (let i = 0; i < this.pathname.length; i++) {
+      const c = this.pathname[i];
+      if (c === "*") {
+        source += ".*";
+      } else if (c === ":") {
+        let j = i + 1;
+        while (j < this.pathname.length && this.pathname[j] !== "/") {
+          j++;
+        }
+        source += "[^/]+";
+        i = j - 1;
+      } else if ("[.+?^${}()|[\]\\}".indexOf(c) !== -1) {
+        source += "\\" + c;
+      } else {
+        source += c;
+      }
+    }
+    return new RegExp("^" + source + "$");
+  }
+  test(input) {
+    return this._regexp().test(String(input === undefined || input === null
+      ? "" : input));
+  }
+  exec(input) {
+    return this.test(input) ? { inputs: [String(input)], baseURL: this.baseURL } : null;
+  }
+  get [Symbol.toStringTag]() { return "URLPattern"; }
+}
+
 const exported = {
   Event: Event,
   EventTarget: EventTarget,
@@ -1486,6 +1564,9 @@ const exported = {
   CloseEvent: CloseEvent,
   EventSource: EventSource,
   navigator: navigatorObject,
+  CryptoKey: CryptoKey,
+  SubtleCrypto: SubtleCrypto,
+  URLPattern: URLPattern,
 };
 
 Object.defineProperty(exported, "navigator", {

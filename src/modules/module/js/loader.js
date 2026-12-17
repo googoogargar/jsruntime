@@ -1064,6 +1064,9 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     "MessagePort",
     "BroadcastChannel",
     "Crypto",
+    "CryptoKey",
+    "SubtleCrypto",
+    "URLPattern",
     "EventSource",
     "navigator",
   ];

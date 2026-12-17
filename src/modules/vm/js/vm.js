@@ -31,6 +31,8 @@ function importValue(exported) {
       return exported.value;
     case "json":
       return JSON.parse(exported.value);
+    case "function":
+      return undefined;
     default:
       return undefined;
   }
@@ -69,6 +71,10 @@ function copyInto(realm, sandbox) {
   }
 }
 
+function callRealmFunction(realm, name, args, construct) {
+  return importValue(native.callFunction(realm, name, args, construct));
+}
+
 function copyOut(realm, sandbox, baseline) {
   const snapshot = native.snapshot(realm);
   const keys = Object.keys(snapshot);
@@ -77,7 +83,26 @@ function copyOut(realm, sandbox, baseline) {
     if (hasOwn(baseline, key) || key === kRealm || key === kBaseline) {
       continue;
     }
-    sandbox[key] = importValue(snapshot[key]);
+    const entry = snapshot[key];
+    if (entry !== null && typeof entry === "object" && entry.kind === "function") {
+      const name = entry.value;
+      const reflected = function () {
+        return callRealmFunction(realm, name, Array.prototype.slice.call(arguments), false);
+      };
+      const constructed = function () {
+        return callRealmFunction(realm, name, Array.prototype.slice.call(arguments), true);
+      };
+      Object.defineProperty(reflected, "name", { value: name, configurable: true });
+      Object.defineProperty(constructed, "name", { value: name, configurable: true });
+      sandbox[key] = new Proxy(reflected, {
+        construct: function (target, args) {
+          return callRealmFunction(realm, name, args, true);
+        },
+      });
+      sandbox[key]._construct = constructed;
+    } else {
+      sandbox[key] = importValue(entry);
+    }
   }
 }
 

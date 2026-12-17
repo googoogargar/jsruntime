@@ -71,6 +71,7 @@ static const char *const main_source =
     "controller.abort('because');\n"
     "check('Intl callable', typeof Intl.Collator('en').compare === 'function' && typeof Intl.NumberFormat('en').format === 'function' && new Intl.Locale('zh-Hans-CN').baseName === 'zh-Hans-CN' && new Intl.Locale('zh-Hans-CN').minimize().toString() === 'zh' && typeof Intl.DateTimeFormat('en').format === 'function');\n"
     "check('Web toStringTag', Object.prototype.toString.call(new Headers()) === '[object Headers]' && Object.prototype.toString.call(new FormData()) === '[object FormData]' && Object.prototype.toString.call(new Blob(['x'])) === '[object Blob]' && Object.prototype.toString.call(new URLSearchParams()) === '[object URLSearchParams]');\n"
+    "check('standard constructors', typeof globalThis.CryptoKey === 'function' && typeof globalThis.SubtleCrypto === 'function' && typeof globalThis.URLPattern === 'function' && new URLPattern('/a/*').test('/a/1') === true);\n"
     "check('AbortSignal toStringTag', Object.prototype.toString.call(controller.signal) === '[object AbortSignal]' && controller.signal[Symbol.toStringTag] === 'AbortSignal');\n"
     "check('AbortController', controller.signal.aborted === true && controller.signal.reason === 'because' && abortEvent !== null);\n"
     "let thrownReason = null;\n"
