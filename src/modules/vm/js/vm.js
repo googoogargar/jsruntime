@@ -69,25 +69,9 @@ function copyInto(realm, sandbox) {
       native.setGlobalCallable(realm, key, value);
       continue;
     }
-    let json;
-    try {
-      const seen = new WeakSet();
-      json = JSON.stringify(value, function (k, v) {
-        if (v !== null && typeof v === "object") {
-          if (seen.has(v)) {
-            return null;
-          }
-          seen.add(v);
-        }
-        return v;
-      });
-    } catch (ignored) {
-      continue; /* non-serialisable sandbox values are skipped */
-    }
-    if (json === undefined) {
-      continue;
-    }
-    native.setGlobalJson(realm, key, json);
+    /* Objects are shared with the realm through live proxies so self
+     * aliases and nested writes are visible on both sides. */
+    native.setGlobalRef(realm, key, value);
   }
 }
 
@@ -102,6 +86,11 @@ function copyOut(realm, sandbox, baseline) {
     const key = keys[i];
     if (hasOwn(baseline, key) || key === kRealm || key === kBaseline) {
       continue;
+    }
+    const existing = Object.prototype.hasOwnProperty.call(sandbox, key)
+      ? sandbox[key] : undefined;
+    if (existing !== null && typeof existing === "object") {
+      continue; /* live proxy keeps the sandbox object in sync */
     }
     const entry = snapshot[key];
     if (entry !== null && typeof entry === "object" && entry.kind === "function") {

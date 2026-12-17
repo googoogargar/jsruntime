@@ -557,6 +557,150 @@ static JSValue native_set_global_callable(JSContext *ctx, JSValueConst this_val,
   return JS_UNDEFINED;
 }
 
+static JSValue make_object_proxy(JSContext *ctx, JSValueConst realm_object,
+                                 int64_t id);
+
+static vm_ref_t *vm_get_ref(JSContext *ctx, JSValueConst realm_object,
+                            int64_t id) {
+  vm_realm_t *realm = get_realm(ctx, realm_object);
+  if (realm == NULL || id < 0 || (size_t)id >= realm->ref_count) {
+    return NULL;
+  }
+  return &realm->refs[id];
+}
+
+static const char *proxy_key(JSContext *ctx, JSValueConst value,
+                             JSValue *owned) {
+  *owned = JS_UNDEFINED;
+  if (JS_IsString(value)) {
+    return JS_ToCString(ctx, value);
+  }
+  if (JS_IsNumber(value)) {
+    int32_t index = 0;
+    JS_ToInt32(ctx, &index, value);
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "%d", index);
+    *owned = JS_NewString(ctx, buffer);
+    return JS_ToCString(ctx, *owned);
+  }
+  JSAtom atom = JS_ValueToAtom(ctx, value);
+  if (atom == JS_ATOM_NULL) return NULL;
+  const char *text = JS_AtomToCString(ctx, atom);
+  JS_FreeAtom(ctx, atom);
+  return text;
+}
+
+static JSValue vm_proxy_get(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  int64_t id = 0;
+  JS_ToInt64(ctx, &id, func_data[0]);
+  vm_ref_t *ref = vm_get_ref(ctx, func_data[1], id);
+  if (ref == NULL || argc < 2) return JS_UNDEFINED;
+  JSValue owned_key = JS_UNDEFINED;
+  const char *key = proxy_key(ctx, argv[1], &owned_key);
+  if (key == NULL) return JS_UNDEFINED;
+  JSContext *owner_ctx = jsrt_context_js(((vm_realm_t *)JS_GetOpaque2(
+      ctx, func_data[1], g_realm_class_id))->owner);
+  JSValue value = JS_GetPropertyStr(owner_ctx, ref->value, key);
+  JS_FreeCString(ctx, key);
+  JS_FreeValue(ctx, owned_key);
+  if (JS_IsException(value)) {
+    JSValue exception = JS_GetException(owner_ctx);
+    JS_FreeValue(owner_ctx, exception);
+    return JS_UNDEFINED;
+  }
+  if (JS_IsFunction(owner_ctx, value)) {
+    JSValue proxy = make_argument_proxy(ctx, func_data[1],
+        JS_GetOpaque2(ctx, func_data[1], g_realm_class_id), value);
+    JS_FreeValue(owner_ctx, value);
+    return proxy;
+  }
+  if (JS_IsObject(value)) {
+    vm_realm_t *realm = JS_GetOpaque2(ctx, func_data[1], g_realm_class_id);
+    vm_ref_t *grown = realloc(realm->refs, (realm->ref_count + 1) * sizeof(*grown));
+    if (grown == NULL) {
+      JS_FreeValue(owner_ctx, value);
+      return JS_UNDEFINED;
+    }
+    realm->refs = grown;
+    size_t child = realm->ref_count++;
+    realm->refs[child].name = NULL;
+    realm->refs[child].value = value;
+    JSValue proxy = make_object_proxy(ctx, func_data[1], (int64_t)child);
+    return proxy;
+  }
+  JSValue result = convert_value(ctx, owner_ctx, value);
+  JS_FreeValue(owner_ctx, value);
+  return result;
+}
+
+static JSValue vm_proxy_set(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  int64_t id = 0;
+  JS_ToInt64(ctx, &id, func_data[0]);
+  vm_ref_t *ref = vm_get_ref(ctx, func_data[1], id);
+  if (ref == NULL || argc < 3) return JS_FALSE;
+  JSValue owned_key = JS_UNDEFINED;
+  const char *key = proxy_key(ctx, argv[1], &owned_key);
+  if (key == NULL) return JS_FALSE;
+  JSContext *owner_ctx = jsrt_context_js(((vm_realm_t *)JS_GetOpaque2(
+      ctx, func_data[1], g_realm_class_id))->owner);
+  JSValue value = convert_value(owner_ctx, ctx, argv[2]);
+  int result = JS_SetPropertyStr(owner_ctx, ref->value, key, value);
+  JS_FreeCString(ctx, key);
+  return result < 0 ? JS_FALSE : JS_TRUE;
+}
+
+static JSValue make_object_proxy(JSContext *ctx, JSValueConst realm_object,
+                                 int64_t id) {
+  JSValue target = JS_NewObject(ctx);
+  JSValue handler = JS_NewObject(ctx);
+  JSValue data[2] = { JS_NewInt64(ctx, id), JS_DupValue(ctx, realm_object) };
+  JS_SetPropertyStr(ctx, handler, "get",
+      JS_NewCFunctionData(ctx, vm_proxy_get, 1, 0, 2, data));
+  JS_SetPropertyStr(ctx, handler, "set",
+      JS_NewCFunctionData(ctx, vm_proxy_set, 2, 0, 2, data));
+  JS_FreeValue(ctx, data[0]);
+  JS_FreeValue(ctx, data[1]);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue ctor = JS_GetPropertyStr(ctx, global, "Proxy");
+  JSValue args[2] = { target, handler };
+  JSValue proxy = JS_CallConstructor(ctx, ctor, 2, args);
+  JS_FreeValue(ctx, ctor);
+  JS_FreeValue(ctx, global);
+  return proxy;
+}
+
+static JSValue native_set_global_ref(JSContext *ctx, JSValueConst this_val,
+                                     int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 3) return JS_ThrowTypeError(ctx, "setGlobalRef requires (realm, name, value)");
+  vm_realm_t *realm = get_realm(ctx, argv[0]);
+  if (realm == NULL || realm->realm == NULL) return JS_ThrowTypeError(ctx, "invalid vm realm");
+  const char *name = JS_ToCString(ctx, argv[1]);
+  if (name == NULL) return JS_EXCEPTION;
+  size_t id = realm->ref_count;
+  vm_ref_t *grown = realloc(realm->refs, (realm->ref_count + 1) * sizeof(*grown));
+  if (grown == NULL) {
+    JS_FreeCString(ctx, name);
+    return JS_ThrowOutOfMemory(ctx);
+  }
+  realm->refs = grown;
+  realm->refs[id].name = NULL;
+  realm->refs[id].value = JS_DupValue(ctx, argv[2]);
+  realm->ref_count++;
+  JSValue proxy = make_object_proxy(realm->realm, argv[0], (int64_t)id);
+  JSValue global = JS_GetGlobalObject(realm->realm);
+  JS_SetPropertyStr(realm->realm, global, name, proxy);
+  JS_FreeValue(realm->realm, global);
+  JS_FreeCString(ctx, name);
+  return JS_UNDEFINED;
+}
+
 static JSValue native_set_global_json(JSContext *ctx, JSValueConst this_val,
                                       int argc, JSValueConst *argv) {
   (void)this_val;
@@ -760,6 +904,10 @@ int jsrt_vm_install(jsrt_context_t *context) {
   JS_DefinePropertyValueStr(
       ctx, native, "snapshot",
       JS_NewCFunction(ctx, native_snapshot, "snapshot", 1),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+  JS_DefinePropertyValueStr(
+      ctx, native, "setGlobalRef",
+      JS_NewCFunction(ctx, native_set_global_ref, "setGlobalRef", 3),
       JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_DefinePropertyValueStr(
       ctx, native, "setGlobalCallable",
