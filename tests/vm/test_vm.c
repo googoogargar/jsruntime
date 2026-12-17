@@ -92,6 +92,7 @@ static const char *const main_source =
     "    Object.defineProperty(selfSandbox, 'HiddenGlobal', { value: hiddenGlobal, enumerable: false, writable: true, configurable: false });\n"
     "    Object.defineProperty(selfSandbox, 'ro', { get: function () { return 1; }, enumerable: true, configurable: false });\n"
     "    check('getter-only sandbox property', vm.runInContext('var getterOnlyX = 1;', selfContext) === undefined && vm.runInContext('getterOnlyX', selfContext) === 1 && selfSandbox.ro === 1);\n"
+    "    check('non-enumerable sandbox static callable in realm', vm.runInContext('typeof HiddenGlobal.stat', selfContext) === 'function');\n"
     "    check('non-enumerable sandbox global in realm', vm.runInContext('typeof HiddenGlobal', selfContext) === 'function' && vm.runInContext('HiddenGlobal()', selfContext) === 9 && vm.runInContext('typeof HiddenGlobal.stat', selfContext) === 'function');\n"
     "    check('proxy builtin reflected', typeof selfSandbox.Error === 'function' && vm.runInContext('typeof Error', selfContext) === 'function');\n"
     "    selfSandbox.Error.prepareStackTrace = function () { return 'x'; };\n"

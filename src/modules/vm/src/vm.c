@@ -176,6 +176,27 @@ static JSValue make_out_object_proxy(JSContext *ctx,
 static JSValue vm_store_function_ref(JSContext *ctx, JSValueConst realm_object,
                                      vm_realm_t *realm, JSValueConst function);
 
+static JSValue vm_ref_apply(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv, int magic, JSValue *func_data);
+
+static JSValue vm_ref_apply(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)this_val;
+  (void)magic;
+  if (argc < 3 || !JS_IsArray(ctx, argv[2])) return JS_UNDEFINED;
+  JSValue len = JS_GetPropertyStr(ctx, argv[2], "length");
+  int count = 0;
+  JS_ToInt32(ctx, &count, len);
+  JS_FreeValue(ctx, len);
+  JSValueConst *items = count > 0 ? js_malloc(ctx, sizeof(*items) * (size_t)count) : NULL;
+  if (count > 0 && items == NULL) return JS_ThrowOutOfMemory(ctx);
+  for (int i = 0; i < count; i++) ((JSValue *)items)[i] = JS_GetPropertyUint32(ctx, argv[2], (uint32_t)i);
+  JSValue result = vm_ref_call(ctx, JS_UNDEFINED, count, items, 0, func_data);
+  for (int i = 0; i < count; i++) JS_FreeValue(ctx, ((JSValue *)items)[i]);
+  if (items != NULL) js_free(ctx, items);
+  return result;
+}
+
 static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
                                    vm_realm_t *realm, JSValueConst function) {
   size_t id = realm->ref_count;
@@ -186,10 +207,21 @@ static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
   realm->refs[id].value = JS_DupValue(ctx, function);
   realm->ref_count++;
   JSValue data[2] = { JS_NewInt64(ctx, (int64_t)id), JS_DupValue(ctx, realm_object) };
-  JSValue wrapper = JS_NewCFunctionData(realm->realm, vm_ref_call, 0, 0, 2, data);
+  JSValue construct = JS_NewCFunctionData(realm->realm, vm_ref_call, 0, 1, 2, data);
+  JS_SetConstructorBit(realm->realm, construct, 1);
+  JSValue handler = JS_NewObject(realm->realm);
+  JSValue apply_data[2] = { JS_DupValue(ctx, data[0]), JS_DupValue(ctx, data[1]) };
+  JS_SetPropertyStr(realm->realm, handler, "apply",
+      JS_NewCFunctionData(realm->realm, vm_ref_apply, 0, 0, 2, apply_data));
+  JSValue ctor = JS_GetPropertyStr(realm->realm,
+      JS_GetGlobalObject(realm->realm), "Proxy");
+  JSValue args[2] = { construct, handler };
+  JSValue wrapper = JS_CallConstructor(realm->realm, ctor, 2, args);
+  JS_FreeValue(realm->realm, ctor);
+  JS_FreeValue(realm->realm, apply_data[0]);
+  JS_FreeValue(realm->realm, apply_data[1]);
   JS_FreeValue(ctx, data[0]);
   JS_FreeValue(ctx, data[1]);
-  JS_SetConstructorBit(realm->realm, wrapper, 1);
   return wrapper;
 }
 
@@ -571,7 +603,7 @@ static JSValue vm_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
       if (object_ref != NULL) receiver = JS_DupValue(owner_ctx, object_ref->value);
     }
   }
-  JSValue result = JS_IsFunction(ctx, this_val)
+  JSValue result = (magic != 0 && JS_IsUndefined(receiver))
       ? JS_CallConstructor(owner_ctx, ref->value, argc, args)
       : JS_Call(owner_ctx, ref->value, receiver, argc, args);
   JS_FreeValue(owner_ctx, receiver);
