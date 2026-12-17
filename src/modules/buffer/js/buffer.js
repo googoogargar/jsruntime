@@ -1249,6 +1249,24 @@ Object.defineProperty(globalThis, "Buffer", {
   enumerable: false,
 });
 
+/* Node 20+ exports File/Blob from node:buffer; global definitions live in
+ * node:global, so resolve them lazily to avoid a load-order cycle. */
+for (const name of ["Blob", "File"]) {
+  Object.defineProperty(module.exports, name, {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      return require("node:global")[name];
+    },
+  });
+}
+
+const objectUrls = Object.create(null);
+module.exports.resolveObjectURL = function resolveObjectURL(id) {
+  return objectUrls[String(id)] === undefined ? null : objectUrls[String(id)];
+};
+module.exports.Buffer.resolveObjectURL = module.exports.resolveObjectURL;
+
 /* transcode() is provided by the intl subproject (JNI charset conversion). */
 Object.defineProperty(module.exports, "transcode", {
   configurable: true,

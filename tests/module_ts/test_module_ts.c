@@ -149,6 +149,8 @@ static const char *const main_source =
     "require('./cjs_dynamic.js');\n"
     "setTimeout(() => { check('cjs dynamic import tla', globalThis.__cjsDynamic === 40 && globalThis.__cjsDynamicError === undefined); }, 100);\n"
     "const moduleBuiltin = require('node:module');\n"
+    "const bufferModule = require('node:buffer');\n"
+    "check('buffer File/Blob exports', typeof bufferModule.Blob === 'function' && typeof bufferModule.File === 'function' && typeof bufferModule.resolveObjectURL === 'function' && new bufferModule.File(['x'], 'f.txt').name === 'f.txt');\n"
     "check('module builtin exports', moduleBuiltin.isBuiltin('node:fs') === true && moduleBuiltin.builtinModules.indexOf('fs') !== -1 && require('module') === moduleBuiltin);\n"
     "check('module is Module function', typeof moduleBuiltin === 'function' && typeof moduleBuiltin.prototype === 'object' && typeof moduleBuiltin.prototype.require === 'function' && typeof moduleBuiltin._load === 'function' && typeof moduleBuiltin._resolveFilename === 'function' && moduleBuiltin.Module === moduleBuiltin);\n"
     "const compiledModule = new moduleBuiltin('compiled-probe');\n"
