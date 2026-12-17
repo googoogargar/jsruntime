@@ -56,9 +56,12 @@ function realmOf(sandbox) {
 function copyInto(realm, sandbox) {
   const owned = sandbox[kOwned] || {};
   const exported = sandbox[kExported] || {};
-  const keys = Object.keys(sandbox);
+  const keys = Object.getOwnPropertyNames(sandbox);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
+    if (key.indexOf("__jsrt_vm") === 0) {
+      continue;
+    }
     const value = sandbox[key];
     if (hasOwn(owned, key)) {
       if (value === exported[key]) {
@@ -100,6 +103,11 @@ function copyOut(realm, sandbox, baseline) {
   const keys = Object.keys(snapshot);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
+    const sandboxDescriptor = Object.prototype.hasOwnProperty.call(sandbox, key)
+      ? Object.getOwnPropertyDescriptor(sandbox, key) : undefined;
+    if (sandboxDescriptor !== undefined && sandboxDescriptor.writable === false) {
+      continue;
+    }
     const entryForSkip = snapshot[key];
     const isFunctionEntry = entryForSkip !== null &&
       typeof entryForSkip === "object" && entryForSkip.kind === "function";
