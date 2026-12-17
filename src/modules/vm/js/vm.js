@@ -84,7 +84,11 @@ function copyOut(realm, sandbox, baseline) {
   const keys = Object.keys(snapshot);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    if (hasOwn(baseline, key) || key === kRealm || key === kBaseline) {
+    const entryForSkip = snapshot[key];
+    const isFunctionEntry = entryForSkip !== null &&
+      typeof entryForSkip === "object" && entryForSkip.kind === "function";
+    if ((!isFunctionEntry && hasOwn(baseline, key)) ||
+        key === kRealm || key === kBaseline) {
       continue;
     }
     const existing = Object.prototype.hasOwnProperty.call(sandbox, key)
@@ -109,6 +113,19 @@ function copyOut(realm, sandbox, baseline) {
       sandbox[key] = new Proxy(reflected, {
         construct: function (target, args) {
           return callRealmFunction(realm, name, args, true);
+        },
+        get: function (target, property) {
+          const value = native.realmFnGet(realm, name, String(property));
+          if (value !== undefined) {
+            return value;
+          }
+          return Reflect.get(target, property);
+        },
+        set: function (target, property, value) {
+          if (native.realmFnSet(realm, name, String(property), value)) {
+            return true;
+          }
+          return Reflect.set(target, property, value);
         },
       });
       sandbox[key]._construct = constructed;
