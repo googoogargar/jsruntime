@@ -73,6 +73,8 @@ static const char *const main_source =
     "    sandbox.self = sandbox;\n"
     "    check('object sandbox value visible in realm', vm.runInContext('typeof self', sandbox) === 'object');\n"
     "    sandbox.external = function (value) { return value * 2; };\n"
+    "    vm.runInContext('function callWith(fn) { return fn(41); } function echoValue(x) { return x; }', sandbox);\n"
+    "    check('function argument crosses realm', sandbox.callWith(function (x) { return x + 1; }) === 42 && typeof sandbox.echoValue(function (x) { return x; }) === 'function');\n"
     "    check('sandbox function visible in realm', vm.runInContext('typeof external', sandbox) === 'function' && vm.runInContext('external(21)', sandbox) === 42);\n"
     "check('primitive updates copied out', sandbox.x === 7 && sandbox.y === 13);\n"
     "check('result primitives returned', vm.runInContext('x + y', sandbox) === 20);\n"

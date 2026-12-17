@@ -32,7 +32,9 @@ function importValue(exported) {
     case "json":
       return JSON.parse(exported.value);
     case "function":
-      return undefined;
+      /* Realm function results carry a callable proxy; snapshot entries carry
+       * only a name and are handled by copyOut(). */
+      return typeof exported.value === "function" ? exported.value : undefined;
     default:
       return undefined;
   }

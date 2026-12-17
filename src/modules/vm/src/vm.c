@@ -32,11 +32,17 @@ typedef struct {
 } vm_ref_t;
 
 typedef struct {
+  JSValue value;
+} vm_out_ref_t;
+
+typedef struct {
   jsrt_context_t *owner;
   JSRuntime *runtime;
   JSContext *realm;
   vm_ref_t *refs;
   size_t ref_count;
+  vm_out_ref_t *out_refs;
+  size_t out_ref_count;
 } vm_realm_t;
 
 static JSClassID g_realm_class_id;
@@ -55,8 +61,14 @@ static void realm_finalizer(JSRuntime *rt, JSValue value) {
     if (realm->runtime != NULL) {
       JS_FreeValueRT(realm->runtime, realm->refs[i].value);
     }
-    free(realm->refs[i].name);
+    if (realm->refs[i].name != NULL) free(realm->refs[i].name);
   }
+  for (size_t i = 0; i < realm->out_ref_count; i++) {
+    if (realm->runtime != NULL) {
+      JS_FreeValueRT(realm->runtime, realm->out_refs[i].value);
+    }
+  }
+  free(realm->out_refs);
   free(realm->refs);
   free(realm);
 }
@@ -105,6 +117,84 @@ static JSValue make_error_with_code(JSContext *ctx, const char *code,
   JS_DefinePropertyValueStr(ctx, error, "code", JS_NewString(ctx, code),
                             JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   return JS_Throw(ctx, error);
+}
+
+static JSValue vm_realm_error(JSContext *ctx, JSContext *realm_ctx);
+static JSValue make_realm_function_proxy(JSContext *ctx,
+                                         JSValueConst realm_object,
+                                         int64_t id);
+static JSValue convert_value(JSContext *target_ctx, JSContext *source_ctx,
+                            JSValueConst value);
+static JSValue export_function_result(JSContext *ctx, JSValueConst realm_object,
+                                      vm_realm_t *realm, JSContext *realm_ctx,
+                                      JSValueConst value) {
+  vm_out_ref_t *grown = realloc(realm->out_refs,
+      (realm->out_ref_count + 1) * sizeof(*grown));
+  if (grown == NULL) return JS_ThrowOutOfMemory(ctx);
+  realm->out_refs = grown;
+  size_t id = realm->out_ref_count++;
+  realm->out_refs[id].value = JS_DupValue(realm_ctx, value);
+  JSValue exported = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, exported, "kind", JS_NewString(ctx, "function"));
+  JS_SetPropertyStr(ctx, exported, "value",
+                    make_realm_function_proxy(ctx, realm_object, (int64_t)id));
+  return exported;
+}
+
+static JSValue vm_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
+                           JSValueConst *argv, int magic, JSValue *func_data);
+
+static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
+                                   vm_realm_t *realm, JSValueConst function) {
+  size_t id = realm->ref_count;
+  vm_ref_t *grown = realloc(realm->refs, (realm->ref_count + 1) * sizeof(*grown));
+  if (grown == NULL) return JS_ThrowOutOfMemory(ctx);
+  realm->refs = grown;
+  realm->refs[id].name = NULL;
+  realm->refs[id].value = JS_DupValue(ctx, function);
+  realm->ref_count++;
+  JSValue data[2] = { JS_NewInt64(ctx, (int64_t)id), JS_DupValue(ctx, realm_object) };
+  JSValue wrapper = JS_NewCFunctionData(realm->realm, vm_ref_call, 0, 0, 2, data);
+  JS_FreeValue(ctx, data[0]);
+  JS_FreeValue(ctx, data[1]);
+  JS_SetConstructorBit(realm->realm, wrapper, 1);
+  return wrapper;
+}
+
+static JSValue vm_out_ref_call(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv, int magic, JSValue *func_data) {
+  (void)magic;
+  vm_realm_t *realm = get_realm(ctx, func_data[0]);
+  int64_t id = 0;
+  JS_ToInt64(ctx, &id, func_data[1]);
+  if (realm == NULL || realm->realm == NULL || id < 0 ||
+      (size_t)id >= realm->out_ref_count) {
+    return JS_ThrowTypeError(ctx, "invalid VM function reference");
+  }
+  JSContext *realm_ctx = realm->realm;
+  JSValue *args = argc > 0 ? js_malloc(ctx, sizeof(*args) * (size_t)argc) : NULL;
+  if (argc > 0 && args == NULL) return JS_ThrowOutOfMemory(ctx);
+  for (int i = 0; i < argc; i++) args[i] = convert_value(realm_ctx, ctx, argv[i]);
+  JSValue result = JS_IsObject(this_val)
+      ? JS_CallConstructor(realm_ctx, realm->out_refs[id].value, argc, args)
+      : JS_Call(realm_ctx, realm->out_refs[id].value, JS_UNDEFINED, argc, args);
+  for (int i = 0; i < argc; i++) JS_FreeValue(realm_ctx, args[i]);
+  if (args != NULL) js_free(ctx, args);
+  if (JS_IsException(result)) return vm_realm_error(ctx, realm_ctx);
+  JSValue converted = convert_value(ctx, realm_ctx, result);
+  JS_FreeValue(realm_ctx, result);
+  return converted;
+}
+
+static JSValue make_realm_function_proxy(JSContext *ctx,
+                                         JSValueConst realm_object,
+                                         int64_t id) {
+  JSValue data[2] = { JS_DupValue(ctx, realm_object), JS_NewInt64(ctx, id) };
+  JSValue proxy = JS_NewCFunctionData(ctx, vm_out_ref_call, 0, 0, 2, data);
+  JS_FreeValue(ctx, data[0]);
+  JS_FreeValue(ctx, data[1]);
+  JS_SetConstructorBit(ctx, proxy, 1);
+  return proxy;
 }
 
 /* Convert a value from the realm into the caller's context. Objects are
@@ -436,7 +526,10 @@ static JSValue native_set_global_callable(JSContext *ctx, JSValueConst this_val,
   if (name == NULL) return JS_EXCEPTION;
   size_t index = realm->ref_count;
   for (size_t i = 0; i < realm->ref_count; i++) {
-    if (strcmp(realm->refs[i].name, name) == 0) { index = i; break; }
+    if (realm->refs[i].name != NULL && strcmp(realm->refs[i].name, name) == 0) {
+      index = i;
+      break;
+    }
   }
   if (index == realm->ref_count) {
     vm_ref_t *grown = realloc(realm->refs, (realm->ref_count + 1) * sizeof(*grown));
@@ -571,7 +664,11 @@ static JSValue native_call_function(JSContext *ctx, JSValueConst this_val,
   bool construct = argc >= 4 && JS_ToBool(ctx, argv[3]);
   for (int i = 0; i < count; i++) {
     JSValue item = JS_GetPropertyUint32(ctx, argv[2], (uint32_t)i);
-    args[i] = import_argument(ctx, realm_ctx, item);
+    if (JS_IsFunction(ctx, item)) {
+      args[i] = make_argument_proxy(ctx, argv[0], realm, item);
+    } else {
+      args[i] = import_argument(ctx, realm_ctx, item);
+    }
     JS_FreeValue(ctx, item);
   }
   JSValue result = construct
@@ -582,7 +679,9 @@ static JSValue native_call_function(JSContext *ctx, JSValueConst this_val,
   JS_FreeValue(realm_ctx, fn);
   JS_FreeCString(ctx, name);
   if (JS_IsException(result)) return vm_realm_error(ctx, realm_ctx);
-  JSValue exported = export_value(ctx, realm_ctx, result);
+  JSValue exported = JS_IsFunction(realm_ctx, result)
+      ? export_function_result(ctx, argv[0], realm, realm_ctx, result)
+      : export_value(ctx, realm_ctx, result);
   JS_FreeValue(realm_ctx, result);
   return exported;
 }
