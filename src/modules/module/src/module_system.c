@@ -146,6 +146,20 @@ static JSValue native_read_file_buffer(JSContext *ctx, JSValueConst this_val,
   return result;
 }
 
+static JSValue native_realpath(JSContext *ctx, JSValueConst this_val,
+                               int argc, JSValueConst *argv) {
+  (void)this_val;
+  if (argc < 1) return JS_UNDEFINED;
+  const char *path = JS_ToCString(ctx, argv[0]);
+  if (path == NULL) return JS_EXCEPTION;
+  char *resolved = realpath(path, NULL);
+  JSValue result = resolved != NULL
+      ? JS_NewString(ctx, resolved) : JS_UNDEFINED;
+  if (resolved != NULL) free(resolved);
+  JS_FreeCString(ctx, path);
+  return result;
+}
+
 static JSValue native_stat_kind(JSContext *ctx, JSValueConst this_val, int argc,
                                 JSValueConst *argv) {
   (void)this_val;
@@ -280,6 +294,8 @@ static JSValue make_native_object(JSContext *ctx) {
   }
   define_hidden(ctx, native, "cwd",
                 JS_NewCFunction(ctx, native_cwd, "cwd", 0));
+  define_hidden(ctx, native, "realpath",
+                JS_NewCFunction(ctx, native_realpath, "realpath", 1));
   define_hidden(ctx, native, "statKind",
                 JS_NewCFunction(ctx, native_stat_kind, "statKind", 1));
   define_hidden(ctx, native, "readFile",

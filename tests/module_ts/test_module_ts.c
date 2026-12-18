@@ -216,7 +216,11 @@ static const char *const main_source =
     "    const u8Chunk = u8Stream.read();\n"
     "    check('Uint8Array chunk normalized to Buffer', Buffer.isBuffer(u8Chunk) && u8Chunk.toString('utf-8').slice(0, 2) === '1:');\n"
     "    const condPkg = await import('cond-pkg');\n"
-    "    check('esm import condition', condPkg.default() === 'import');\n"
+    "    check('esm import condition', condPkg.default() === 'import');\n"    "    const cjsCond = require('cjs-cond-pkg/sub');\n"
+    "    check('cjs exports require condition', cjsCond.from === 'require');\n"
+    "    const linked = require('linked-pkg');\n"
+    "    check('symlink realpath resolution', linked.from === 'real-dep');\n"
+
     "    const depNs = await import('./esm_dep.mjs');\n"
     "    check('dynamic import relative ESM', depNs.value === 40);\n"
     "    const fileNs = await import('file://' + require('node:path').join(__dirname, 'esm_dep.mjs'));\n"
@@ -295,6 +299,37 @@ int main(void) {
   write_text(cond_pkg, "{\"name\":\"cond-pkg\",\"exports\":{\".\":{\"import\":\"./import.mjs\",\"default\":\"./default.cjs\"}}}\n");
   write_text(cond_import, "export default function fromImport() { return 'import'; }\n");
   write_text(cond_default, "module.exports = { __esModule: true, default: function fromDefault() { return 'default'; } };\n");
+  char cjs_cond_dir[4096];
+  char cjs_cond_pkg[4096];
+  char cjs_cond_impl[4096];
+  snprintf(cjs_cond_dir, sizeof(cjs_cond_dir), "%s/node_modules/cjs-cond-pkg", directory);
+  snprintf(cjs_cond_pkg, sizeof(cjs_cond_pkg), "%s/package.json", cjs_cond_dir);
+  snprintf(cjs_cond_impl, sizeof(cjs_cond_impl), "%s/sub.js", cjs_cond_dir);
+  mkdir(cjs_cond_dir, 0755);
+  write_text(cjs_cond_pkg, "{\"name\":\"cjs-cond-pkg\",\"exports\":{\"./sub\":{\"require\":\"./sub.js\",\"import\":\"./sub.mjs\"}}}\n");
+  write_text(cjs_cond_impl, "module.exports = { from: 'require' };\n");
+  char real_dir[4096];
+  char real_pkg[4096];
+  char real_impl[4096];
+  char real_dep_dir[4096];
+  char real_dep_file[4096];
+  char link_path[4096];
+  snprintf(real_dir, sizeof(real_dir), "%s/real", directory);
+  snprintf(real_pkg, sizeof(real_pkg), "%s/node_modules/linked-pkg", real_dir);
+  snprintf(real_impl, sizeof(real_impl), "%s/index.js", real_pkg);
+  snprintf(real_dep_dir, sizeof(real_dep_dir), "%s/node_modules/real-dep", real_dir);
+  snprintf(real_dep_file, sizeof(real_dep_file), "%s/index.js", real_dep_dir);
+  snprintf(link_path, sizeof(link_path), "%s/node_modules/linked-pkg", directory);
+  char real_modules[4096];
+  snprintf(real_modules, sizeof(real_modules), "%s/node_modules", real_dir);
+  mkdir(real_dir, 0755);
+  mkdir(real_modules, 0755);
+  mkdir(real_pkg, 0755);
+  mkdir(real_dep_dir, 0755);
+  write_text(real_impl, "module.exports = require('real-dep');\n");
+  write_text(real_dep_file, "module.exports = { from: 'real-dep' };\n");
+  unlink(link_path);
+  symlink(real_pkg, link_path);
   char scripts_dir[4096];
   char scripts_file[4096];
   char scripts_index[4096];

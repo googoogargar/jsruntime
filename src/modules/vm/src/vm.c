@@ -209,6 +209,9 @@ static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
   JSValue data[2] = { JS_NewInt64(ctx, (int64_t)id), JS_DupValue(ctx, realm_object) };
   JSValue construct = JS_NewCFunctionData(realm->realm, vm_ref_call, 0, 1, 2, data);
   JS_SetConstructorBit(realm->realm, construct, 1);
+  JS_DefinePropertyValueStr(realm->realm, construct, "prototype",
+      JS_NewObject(realm->realm),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JSValue handler = JS_NewObject(realm->realm);
   JSValue apply_data[2] = { JS_DupValue(ctx, data[0]), JS_DupValue(ctx, data[1]) };
   JS_SetPropertyStr(realm->realm, handler, "apply",
@@ -220,6 +223,9 @@ static JSValue make_argument_proxy(JSContext *ctx, JSValueConst realm_object,
   JS_FreeValue(realm->realm, ctor);
   JS_FreeValue(realm->realm, apply_data[0]);
   JS_FreeValue(realm->realm, apply_data[1]);
+  JS_DefinePropertyValueStr(realm->realm, wrapper, "prototype",
+      JS_NewObject(realm->realm),
+      JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
   JS_FreeValue(ctx, data[0]);
   JS_FreeValue(ctx, data[1]);
   return wrapper;
@@ -665,8 +671,7 @@ static JSValue native_set_global_callable(JSContext *ctx, JSValueConst this_val,
     for (uint32_t i = 0; i < count; i++) {
       const char *key = JS_AtomToCString(ctx, properties[i].atom);
       if (key == NULL || strcmp(key, "name") == 0 || strcmp(key, "length") == 0 ||
-          strcmp(key, "prototype") == 0 || strcmp(key, "caller") == 0 ||
-          strcmp(key, "arguments") == 0) {
+          strcmp(key, "caller") == 0 || strcmp(key, "arguments") == 0) {
         if (key != NULL) JS_FreeCString(ctx, key);
         JS_FreeAtom(ctx, properties[i].atom);
         continue;

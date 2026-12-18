@@ -8,7 +8,7 @@
 // extension probing, directory index, package.json "main", module cache,
 // circular dependencies, require.resolve, require.cache, require.main,
 // __filename/__dirname, shebang stripping.
-// Not yet: ESM, TypeScript type stripping, wasm imports, symlink realpath,
+// Not yet: ESM, TypeScript type stripping, wasm imports,
 // package "exports" maps.
 (function installModuleLoader(native) {
   "use strict";
@@ -435,7 +435,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
         subpath = request.slice(slash + 1);
       }
     }
-    let directory = dirname(parentFilename);
+    let directory = dirname(canonicalizePath(parentFilename));
     for (;;) {
       const packageDirectory = join(directory, "node_modules", packageName);
       const manifestPath = join(packageDirectory, "package.json");
@@ -553,7 +553,31 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     }
     /* Android exposes the app data directory as both /data/user/<id>/<pkg>
      * and /data/data/<pkg>. Normalise to the /data/data spelling. */
-    return text.replace(/^\/data\/user\/[^/]+\//, "/data/data/");
+    text = text.replace(/^\/data\/user\/[^/]+\//, "/data/data/");
+    if (typeof native.realpath !== "function") {
+      return text;
+    }
+    const resolved = native.realpath(text);
+    if (resolved !== null && resolved !== undefined) {
+      return String(resolved);
+    }
+    /* The target may not exist yet (module id under construction). Resolve
+     * the deepest existing ancestor and append the remaining components. */
+    const parts = text.split("/");
+    const tail = [];
+    while (parts.length > 1) {
+      parts.pop();
+      const prefix = parts.join("/") || "/";
+      const real = native.realpath(prefix);
+      if (real !== null && real !== undefined) {
+        return join(String(real), tail.reverse().join("/"));
+      }
+      if (prefix === "/") {
+        break;
+      }
+      tail.push(parts[parts.length - 1]);
+    }
+    return text;
   }
 
   function resolveRequest(request, parentFilename, conditions) {
@@ -594,7 +618,7 @@ Object.defineProperty(globalThis, "__jsrt_esm_transform", {
     if (exported !== null) {
       return exported;
     }
-    let directory = dirname(parentFilename);
+    let directory = dirname(canonicalizePath(parentFilename));
     for (;;) {
       const candidate = join(directory, "node_modules", request);
       const found = loadAsFile(candidate) || loadAsDirectory(candidate, 0);

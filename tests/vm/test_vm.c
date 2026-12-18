@@ -85,6 +85,8 @@ static const char *const main_source =
     "    vm.runInContext('self.funcValue = function () { return 7; };', selfContext);\n"
     "    vm.runInContext('globalThis.Error = new Proxy(Error, {});', selfContext);\n"
     "    vm.runInContext('globalThis.S = Symbol; globalThis.J = JSON;', selfContext);\n"
+    "    vm.runInContext('globalThis.ProxyBase = new Proxy(class ProxyBase {}, {});', selfContext);\n"
+    "    check('proxy class heritage', vm.runInContext('class Derived extends ProxyBase {}; typeof Derived', selfContext) === 'function');\n"
     "    check('static functions callable', String(selfSandbox.S.for('x')) === 'Symbol(x)' && selfSandbox.J.parse('{\"a\":1}').a === 1);\n"
     "    check('reflected function statics', typeof selfSandbox.S === 'function' && typeof selfSandbox.S.for === 'function' && typeof selfSandbox.S.iterator === 'symbol' && typeof selfSandbox.J.parse === 'function' && typeof selfSandbox.J.stringify === 'function');\n"
     "    const hiddenGlobal = function () { return 9; };\n"
